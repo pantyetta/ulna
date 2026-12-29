@@ -116,7 +116,7 @@ impl Pipeline {
         peer: Peer,
     ) {
         // One snapshot for the whole request, whatever is reloaded meanwhile.
-        let config = self.config.load_full();
+        let config = self.config.load();
         let tables = [&config.clients, &*self.stored_clients.table()];
         let Some(client) = find(tables, peer.address.ip()) else {
             // No span: anyone can send these.

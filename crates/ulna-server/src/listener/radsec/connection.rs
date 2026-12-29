@@ -104,8 +104,8 @@ struct Access {
 
 impl Identity {
     fn check(&self, shared: &Shared) -> Result<Access, Refused> {
-        let config = shared.config.load_full();
-        let stored = Arc::clone(&*shared.stored_clients.table());
+        let config = shared.config.load();
+        let stored = shared.stored_clients.table();
         let radsec = config.radsec.as_ref().ok_or(Refused::Disabled)?;
         (radsec.tls.verify(&self.chain)).map_err(Refused::Certificate)?;
         let tables = [&config.clients, &*stored];
@@ -178,7 +178,7 @@ async fn shake_hands(
     stream: TcpStream,
     peer: SocketAddr,
 ) -> Option<TlsStream<TcpStream>> {
-    let config = shared.config.load_full();
+    let config = shared.config.load();
     let accept = config.radsec.as_ref()?.tls.acceptor().accept(stream);
     let problem = tokio::select! {
         () = shared.stop.cancelled() => return None,

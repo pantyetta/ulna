@@ -15,7 +15,7 @@ const PAUSE: Duration = Duration::from_millis(100);
 /// of each other.
 pub async fn watch(config: SharedConfig) {
     loop {
-        let snapshot = config.load_full();
+        let snapshot = config.load();
         let result = match &snapshot.accounting {
             Some(accounting) => delete_old(accounting).await,
             None => Ok(0),

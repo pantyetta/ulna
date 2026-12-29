@@ -107,7 +107,7 @@ require_message_authenticator = true   # 既定値
 1. `SIGHUP` を受ける(将来は管理APIからも)。
 2. 新しい設定を読み、**全体を検証する**。証明書や参照先ファイルも含む。
 3. 失敗したら今の設定のまま動き続け、エラーをログとメトリクスに出す。
-4. 成功したら `ArcSwap` で丸ごと差し替える。部分的な適用はしない。
+4. 成功したら丸ごと差し替える。部分的な適用はしない。
 
 ### 処理中のものの扱い
 - 各パケットは、受信時に取得した設定を最後まで使う。
@@ -224,7 +224,26 @@ systemdやKubernetesに固有のAPIは、アプリから呼ばない。
 
 ## 10. 主な依存ライブラリ
 
-`tokio`、`tracing`、`opentelemetry` 0.33系、`arc-swap`、`secrecy`、`subtle`、`rustls` 0.23系(0.24は開発版のため使わない)、`md-5`、`hmac`、`serde`、`toml`。いずれも寛容なライセンス。`cargo-deny` でGPL系の混入をCIで防ぐ。
+依存は、作る手間を減らす代わりに、更新、脆弱性、供給元への攻撃の危険を増やす。次の決まりで選ぶ。
+
+- **1か所のためだけに足さない。** 短く安全に書けるなら自分で書く。先に、すでに入っているもので足りないか調べる。
+- **暗号とTLSは自分で書かない。** 短くても使う。
+- 足す前に、一緒に入るクレートの数を見る。
+- 使わない機能(feature)は切る。
+
+| 目的 | クレート |
+|---|---|
+| 非同期、通信 | `tokio`、`tokio-util`、`socket2`、`nix`(応答の送信元アドレスの指定と端末の操作。`unsafe` を避けるため) |
+| TLSと暗号 | `rustls` 0.23系(0.24は開発版のため使わない)、`rustls-webpki`、`tokio-rustls`、`aws-lc-rs`、`argon2`、`subtle`、`getrandom` |
+| 規格が求める古い暗号 | `md-5`、`hmac`、`sha1`、`md4`、`des`。後の2つはMS-CHAP-V2のため |
+| 秘密の値 | `secrecy`、`zeroize` |
+| DB | `sqlx` |
+| HTTP(死活監視とAPI) | `axum` |
+| 可観測性 | `tracing` と `opentelemetry` 0.33系の一式、`tonic` |
+| 設定と形式 | `serde`、`toml`、`serde_json`、`base64`、`ipnet` |
+| エラー | `thiserror` |
+
+いずれも寛容なライセンス。`cargo-deny` でGPL系の混入をCIで防ぐ。
 
 ## 11. 実装の順番
 

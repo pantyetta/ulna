@@ -72,7 +72,7 @@ impl Health {
         let mut before = None;
         let mut accounting_before = None;
         loop {
-            let snapshot = config.load_full();
+            let snapshot = config.load();
             let (result, accounting) = tokio::join!(check(&snapshot), check_accounting(&snapshot));
             let error = result.err();
             let working = error.is_none();

@@ -12,3 +12,4 @@ mod listener;
 mod pipeline;
 mod retention;
 mod server;
+mod shared;

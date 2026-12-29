@@ -24,4 +24,3 @@ tonic.workspace = true
 [dev-dependencies]
 opentelemetry-proto.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
-tokio-stream = { workspace = true, features = ["net"] }

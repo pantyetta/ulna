@@ -17,11 +17,9 @@ base64.workspace = true
 getrandom.workspace = true
 ipnet.workspace = true
 rustls.workspace = true
-secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
-thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
 tokio-rustls.workspace = true
 toml.workspace = true
@@ -35,6 +33,5 @@ zeroize.workspace = true
 opentelemetry-proto.workspace = true
 rcgen.workspace = true
 tempfile.workspace = true
-tokio-stream = { workspace = true, features = ["net"] }
 tonic.workspace = true
 tower.workspace = true

@@ -17,8 +17,7 @@ use opentelemetry_proto::tonic::collector::{
     },
 };
 use tokio::{net::TcpListener, sync::mpsc};
-use tokio_stream::wrappers::TcpListenerStream;
-use tonic::{Request, Response, Status, async_trait};
+use tonic::{Request, Response, Status, async_trait, transport::server::TcpIncoming};
 use ulna_telemetry::{Config, init, names};
 
 #[derive(Clone)]
@@ -66,7 +65,7 @@ async fn exports_traces_metrics_and_logs() {
             .add_service(TraceServiceServer::new(c.clone()))
             .add_service(MetricsServiceServer::new(c.clone()))
             .add_service(LogsServiceServer::new(c))
-            .serve_with_incoming(TcpListenerStream::new(listener)),
+            .serve_with_incoming(TcpIncoming::from(listener)),
     );
 
     let telemetry = init(&Config {

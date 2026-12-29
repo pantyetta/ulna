@@ -24,15 +24,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
-name = "arc-swap"
-version = "1.9.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
-dependencies = [
- "rustversion",
-]
-
-[[package]]
 name = "argon2"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -358,18 +349,6 @@ name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
-
-[[package]]
-name = "const-hex"
-version = "1.20.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dec64a10a1f3012c9950a1759c99e09444a61087441a9b1ced0039c21365f859"
-dependencies = [
- "cfg-if",
- "cpufeatures",
- "proptest",
- "serde_core",
-]
 
 [[package]]
 name = "const-oid"
@@ -1379,12 +1358,9 @@ version = "0.33.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d576f5dddc3299341bcd85a04be17b2564844c0c9563214f02d85f2524d1afae"
 dependencies = [
- "base64 0.22.1",
- "const-hex",
  "opentelemetry",
  "opentelemetry_sdk",
  "prost",
- "serde",
  "tonic",
  "tonic-prost",
 ]
@@ -1737,27 +1713,6 @@ dependencies = [
  "libc",
  "untrusted 0.9.0",
  "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "rpassword"
-version = "8.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31faf93cc417e2ac862450bc241c6ec2453ad2e35cf3a6721e5fd5617ef6de8f"
-dependencies = [
- "libc",
- "rtoolbox",
- "windows-sys 0.101.0",
-]
-
-[[package]]
-name = "rtoolbox"
-version = "0.0.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6fb768b4677f3225ac2d5817e9402bcac0e377ddb2c709013ff1e9728aa46c03"
-dependencies = [
- "libc",
- "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2684,15 +2639,12 @@ dependencies = [
  "opentelemetry-proto",
  "rcgen",
  "rustls",
- "secrecy",
  "serde",
  "serde_json",
  "subtle",
  "tempfile",
- "thiserror",
  "tokio",
  "tokio-rustls",
- "tokio-stream",
  "toml",
  "tonic",
  "tower",
@@ -2755,7 +2707,6 @@ dependencies = [
  "tokio",
  "ulna-auth",
  "ulna-proto",
- "x509-parser",
  "zeroize",
 ]
 
@@ -2774,7 +2725,6 @@ dependencies = [
 name = "ulna-server"
 version = "0.1.0"
 dependencies = [
- "arc-swap",
  "aws-lc-rs",
  "axum",
  "getrandom 0.4.4",
@@ -2782,8 +2732,8 @@ dependencies = [
  "nix",
  "opentelemetry-proto",
  "rcgen",
- "rpassword",
  "rustls",
+ "rustls-webpki",
  "secrecy",
  "serde",
  "socket2",
@@ -2791,7 +2741,6 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-rustls",
- "tokio-stream",
  "tokio-util",
  "toml",
  "tonic",
@@ -2801,7 +2750,6 @@ dependencies = [
  "ulna-eap",
  "ulna-proto",
  "ulna-telemetry",
- "x509-parser",
  "zeroize",
 ]
 
@@ -2816,7 +2764,6 @@ dependencies = [
  "opentelemetry_sdk",
  "thiserror",
  "tokio",
- "tokio-stream",
  "tonic",
  "tracing",
  "tracing-opentelemetry",

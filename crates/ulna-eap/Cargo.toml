@@ -19,7 +19,6 @@ subtle.workspace = true
 thiserror.workspace = true
 ulna-auth.workspace = true
 ulna-proto.workspace = true
-x509-parser.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]

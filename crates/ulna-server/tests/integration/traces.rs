@@ -11,10 +11,9 @@ use opentelemetry_proto::tonic::{
     trace::v1::Span,
 };
 use tokio::net::TcpListener;
-use tokio_stream::wrappers::TcpListenerStream;
 use tonic::{
     Request, Response, Status,
-    transport::{Identity, ServerTlsConfig},
+    transport::{Identity, ServerTlsConfig, server::TcpIncoming},
 };
 
 use crate::{
@@ -54,7 +53,7 @@ async fn one_authentication_is_one_trace() {
     tokio::spawn(
         tonic::transport::Server::builder()
             .add_service(TraceServiceServer::new(collector.clone()))
-            .serve_with_incoming(TcpListenerStream::new(listener)),
+            .serve_with_incoming(TcpIncoming::from(listener)),
     );
     tokio::task::spawn_blocking(move || {
         let (dir, mut server, address) = setup(&endpoint);
@@ -126,7 +125,7 @@ async fn telemetry_goes_over_tls_to_trusted_collectors_only() {
             .tls_config(ServerTlsConfig::new().identity(identity))
             .unwrap()
             .add_service(TraceServiceServer::new(collector.clone()))
-            .serve_with_incoming(TcpListenerStream::new(listener)),
+            .serve_with_incoming(TcpIncoming::from(listener)),
     );
     for trusted in [false, true] {
         let certificate = certificate.pem();

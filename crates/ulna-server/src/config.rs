@@ -9,7 +9,6 @@ mod validate;
 
 use std::{fs, net::SocketAddr, num::NonZeroUsize, path::Path, sync::Arc};
 
-use arc_swap::ArcSwap;
 use secrecy::SecretSlice;
 use serde::Deserialize;
 use ulna_database::{Database, Keys};
@@ -21,11 +20,12 @@ use crate::{
     clients::{ClientTable, RECOMMENDED_SECRET_LEN},
     directory::Directory,
     listener::{Endpoint, radsec::tls::Tls},
+    shared::Shared,
 };
 
-/// The configuration in use. Take one snapshot with `load_full` per packet and
+/// The configuration in use. Take one snapshot with `load` per packet and
 /// keep it until the reply is sent, so a reload never changes it midway.
-pub type SharedConfig = Arc<ArcSwap<Config>>;
+pub type SharedConfig = Arc<Shared<Config>>;
 
 #[derive(Debug)]
 pub struct Config {

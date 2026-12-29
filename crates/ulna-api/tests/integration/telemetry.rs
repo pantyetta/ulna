@@ -22,8 +22,7 @@ use opentelemetry_proto::tonic::{
 };
 use serde_json::json;
 use tokio::net::TcpListener;
-use tokio_stream::wrappers::TcpListenerStream;
-use tonic::{Request, Response, Status};
+use tonic::{Request, Response, Status, transport::server::TcpIncoming};
 
 use crate::api::Api;
 
@@ -95,7 +94,7 @@ async fn a_change_can_be_followed_from_the_caller_to_the_database() {
             .add_service(TraceServiceServer::new(collector.clone()))
             .add_service(LogsServiceServer::new(collector.clone()))
             .add_service(MetricsServiceServer::new(collector.clone()))
-            .serve_with_incoming(TcpListenerStream::new(listener)),
+            .serve_with_incoming(TcpIncoming::from(listener)),
     );
     tokio::task::spawn_blocking(move || {
         let mut api = Api::start_with(&endpoint);

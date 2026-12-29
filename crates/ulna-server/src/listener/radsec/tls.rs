@@ -12,7 +12,7 @@ use rustls::{
     version::{TLS12, TLS13},
 };
 use tokio_rustls::TlsAcceptor;
-use x509_parser::prelude::{FromDer, GeneralName, X509Certificate};
+use webpki::EndEntityCert;
 
 /// draft-ietf-radext-radiusdtls-bis section 3.6.
 const ALPN: &[u8] = b"radius/1.0";
@@ -87,17 +87,12 @@ impl Tls {
 /// The DNS names a certificate is for, in lower case. Those with `*` would let
 /// a client be several at once, so they do not count.
 pub fn dns_names(certificate: &CertificateDer<'_>) -> Vec<String> {
-    let Ok((_, certificate)) = X509Certificate::from_der(certificate) else {
+    let Ok(certificate) = EndEntityCert::try_from(certificate) else {
         return Vec::new();
     };
-    let Ok(Some(names)) = certificate.subject_alternative_name() else {
-        return Vec::new();
-    };
-    (names.value.general_names.iter())
-        .filter_map(|name| match name {
-            GeneralName::DNSName(name) if !name.contains('*') => Some(name.to_ascii_lowercase()),
-            _ => None,
-        })
+    (certificate.valid_dns_names())
+        .filter(|name| !name.contains('*'))
+        .map(str::to_ascii_lowercase)
         .collect()
 }
 

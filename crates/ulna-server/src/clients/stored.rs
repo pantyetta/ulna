@@ -9,13 +9,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use arc_swap::ArcSwap;
 use tokio::sync::Notify;
 use ulna_auth::StoreError;
 use ulna_database::{ClientRow, Database, Keys, RadSecClientRow};
 
 use super::{Client, ClientTable, RadSecClient, parse_network};
-use crate::config::{Config, SharedConfig};
+use crate::{
+    config::{Config, SharedConfig},
+    shared::Shared,
+};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 /// How many bad rows to log one by one.
@@ -33,7 +35,7 @@ enum LoadError {
 
 #[derive(Debug, Default)]
 pub struct StoredClients {
-    table: ArcSwap<ClientTable>,
+    table: Shared<ClientTable>,
     /// Whether the table was read once, if there is one to read.
     loaded: AtomicBool,
     check_now: Notify,
@@ -58,7 +60,7 @@ impl StoredClients {
         self.loaded.load(Ordering::Relaxed)
     }
 
-    pub fn table(&self) -> impl std::ops::Deref<Target = Arc<ClientTable>> {
+    pub fn table(&self) -> Arc<ClientTable> {
         self.table.load()
     }
 
@@ -73,7 +75,7 @@ impl StoredClients {
         let mut seen = None;
         let mut failing = false;
         loop {
-            match self.refresh(&config.load_full(), &mut seen).await {
+            match self.refresh(&config.load(), &mut seen).await {
                 Ok(()) => failing = false,
                 Err(error) if !failing => {
                     failing = true;

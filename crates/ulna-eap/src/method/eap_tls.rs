@@ -1,10 +1,12 @@
 //! EAP-TLS (RFC 5216, RFC 9190).
 
+mod name;
+
 use rustls::Error;
 use ulna_auth::{Method, Reason};
-use x509_parser::prelude::*;
 use zeroize::Zeroizing;
 
+use self::name::name;
 use super::{EapMethod, MethodStep};
 use crate::{
     packet::{Response, TYPE_TLS},
@@ -60,7 +62,7 @@ impl EapTls {
             let certificate = (self.tls.connection.peer_certificates())
                 .and_then(|chain| chain.first())
                 .ok_or(Error::NoCertificatesPresented)?;
-            let identity = certificate_identity(certificate);
+            let identity = name(certificate);
             let msk = self.tls.msk(TYPE_TLS, b"client EAP encryption")?;
             if self.tls.is_tls13() {
                 // The protected success indication (RFC 9190 section 2.5).
@@ -106,24 +108,4 @@ impl EapMethod for EapTls {
             (Event::Message(message), _) => self.process(&message),
         })
     }
-}
-
-/// The first e-mail address or DNS name, otherwise the subject.
-fn certificate_identity(der: &[u8]) -> Option<String> {
-    let (_, certificate) = X509Certificate::from_der(der).ok()?;
-    let alternative = certificate
-        .subject_alternative_name()
-        .ok()
-        .flatten()
-        .and_then(|names| {
-            names
-                .value
-                .general_names
-                .iter()
-                .find_map(|name| match name {
-                    GeneralName::RFC822Name(n) | GeneralName::DNSName(n) => Some((*n).to_owned()),
-                    _ => None,
-                })
-        });
-    alternative.or_else(|| Some(certificate.subject().to_string()))
 }

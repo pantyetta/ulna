@@ -26,7 +26,6 @@ ulna-eap = { path = "crates/ulna-eap" }
 ulna-proto = { path = "crates/ulna-proto" }
 ulna-telemetry = { path = "crates/ulna-telemetry" }
 
-arc-swap = "1.9"
 aws-lc-rs = "1.20"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 argon2 = "0.6"
@@ -38,10 +37,10 @@ sha1 = "0.11"
 ipnet = "2"
 md-5 = "0.11"
 md4 = "0.11"
-nix = { version = "0.32", features = ["net", "socket", "uio"] }
+nix = { version = "0.32", features = ["net", "socket", "term", "uio"] }
 proptest = "1.12"
 rcgen = "0.14"
-rpassword = "8"
+rustls-webpki = { version = "0.103", default-features = false }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 secrecy = "0.10"
 socket2 = { version = "0.6", features = ["all"] }
@@ -49,19 +48,17 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
 toml = "1.2"
-x509-parser = "0.18"
 zeroize = "1.9"
 opentelemetry = "0.33.1"
 opentelemetry-appender-tracing = "0.33.1"
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "metrics", "logs", "internal-logs", "tls-aws-lc", "tls-roots"] }
-opentelemetry-proto = { version = "0.33", features = ["gen-tonic", "trace", "metrics", "logs"] }
+opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic", "trace", "metrics", "logs"] }
 opentelemetry_sdk = "0.33.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["migrate", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs-native-roots"] }
 subtle = "2.6"
 thiserror = "2"
 tokio = "1.55"
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
-tokio-stream = "0.1"
 tokio-util = { version = "0.7", features = ["rt"] }
 tonic = "0.14"
 tower = { version = "0.5", features = ["util"] }

@@ -10,7 +10,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use arc_swap::ArcSwap;
 use ulna_telemetry::{Telemetry, metrics::Metrics};
 
 use self::{
@@ -24,6 +23,7 @@ use crate::{
     listener::Listeners,
     pipeline::Pipeline,
     retention,
+    shared::Shared,
 };
 
 const REQUEST_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -55,7 +55,7 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
     log_warnings(&config);
 
     let clients = config.clients.len();
-    let current = Arc::new(ArcSwap::new(Arc::clone(&config)));
+    let current = Arc::new(Shared::new(Arc::clone(&config)));
     let metrics = Metrics::new();
     let stored = Arc::new(StoredClients::new(&config));
     let health = Arc::new(Health::new(&config, Arc::clone(&stored)));
