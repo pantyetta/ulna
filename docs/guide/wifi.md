@@ -38,7 +38,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -sha384 -nodes -da
   -CA ca.pem -CAkey ca.key -keyout server.key -out server.pem
 ```
 
-鍵はECDSA P-384。P-256でもRSA 2048ビット以上でも動く([速さの違い](performance.md#証明書とtlsの版))。
+鍵はECDSA P-384。[WPA3の192ビットモード](#wpa3の192ビットモード)でも使える。それ以外では、P-256でもRSA 2048ビット以上でも動く([速さの違い](performance.md#証明書とtlsの版))。
 
 名前は、DNSに登録していなくてもよい。端末の設定に同じ名前を書く。
 
@@ -68,6 +68,23 @@ crl_files = ["client-ca.crl"]     # 失効の一覧。期限が切れると全�
 ## 3. APかスイッチを設定する
 
 [NASを登録し](nas.md)、Wi-FiならSSIDを「WPA2エンタープライズ」か「WPA3エンタープライズ」にして、RADIUSサーバーにulnaを指定する。
+
+### WPA3の192ビットモード
+
+WPA3エンタープライズには、ふつうのものと、より厳しい「192ビットモード」がある。APの設定で選ぶ。証明書の鍵に決まりがあるのは、192ビットモードのほう。
+
+| | WPA3エンタープライズ | 192ビットモード |
+|---|---|---|
+| 使える方式 | どれでも | **EAP-TLSだけ** |
+| 証明書の鍵 | P-256やRSA 2048ビットでもよい | **P-384か、RSA 3072ビット以上** |
+
+192ビットモードにするときは、CA、サーバー、端末の証明書をすべてこの鍵で作り、`methods` に `"tls"` を入れる。ulnaにほかの設定は要らない。
+
+- パスワードで認証する端末(EAP-TTLS、PEAP)は、192ビットモードのSSIDにはつなげない。
+- 条件に合わない証明書は端末が断る。ulnaは鍵の種類を調べない。
+- `eapol_test` で、192ビットモードのTLSの条件で通ることを確かめた。実際のAPと端末では試していない。
+
+出典: [Microsoft](https://learn.microsoft.com/en-us/windows-server/networking/technologies/extensible-authentication-protocol/network-access)(EAP-TLSだけ)、[Zebra](https://docs.zebra.com/us/en/mobile-computers/software/Zebra_WPA3_Integrator_Guide_for_Cisco_WLAN_Infrastructure/r-Client-Certificate-Requirements-for-WPA3-Profiles-.html)(鍵の決まり)。
 
 ## 4. 端末を設定する
 
