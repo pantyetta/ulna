@@ -11,8 +11,8 @@ use secrecy::ExposeSecret;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, Span, field};
 use ulna_auth::{
-    AccessRequest, AuthError, Decision, Method, Outcome, PasswordAuthenticator, Reason,
-    claimed_device,
+    AccessRequest, AuthError, Decision, Method, Outcome, PasswordAuthenticator, Reason, StoreError,
+    authenticate_device, claimed_device,
 };
 use ulna_proto::{AttributeType, Attributes, Code, MessageAuthenticator, Packet};
 use ulna_telemetry::{metrics::Metrics, names};
@@ -267,18 +267,20 @@ impl Pipeline {
         if request.client.mac_authentication
             && let Some(claimed) = claimed_device(&access.attributes)
         {
-            let decision = request.config.devices.authenticate(claimed, &access);
+            let decision = authenticate_device(&request.config.directory, claimed, &access)
+                .await
+                .map_err(|error| store_failed(&error))?;
             return Ok((decision, request.received));
         }
         self.authenticator
-            .authenticate(&request.config.users, &access)
+            .authenticate(&request.config.directory, &access)
             .await
             .map(|decision| (decision, request.received))
-            .map_err(|error| {
-                tracing::error!(%error, "cannot check the user, not answering");
-                match error {
-                    AuthError::Store(_) => Discard::UserStoreFailed,
-                    AuthError::Random(_) => Discard::InternalError,
+            .map_err(|error| match error {
+                AuthError::Store(error) => store_failed(&error),
+                AuthError::Random(_) => {
+                    tracing::error!(%error, "cannot authenticate, not answering");
+                    Discard::InternalError
                 }
             })
     }
@@ -343,6 +345,11 @@ impl Pipeline {
         Span::current().record("radius.duplicate", action);
         self.metrics.duplicate(&client.name, action);
     }
+}
+
+fn store_failed(error: &StoreError) -> Discard {
+    tracing::error!(%error, "cannot check the user, not answering");
+    Discard::UserStoreFailed
 }
 
 fn verify(

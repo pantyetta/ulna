@@ -11,8 +11,8 @@ pub(crate) mod request;
 use self::hash::HashChecker;
 pub use self::{hash::hash_password, nt_hash::nt_hash, request::carries_password};
 use crate::{
-    AccessRequest, CredentialStore, Decision, Login, Method, Outcome, Proof, ReplyAttributes,
-    StoreError, Verdict,
+    AccessRequest, CredentialStore, Decision, Login, Method, Outcome, Proof, Reason,
+    ReplyAttributes, StoreError, Verdict,
 };
 
 /// The server cannot tell. The request gets no reply.
@@ -77,7 +77,7 @@ impl PasswordAuthenticator {
         store: &S,
         login: &Login,
     ) -> Result<Verdict, StoreError> {
-        match &login.proof {
+        let verdict = match &login.proof {
             Proof::Password(password) => {
                 pap::check(&self.hashes, store, &login.user, password).await
             }
@@ -87,6 +87,10 @@ impl PasswordAuthenticator {
                 response,
             } => chap::check(store, &login.user, *identifier, challenge, response).await,
             Proof::MsChapV2(response) => mschapv2::check(store, &login.user, response).await,
+        };
+        match verdict {
+            Err(StoreError::InvalidEntry) => Ok(Verdict::Wrong(Reason::InvalidUserEntry)),
+            verdict => verdict,
         }
     }
 }

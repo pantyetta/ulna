@@ -11,11 +11,11 @@ mod store;
 
 pub use credential::{Credential, CredentialError};
 pub use decision::{Decision, Method, Outcome, Reason, ReplyAttributes};
-pub use device::{Devices, claimed_device};
+pub use device::{authenticate_device, check_device, claimed_device};
 pub use login::{Login, MsChapV2Response, MsChapV2Success, Proof, Verdict};
 pub use mac::MacAddress;
 pub use password::{AuthError, PasswordAuthenticator, carries_password, hash_password, nt_hash};
-pub use store::{CredentialStore, StaticStore, StoreError};
+pub use store::{CredentialStore, DeviceStore, Devices, StaticStore, StoreError};
 use ulna_proto::{Attributes, Authenticator};
 
 /// A request that has passed verification.

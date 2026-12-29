@@ -6,19 +6,22 @@ use std::{
     net::IpAddr,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
 use ulna_auth::{Credential, Devices, MacAddress, StaticStore};
+use ulna_database::{Database, Options, UrlError};
 use ulna_eap::{ClientFiles, MethodConfig, ServerFiles};
 use ulna_proto::MAX_VALUE_LEN;
 use zeroize::Zeroizing;
 
 use super::{
     Client, Config, Eap,
-    file::{RawClient, RawConfig, RawDevice, RawEap, RawMethod, RawTls, RawUser},
+    file::{RawClient, RawConfig, RawDatabase, RawDevice, RawEap, RawMethod, RawTls, RawUser},
 };
+use crate::directory::Directory;
 
 /// Metric label for packets from unregistered addresses.
 const RESERVED_CLIENT_NAME: &str = "unknown";
@@ -85,6 +88,14 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
         }
     }
 
+    let mut database = None;
+    if let Some(raw) = raw.database {
+        match raw.validate(base) {
+            Ok(valid) => database = Some(valid),
+            Err(e) => problems.push(format!("database: {e}")),
+        }
+    }
+
     let mut eap = None;
     if let Some(raw) = raw.eap {
         match raw.validate(base) {
@@ -97,8 +108,11 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
         Ok(Config {
             server: raw.server,
             telemetry: raw.telemetry,
-            users,
-            devices,
+            directory: Directory {
+                users,
+                devices,
+                database,
+            },
             eap,
             clients,
         })
@@ -117,7 +131,7 @@ impl RawClient {
         let network = parse_network(&self.address)?;
         let secret: SecretSlice<u8> = match (self.secret, self.secret_file) {
             (Some(s), None) => s.0.expose_secret().as_bytes().to_vec().into(),
-            (None, Some(file)) => read_secret(&base.join(file))?,
+            (None, Some(file)) => read_secret("secret_file", &base.join(file))?,
             _ => return Err("set exactly one of secret and secret_file".into()),
         };
         // RFC 2865 section 3: the secret MUST NOT be empty.
@@ -131,6 +145,26 @@ impl RawClient {
             require_message_authenticator: self.require_message_authenticator,
             mac_authentication: self.mac_authentication,
         })
+    }
+}
+
+impl RawDatabase {
+    fn validate(self, base: &Path) -> Result<Database, String> {
+        let url = match (self.url, self.url_file) {
+            (Some(url), None) => url.0,
+            (None, Some(file)) => {
+                let url = read_secret("url_file", &base.join(file))?;
+                let url = std::str::from_utf8(url.expose_secret());
+                url.map_err(|_| UrlError::Invalid.to_string())?.into()
+            }
+            _ => return Err("set exactly one of url and url_file".into()),
+        };
+        Database::new(&Options {
+            url,
+            max_connections: self.max_connections,
+            timeout: Duration::from_millis(self.timeout_ms.get()),
+        })
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -255,10 +289,10 @@ fn read_eap_file(base: &Path, name: &str, file: &Path) -> Result<Zeroizing<Vec<u
 }
 
 /// Reads a secret, dropping the one line ending that editors add.
-fn read_secret(path: &Path) -> Result<SecretSlice<u8>, String> {
+fn read_secret(name: &str, path: &Path) -> Result<SecretSlice<u8>, String> {
     let bytes = fs::read(path)
         .map(Zeroizing::new)
-        .map_err(|e| format!("cannot read secret_file {}: {e}", path.display()))?;
+        .map_err(|e| format!("cannot read {name} {}: {e}", path.display()))?;
     let secret = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
     let secret = secret.strip_suffix(b"\r").unwrap_or(secret);
     Ok(secret.to_vec().into())

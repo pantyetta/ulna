@@ -15,7 +15,7 @@ fn devices() -> Devices {
 }
 
 /// `None` if the request is not about a device.
-fn check(attributes: &[(AttributeType, &[u8])]) -> Option<(Method, Reason)> {
+async fn check(attributes: &[(AttributeType, &[u8])]) -> Option<(Method, Reason)> {
     let mut b = RequestBuilder::new(1, [9; 16]);
     for (kind, value) in attributes {
         b.attribute(*kind, value).unwrap();
@@ -28,13 +28,15 @@ fn check(attributes: &[(AttributeType, &[u8])]) -> Option<(Method, Reason)> {
         secret: SECRET,
     };
     let claimed = claimed_device(&request.attributes)?;
-    let decision = devices().authenticate(claimed, &request);
+    let decision = authenticate_device(&devices(), claimed, &request)
+        .await
+        .unwrap();
     let accepted = matches!(decision.outcome, Outcome::Accept(_));
     assert_eq!(accepted, decision.reason == Reason::Ok);
     Some((decision.method, decision.reason))
 }
 
-fn pap(name: &str, password: &str, station: Option<&str>) -> Option<Reason> {
+async fn pap(name: &str, password: &str, station: Option<&str>) -> Option<Reason> {
     let hidden = encrypt_user_password(password.as_bytes(), SECRET, &[9; 16]).unwrap();
     let mut attributes = vec![
         (AttributeType::USER_NAME, name.as_bytes()),
@@ -43,14 +45,14 @@ fn pap(name: &str, password: &str, station: Option<&str>) -> Option<Reason> {
     if let Some(station) = station {
         attributes.push((AttributeType::CALLING_STATION_ID, station.as_bytes()));
     }
-    check(&attributes).map(|(method, reason)| {
+    check(&attributes).await.map(|(method, reason)| {
         assert_eq!(method, Method::MacPap);
         reason
     })
 }
 
-#[test]
-fn every_condition_must_hold() {
+#[tokio::test]
+async fn every_condition_must_hold() {
     let seen = Some("00-11-22-AA-BB-CC");
     for (name, password, station, expected) in [
         (DEVICE, DEVICE, seen, Some(Reason::Ok)),
@@ -75,15 +77,15 @@ fn every_condition_must_hold() {
         ("alice", "alice", seen, None),
     ] {
         assert_eq!(
-            pap(name, password, station),
+            pap(name, password, station).await,
             expected,
             "{name} {password} {station:?}"
         );
     }
 }
 
-#[test]
-fn chap_works_and_missing_credentials_do_not() {
+#[tokio::test]
+async fn chap_works_and_missing_credentials_do_not() {
     let digest = |password: &str| {
         let digest = Md5::new()
             .chain_update([5])
@@ -99,11 +101,12 @@ fn chap_works_and_missing_credentials_do_not() {
             name,
             station,
             (AttributeType::CHAP_PASSWORD, &digest(password)),
-        ]);
+        ])
+        .await;
         assert_eq!(result, Some((Method::MacChap, expected)));
     }
     assert_eq!(
-        check(&[name, station]),
+        check(&[name, station]).await,
         Some((Method::None, Reason::NoCredentials))
     );
 }

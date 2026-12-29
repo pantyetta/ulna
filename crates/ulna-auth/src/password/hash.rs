@@ -31,7 +31,9 @@ impl HashChecker {
         password: Zeroizing<Vec<u8>>,
         hash: Arc<PasswordHash>,
     ) -> Result<bool, StoreError> {
-        let failed = |e: &dyn std::fmt::Display| StoreError(format!("cannot check a hash: {e}"));
+        let failed = |e: &dyn std::fmt::Display| {
+            StoreError::Unavailable(format!("cannot check a hash: {e}"))
+        };
         let permit = Arc::clone(&self.slots)
             .acquire_owned()
             .await

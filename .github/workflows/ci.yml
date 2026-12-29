@@ -13,6 +13,13 @@ jobs:
       - uses: jdx/mise-action@v3
       - run: mise bootstrap packages apply --yes   # radclient
       - run: mise run check
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v3
+      - run: mise bootstrap packages apply --yes   # radclient, podman
+      - run: mise run test-database
   packaging:
     runs-on: ubuntu-latest
     steps:

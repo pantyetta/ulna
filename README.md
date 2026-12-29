@@ -2,6 +2,8 @@
 
 Rust製のRADIUSサーバー。開発中。PAP、CHAP、MS-CHAP-V2、EAP-TLS、EAP-TTLS、PEAP(TLSは1.2と1.3)、EAP-MD5と、スイッチからのMAC認証ができる。
 
+ユーザーは設定ファイルかPostgreSQLに置ける。
+
 - 設計: [docs/design/](docs/design/)
 - RFCへの準拠状況: [docs/compliance/](docs/compliance/)
 - RFC本文: [docs/rfc/](docs/rfc/)
@@ -18,7 +20,9 @@ ulna(アルナ)はラテン語で、前腕にある2本の骨の一方「尺骨�
 mise trust
 mise bootstrap packages apply   # rustup、radclientなど。hostにaptで入る(sudoが必要)
 mise install
-mise run check   # CIと同じ確認
+mise run check   # ふだんの確認
+mise run test-database    # DBを使うテスト。podmanが必要
+mise run test-packaging   # コンテナとsystemdのテスト。同上
 mise run run     # サーバーの起動
 ```
 

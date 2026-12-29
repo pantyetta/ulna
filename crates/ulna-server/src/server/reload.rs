@@ -4,7 +4,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use ulna_telemetry::{Telemetry, metrics::Metrics};
 
-use super::log_warnings;
+use super::{log_warnings, probe_database};
 use crate::{
     config::{Config, ConfigError, SharedConfig},
     listener::{BindError, Listeners},
@@ -63,7 +63,9 @@ impl Reloader {
         }
         log_warnings(&config);
         let clients = config.clients().len();
-        self.current.store(Arc::new(config));
+        let config = Arc::new(config);
+        self.current.store(Arc::clone(&config));
+        probe_database(config);
         listeners.switch(prepared);
         tracing::info!(clients, "configuration reloaded");
         Ok(())

@@ -19,11 +19,11 @@ use arc_swap::ArcSwap;
 use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
 use serde::Deserialize;
-use ulna_auth::{Devices, StaticStore};
 use zeroize::Zeroizing;
 
 pub use self::error::{ConfigError, Problems};
 use self::file::RawConfig;
+use crate::directory::Directory;
 
 /// RFC 2865 section 3: secrets SHOULD be at least 16 octets.
 const RECOMMENDED_SECRET_LEN: usize = 16;
@@ -36,8 +36,7 @@ pub type SharedConfig = Arc<ArcSwap<Config>>;
 pub struct Config {
     pub server: Server,
     pub telemetry: Telemetry,
-    pub users: StaticStore,
-    pub devices: Devices,
+    pub directory: Directory,
     /// `None` rejects every EAP request but those of devices.
     pub eap: Option<Eap>,
     /// Longest prefix first, so the first match is the most specific.
@@ -102,8 +101,7 @@ impl Config {
                 worker_threads: None,
             },
             telemetry: Telemetry::default(),
-            users: StaticStore::default(),
-            devices: Devices::default(),
+            directory: Directory::default(),
             eap: Some(Eap {
                 session,
                 accepts_revoked: false,
@@ -163,7 +161,14 @@ impl Config {
                     .into(),
             );
         }
-        if !self.devices.is_empty() && !self.clients.iter().any(|c| c.mac_authentication) {
+        if (self.directory.database.as_ref()).is_some_and(ulna_database::Database::is_exposed) {
+            warnings.push(
+                "database: password hashes cross the network; add sslmode=verify-full to the URL"
+                    .into(),
+            );
+        }
+        if !self.directory.devices.is_empty() && !self.clients.iter().any(|c| c.mac_authentication)
+        {
             warnings.push("devices are of no use: no client has mac_authentication".into());
         }
         for c in &self.clients {
@@ -347,6 +352,28 @@ mod tests {
         assert!(
             error(&format!("{SERVER}[eap]\nmethods = [\"ttls\"]\n")).contains("certificate_file")
         );
+    }
+
+    #[test]
+    fn database_settings_are_checked_without_quoting_them() {
+        let safe = "postgres://u:s3cret@127.0.0.1/r";
+        let database = |table: &str| load(&format!("{SERVER}[database]\n{table}\n"));
+        assert!(database(&format!("url = \"{safe}\"")).is_ok());
+        let exposed = database("url = \"postgres://u:s3cret@db.example/r\"").unwrap();
+        assert!(exposed.warnings().iter().any(|w| w.contains("verify-full")));
+        for (table, expected) in [
+            ("", "exactly one of url and url_file"),
+            ("url = \"s3cret\"", "must begin with"),
+            ("url_file = \"key\"", "must begin with"),
+            ("url_file = \"missing\"", "cannot read url_file"),
+            ("url = \"postgres://h\"\nmax_connections = 0", "nonzero"),
+        ] {
+            let error = database(table).unwrap_err().to_string();
+            assert!(
+                error.contains(expected) && !error.contains("s3cret"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

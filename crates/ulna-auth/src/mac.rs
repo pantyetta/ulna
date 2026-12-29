@@ -1,5 +1,7 @@
 //! MAC addresses, as switches write them.
 
+use std::fmt;
+
 /// Compares equal however it was written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MacAddress([u8; 6]);
@@ -29,13 +31,21 @@ impl MacAddress {
     }
 }
 
+/// Lower case, with colons.
+impl fmt::Display for MacAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let [a, b, c, d, e, g] = self.0;
+        write!(f, "{a:02x}:{b:02x}:{c:02x}:{d:02x}:{e:02x}:{g:02x}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn notations_are_the_same_address() {
-        let expected = Some(MacAddress([0, 0x11, 0x22, 0xaa, 0xbb, 0xcc]));
+        let address = MacAddress([0, 0x11, 0x22, 0xaa, 0xbb, 0xcc]);
         for text in [
             "00:11:22:aa:bb:cc",
             "00-11-22-AA-BB-CC",
@@ -43,8 +53,9 @@ mod tests {
             "001122aabbcc",
             "001122-AABBCC",
         ] {
-            assert_eq!(MacAddress::parse(text.as_bytes()), expected, "{text}");
+            assert_eq!(MacAddress::parse(text.as_bytes()), Some(address), "{text}");
         }
+        assert_eq!(address.to_string(), "00:11:22:aa:bb:cc");
         for text in [
             "",
             "alice",

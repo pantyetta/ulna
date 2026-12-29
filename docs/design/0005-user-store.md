@@ -59,6 +59,8 @@ URLの例: `postgres://ulna:password@db.example.com/radius?sslmode=verify-full`
 
 設定を再読み込みすると、新しい接続を作る。処理中の認証は古い接続で終える。
 
+DBを待った時間は、トレースの `db.lookup` に出る。
+
 ## 5. 分担
 
 ```

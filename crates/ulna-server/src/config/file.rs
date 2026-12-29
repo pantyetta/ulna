@@ -1,6 +1,9 @@
 //! The configuration file as written, before validation.
 
-use std::path::PathBuf;
+use std::{
+    num::{NonZeroU32, NonZeroU64},
+    path::PathBuf,
+};
 
 use secrecy::SecretString;
 use serde::{Deserialize, Deserializer, de::Error as _};
@@ -13,6 +16,7 @@ pub(super) struct RawConfig {
     pub server: Server,
     #[serde(default)]
     pub telemetry: Telemetry,
+    pub database: Option<RawDatabase>,
     pub eap: Option<RawEap>,
     #[serde(default)]
     pub clients: Vec<RawClient>,
@@ -33,6 +37,17 @@ pub(super) struct RawClient {
     pub require_message_authenticator: bool,
     #[serde(default)]
     pub mac_authentication: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawDatabase {
+    pub url: Option<RawSecret>,
+    pub url_file: Option<PathBuf>,
+    #[serde(default = "default_max_connections")]
+    pub max_connections: NonZeroU32,
+    #[serde(default = "default_timeout_ms")]
+    pub timeout_ms: NonZeroU64,
 }
 
 #[derive(Deserialize)]
@@ -96,6 +111,15 @@ impl<'de> Deserialize<'de> for RawSecret {
             .map(|s| Self(s.into()))
             .map_err(|_| D::Error::custom("expected a string"))
     }
+}
+
+fn default_max_connections() -> NonZeroU32 {
+    const { NonZeroU32::new(10).unwrap() }
+}
+
+/// Clients commonly wait for 3 to 5 seconds.
+fn default_timeout_ms() -> NonZeroU64 {
+    const { NonZeroU64::new(2000).unwrap() }
 }
 
 fn default_fragment_size() -> usize {

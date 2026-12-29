@@ -97,6 +97,8 @@ pub enum Reason {
     Ok,
     UnknownUser,
     WrongPassword,
+    /// What the user store holds makes no sense.
+    InvalidUserEntry,
     UnknownDevice,
     /// Calling-Station-Id is missing or names another device.
     MacMismatch,
@@ -126,6 +128,7 @@ impl Reason {
             Self::Ok => "ok",
             Self::UnknownUser => "unknown_user",
             Self::WrongPassword => "wrong_password",
+            Self::InvalidUserEntry => "invalid_user_entry",
             Self::UnknownDevice => "unknown_device",
             Self::MacMismatch => "mac_mismatch",
             Self::NoUserName => "no_user_name",

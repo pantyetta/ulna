@@ -28,13 +28,18 @@ description = "Run all tests"
 depends = ["toolchain"]
 run = "cargo test --workspace --locked"
 
+[tasks.test-database]
+description = "Test users in a database, with PostgreSQL in a container"
+depends = ["toolchain"]
+run = "scripts/test-database.sh"
+
 [tasks.deny]
 description = "Check dependency licenses, advisories and sources"
 depends = ["toolchain"]
 run = "cargo deny check"
 
 [tasks.check]
-description = "Everything CI runs"
+description = "Everything CI runs without containers"
 depends = ["fmt-check", "lint", "test", "deny"]
 
 [tasks.run]
@@ -69,4 +74,4 @@ run = "packaging/test/run.sh systemd"
 "apt:rustup" = "latest"
 "apt:freeradius-utils" = "latest" # radclient
 "apt:eapoltest" = "latest"        # eapol_test
-"apt:podman" = "latest"           # packaging tests
+"apt:podman" = "latest"           # packaging and database tests

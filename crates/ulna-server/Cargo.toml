@@ -29,6 +29,7 @@ tokio-util.workspace = true
 toml.workspace = true
 tracing.workspace = true
 ulna-auth.workspace = true
+ulna-database.workspace = true
 ulna-eap.workspace = true
 ulna-proto.workspace = true
 ulna-telemetry.workspace = true

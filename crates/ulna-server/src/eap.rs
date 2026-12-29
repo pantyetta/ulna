@@ -8,7 +8,7 @@ use secrecy::ExposeSecret;
 use tracing::Span;
 use ulna_auth::{
     Decision, Method, Outcome, PasswordAuthenticator, Reason, ReplyAttributes, StoreError,
-    carries_password, claimed_device,
+    carries_password, check_device, claimed_device,
 };
 use ulna_eap::{MethodConfig, Session, Step};
 use ulna_proto::{AttributeType, Attributes, MAX_VALUE_LEN, Packet, encrypt_mppe_keys};
@@ -125,8 +125,8 @@ impl EapHandler {
         let step = match step {
             Step::Authenticate(login) => {
                 let verdict = match stored.device {
-                    Some(device) => config.devices.check(device, &login),
-                    None => self.passwords.check(&config.users, &login).await?,
+                    Some(device) => check_device(&config.directory, device, &login).await?,
+                    None => self.passwords.check(&config.directory, &login).await?,
                 };
                 stored.session.authenticated(verdict)
             }

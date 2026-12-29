@@ -21,6 +21,7 @@ indexing_slicing = "warn"
 
 [workspace.dependencies]
 ulna-auth = { path = "crates/ulna-auth" }
+ulna-database = { path = "crates/ulna-database" }
 ulna-eap = { path = "crates/ulna-eap" }
 ulna-proto = { path = "crates/ulna-proto" }
 ulna-telemetry = { path = "crates/ulna-telemetry" }
@@ -51,6 +52,7 @@ opentelemetry-appender-tracing = "0.33.1"
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "metrics", "logs", "internal-logs"] }
 opentelemetry-proto = { version = "0.33", features = ["gen-tonic", "trace", "metrics", "logs"] }
 opentelemetry_sdk = "0.33.1"
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-aws-lc-rs-native-roots"] }
 subtle = "2.6"
 thiserror = "2"
 tokio = "1.55"

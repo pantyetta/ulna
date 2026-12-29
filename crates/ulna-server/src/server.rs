@@ -30,10 +30,13 @@ pub fn run(path: PathBuf) -> Result<(), Box<dyn Error>> {
     if let Some(threads) = config.server.worker_threads {
         runtime.worker_threads(threads.get());
     }
-    runtime.enable_all().build()?.block_on(serve(path, config))
+    runtime
+        .enable_all()
+        .build()?
+        .block_on(serve(path, Arc::new(config)))
 }
 
-async fn serve(path: PathBuf, config: Config) -> Result<(), Box<dyn Error>> {
+async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>> {
     // First, because an unhandled SIGHUP kills the process.
     let mut signals = Signals::new()?;
     let telemetry = ulna_telemetry::init(&ulna_telemetry::Config {
@@ -43,9 +46,9 @@ async fn serve(path: PathBuf, config: Config) -> Result<(), Box<dyn Error>> {
         log_filter: config.telemetry.log_filter.clone(),
     })?;
     log_warnings(&config);
+    probe_database(Arc::clone(&config));
 
     let clients = config.clients().len();
-    let config = Arc::new(config);
     let current = Arc::new(ArcSwap::new(Arc::clone(&config)));
     let metrics = Metrics::new();
     let pipeline = Arc::new(Pipeline::new(Arc::clone(&current), metrics.clone()));
@@ -77,6 +80,22 @@ fn log_warnings(config: &Config) {
     for warning in config.warnings() {
         tracing::warn!("{warning}");
     }
+}
+
+/// Reports a database that does not work before somebody needs it. The server
+/// runs anyway: the database may come back.
+fn probe_database(config: Arc<Config>) {
+    tokio::spawn(async move {
+        let Some(database) = &config.directory.database else {
+            return;
+        };
+        match database.probe().await {
+            Ok(()) => tracing::info!("database ready"),
+            Err(error) => {
+                tracing::error!(%error, "database not ready: users in it get no reply");
+            }
+        }
+    });
 }
 
 /// Forgets what clients never came back for.

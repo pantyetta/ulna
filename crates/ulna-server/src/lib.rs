@@ -3,6 +3,7 @@
 
 pub mod cli;
 mod config;
+mod directory;
 mod eap;
 mod listener;
 mod pipeline;

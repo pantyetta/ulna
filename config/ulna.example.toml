@@ -20,7 +20,16 @@ secret = "example-only-do-not-use"
 require_message_authenticator = true
 # mac_authentication = true   # for switches; see `devices` below
 
-# Users, until other sources are supported. Set one of:
+# Users and devices in PostgreSQL, as in schema/postgresql.sql. Read for each
+# authentication, so changes need no reload. Those in this file come first.
+# [database]
+# url = "postgres://ulna:password@db.example.com/radius?sslmode=verify-full"
+# url_file = "secrets/database-url"    # instead of `url`; relative to this file
+# max_connections = 10
+# timeout_ms = 2000                    # then no reply, so that the client asks
+#                                      # another server
+
+# Users in this file, for small sites and for emergencies. Set one of:
 #   password_hash  from `ulna hash-password`. Best, but only for PAP, also
 #                  inside EAP-TTLS.
 #   nt_hash        from `ulna hash-password --nt`. For PAP, PEAP and MS-CHAP-V2.
