@@ -13,8 +13,8 @@ use zeroize::Zeroizing;
 
 use crate::error::ApiError;
 
-const DEFAULT_LIMIT: i64 = 100;
-const MAX_LIMIT: i64 = 1000;
+pub const DEFAULT_LIMIT: i64 = 100;
+pub const MAX_LIMIT: i64 = 1000;
 
 /// The body, as JSON.
 pub struct Body<T>(pub T);

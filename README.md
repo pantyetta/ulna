@@ -58,6 +58,7 @@ kill -HUP <PID>                   # 無停止で再読み込み。間違いが�
 ulna-api new-token   # トークンと、設定に書くハッシュを作る
 ulna-api --config ulna-api.toml
 curl -H "Authorization: Bearer $TOKEN" -X PUT http://127.0.0.1:8080/v1/users/alice -d '{"password": "...", "vlan": 10}'
+curl -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8080/v1/sessions?user=alice"   # 接続の履歴
 curl http://127.0.0.1:8080/v1/openapi.json   # APIの仕様
 ```
 

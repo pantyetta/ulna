@@ -95,7 +95,7 @@ Accountingのポートの `Status-Server` には、この表に書ける状態�
 
 ## 8. APIから見る
 
-`GET /v1/sessions`(新しい順。`user`、`mac`、`client`、`active` で絞れる)と `GET /v1/sessions/{id}`。変更はできない。APIのDBユーザーには `SELECT` を足す。
+`GET /v1/sessions`(新しい順。`user`、`mac`、`client`、`active` で絞れる)と `GET /v1/sessions/{id}`。変更はできない。APIのDBユーザーには `SELECT` を足す。足さなければ、この2つだけが503になる。
 
 ## 9. 分担
 

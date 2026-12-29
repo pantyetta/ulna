@@ -33,7 +33,7 @@ pub fn routes() -> Router<Arc<App>> {
 
 async fn list(State(app): State<Arc<App>>, page: Page) -> Result<Response, ApiError> {
     let entries = async |limit| app.database.list_users(&page.after, limit).await;
-    response::list(&page, entries, |u| &u.name, User::from).await
+    response::list(page.limit, entries, |u| u.name.clone(), User::from).await
 }
 
 async fn read(State(app): State<Arc<App>>, Key(name): Key) -> Result<Response, ApiError> {

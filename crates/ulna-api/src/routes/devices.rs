@@ -51,7 +51,7 @@ fn parse(mac: &str) -> Result<MacAddress, ApiError> {
 
 async fn list(State(app): State<Arc<App>>, page: Page) -> Result<Response, ApiError> {
     let entries = async |limit| app.database.list_devices(&page.after, limit).await;
-    response::list(&page, entries, |d| &d.mac, Device::from).await
+    response::list(page.limit, entries, |d| d.mac.clone(), Device::from).await
 }
 
 async fn read(State(app): State<Arc<App>>, Key(mac): Key) -> Result<Response, ApiError> {

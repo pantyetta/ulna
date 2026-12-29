@@ -14,5 +14,6 @@ mod clients;
 mod devices;
 mod lifecycle;
 mod program;
+mod sessions;
 mod telemetry;
 mod users;

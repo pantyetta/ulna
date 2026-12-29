@@ -49,7 +49,7 @@ for database in radius api; do
 done
 # What the design says, and no more.
 psql -d api -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON ulna_users, ulna_devices, ulna_clients TO ulna_api' \
-  -c 'GRANT SELECT, UPDATE ON ulna_clients_version TO ulna_api'
+  -c 'GRANT SELECT, UPDATE ON ulna_clients_version TO ulna_api' -c 'GRANT SELECT ON ulna_sessions TO ulna_api'
 
 export ULNA_TEST_DATABASE_CONTAINER=$name
 export ULNA_TEST_DATABASE_PORT=$port

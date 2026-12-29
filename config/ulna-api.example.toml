@@ -14,6 +14,7 @@ listen = "127.0.0.1:8080"
 # A role that may change the rows, not the one of ulna:
 #   GRANT SELECT, INSERT, UPDATE, DELETE ON ulna_users, ulna_devices, ulna_clients TO ulna_api;
 #   GRANT SELECT, UPDATE ON ulna_clients_version TO ulna_api;
+#   GRANT SELECT ON ulna_sessions TO ulna_api;
 url = "postgres://ulna_api:password@127.0.0.1/radius"
 # url_file = "secrets/database-url"    # instead of `url`; relative to this file
 clients_key_file = "secrets/clients-key"   # the same as in ulna.toml

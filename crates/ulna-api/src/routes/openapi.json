@@ -3,7 +3,7 @@
   "info": {
     "title": "ulna-api",
     "version": "1",
-    "description": "Changes the users, devices and clients of the RADIUS server ulna. Never returns passwords, hashes or shared secrets.",
+    "description": "Changes the users, devices and clients of the RADIUS server ulna, and shows who was connected. Never returns passwords, hashes or shared secrets.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -628,6 +628,130 @@
         }
       }
     },
+    "/v1/sessions": {
+      "get": {
+        "operationId": "list_sessions",
+        "summary": "List connections, the newest first",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "description": "Only of this user.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mac",
+            "in": "query",
+            "description": "Only of this device, in any notation.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "client",
+            "in": "query",
+            "description": "Only through this client.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "active",
+            "in": "query",
+            "description": "Whether the connection lasts.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The `next` of the part before.",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidValue"
+          },
+          "503": {
+            "$ref": "#/components/responses/DatabaseUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/sessions/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "get_session",
+        "summary": "Read a connection",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/DatabaseUnavailable"
+          }
+        }
+      }
+    },
     "/live": {
       "get": {
         "operationId": "live",
@@ -1108,6 +1232,169 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Client"
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `after` of the next part; null at the end."
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "client": {
+            "type": "string",
+            "description": "The name of the client that reported it."
+          },
+          "nas": {
+            "type": "string",
+            "description": "What the NAS calls itself: NAS-Identifier or its address."
+          },
+          "session_id": {
+            "type": "string",
+            "description": "Acct-Session-Id, which may come again after a restart of the NAS."
+          },
+          "multi_session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "calling_station": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mostly the MAC address of the device."
+          },
+          "called_station": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nas_port": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "framed_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last report. Long ago for a connection that lasts: the NAS has probably gone."
+          },
+          "stopped_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "null while the connection lasts."
+          },
+          "duration_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "As counted by the NAS."
+          },
+          "input_octets": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Sent by the user."
+          },
+          "output_octets": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Sent to the user."
+          },
+          "input_packets": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "output_packets": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "terminate_cause": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Such as `user_request`; `lost` if the NAS restarted without a report."
+          }
+        },
+        "required": [
+          "id",
+          "client",
+          "nas",
+          "session_id",
+          "multi_session_id",
+          "user_name",
+          "calling_station",
+          "called_station",
+          "nas_port",
+          "framed_ip",
+          "started_at",
+          "updated_at",
+          "stopped_at",
+          "duration_seconds",
+          "input_octets",
+          "output_octets",
+          "input_packets",
+          "output_packets",
+          "terminate_cause"
+        ]
+      },
+      "SessionList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Session"
             }
           },
           "next": {

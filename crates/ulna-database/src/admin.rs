@@ -3,6 +3,7 @@
 
 mod clients;
 mod devices;
+mod sessions;
 mod users;
 
 use sqlx::error::ErrorKind;
@@ -10,6 +11,7 @@ use sqlx::error::ErrorKind;
 pub use self::{
     clients::{ClientChange, ClientEntry},
     devices::DeviceEntry,
+    sessions::{SessionEntry, SessionFilter},
     users::{NewPassword, PasswordKind, UserChange, UserEntry},
 };
 use crate::Database;

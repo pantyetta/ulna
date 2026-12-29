@@ -3,6 +3,7 @@
 
 mod clients;
 mod devices;
+mod sessions;
 mod users;
 
 use sqlx::{FromRow, Postgres, Row, postgres::PgArguments, postgres::PgRow, query::Query};

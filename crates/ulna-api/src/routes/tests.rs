@@ -77,7 +77,10 @@ async fn the_description_has_the_paths_that_exist() {
     let api = Api::new();
     let description: Value = serde_json::from_str(OPENAPI).unwrap();
     for (path, item) in description["paths"].as_object().unwrap() {
-        let path = path.replace("{name}", "x").replace("{mac}", "001122aabbcc");
+        let path = path
+            .replace("{name}", "x")
+            .replace("{mac}", "001122aabbcc")
+            .replace("{id}", "1");
         for method in ["get", "put", "patch", "delete", "post"] {
             let bearer = format!("bearer {}", api.token);
             let method_name = method.to_uppercase();
@@ -165,6 +168,12 @@ async fn bad_requests_never_reach_the_database() {
         ("GET", "/v1/users?limit=1001", "", invalid),
         ("GET", "/v1/users?offset=1", "", invalid),
         ("GET", "/v1/devices/printer", "", value),
+        ("GET", "/v1/sessions?mac=printer", "", value),
+        ("GET", "/v1/sessions?active=maybe", "", invalid),
+        ("GET", "/v1/sessions?after=x", "", invalid),
+        ("GET", "/v1/sessions?limit=0", "", invalid),
+        ("GET", "/v1/sessions?user=a%00", "", invalid),
+        ("GET", "/v1/sessions/x", "", (404, "not_found")),
         (
             "PUT",
             "/v1/clients/unknown",

@@ -7,7 +7,7 @@ use axum::{
 use serde::Serialize;
 use ulna_database::admin::{AdminError, Put};
 
-use crate::{actor::Actor, error::ApiError, request::Page};
+use crate::{actor::Actor, error::ApiError};
 
 pub fn reply(status: StatusCode, body: &impl Serialize) -> Response {
     match serde_json::to_vec(body) {
@@ -25,15 +25,15 @@ struct List<T> {
 
 /// Asks for one more than the limit, to see whether there are any.
 pub async fn list<E, T: Serialize>(
-    page: &Page,
+    limit: i64,
     read: impl AsyncFnOnce(i64) -> Result<Vec<E>, AdminError>,
-    name: impl Fn(&E) -> &String,
+    key: impl Fn(&E) -> String,
     view: impl Fn(E) -> T,
 ) -> Result<Response, ApiError> {
-    let mut entries = read(page.limit + 1).await?;
-    let more = entries.len() as i64 > page.limit;
-    entries.truncate(page.limit as usize);
-    let next = entries.last().filter(|_| more).map(|e| name(e).clone());
+    let mut entries = read(limit + 1).await?;
+    let more = entries.len() as i64 > limit;
+    entries.truncate(limit as usize);
+    let next = entries.last().filter(|_| more).map(key);
     let items = entries.into_iter().map(view).collect();
     Ok(reply(StatusCode::OK, &List { items, next }))
 }

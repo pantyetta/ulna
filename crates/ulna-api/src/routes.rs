@@ -4,6 +4,7 @@ mod clients;
 mod devices;
 mod health;
 mod openapi;
+mod sessions;
 mod users;
 
 use std::sync::Arc;
@@ -27,6 +28,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(users::routes())
         .merge(devices::routes())
         .merge(clients::routes())
+        .merge(sessions::routes())
         .fallback(|| async { ApiError::NotFound })
         .method_not_allowed_fallback(|| async { ApiError::MethodNotAllowed })
         .layer(DefaultBodyLimit::max(MAX_BODY_LEN))
