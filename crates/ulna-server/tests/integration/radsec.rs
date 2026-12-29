@@ -25,7 +25,7 @@ use crate::{
     certificates::{Ca, ca, crl, leaf},
     database::{port, sql, table},
     eapol::eapol_test_with,
-    radclient::pipe,
+    radclient::run_radclient,
     server::Server,
 };
 
@@ -227,7 +227,7 @@ fn radclient(address: SocketAddr, command: &str, attributes: &str) -> String {
     let mut program = Command::new("radclient");
     program.args(["-x", "-r", "1", "-t", "5", &address.to_string()]);
     program.args([command, "radsec"]);
-    pipe(&mut program, attributes).1
+    run_radclient(&mut program, attributes)
 }
 
 #[test]

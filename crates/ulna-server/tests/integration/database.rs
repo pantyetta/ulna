@@ -228,7 +228,8 @@ fn no_reply_while_the_database_is_away() {
     let (mut server, address) = start(dir.path(), &database);
     server.wait_for("database not ready");
     // Known without the database.
-    assert!(pap(address, "emergency", "s3cret").contains("Received Access-Accept"));
+    let output = pap(address, "emergency", "s3cret");
+    assert!(output.contains("Received Access-Accept"), "{output}");
     let output = pap(address, "patient", "s3cret");
     assert!(!output.contains("Received Access-"), "{output}");
     server.wait_for("cannot check the user, not answering");
