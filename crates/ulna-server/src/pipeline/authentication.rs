@@ -12,6 +12,7 @@ use ulna_proto::{AttributeType, Attributes, MessageAuthenticator, Packet};
 
 use super::{Pipeline, Request, dedup::Ticket, discard::Discard, reply};
 use crate::{
+    class,
     clients::Client,
     eap::{Answer, EapError},
 };
@@ -30,8 +31,20 @@ impl Pipeline {
         let method = decision.method.as_str();
         self.record_decision(&packet, request, &decision, started);
         let mut outcome = decision.outcome;
-        if let (Outcome::Accept(attributes), Some(vlan)) = (&mut outcome, decision.vlan) {
-            attributes.extend(vlan.attributes());
+        if let Outcome::Accept(attributes) = &mut outcome {
+            if let Some(vlan) = decision.vlan {
+                attributes.extend(vlan.attributes());
+            }
+            if let Some(accounting) = &request.config.accounting {
+                let secret = request.client.secret.expose_secret();
+                // The client knows User-Name, but not what was inside EAP.
+                let class = (decision.identity.as_deref()).and_then(|i| class::seal(secret, i));
+                attributes.extend(class.map(|class| (AttributeType::CLASS, class)));
+                attributes.extend(accounting.interim_interval.map(|seconds| {
+                    let value = seconds.to_be_bytes().to_vec();
+                    (AttributeType::ACCT_INTERIM_INTERVAL, value)
+                }));
+            }
         }
         let (code, reply) = reply::build(&packet, outcome, request.client.secret.expose_secret())
             .map_err(|_| Discard::ReplyTooLong)?;

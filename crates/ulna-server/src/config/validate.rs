@@ -16,8 +16,11 @@ use ulna_proto::MAX_VALUE_LEN;
 use zeroize::Zeroizing;
 
 use super::{
-    Config, Eap,
-    file::{RawClient, RawConfig, RawDatabase, RawDevice, RawEap, RawMethod, RawTls, RawUser},
+    Accounting, Config, Eap,
+    file::{
+        RawAccounting, RawClient, RawConfig, RawDatabase, RawDevice, RawEap, RawMethod, RawTls,
+        RawUser,
+    },
 };
 use crate::{
     clients::{Client, ClientTable, parse_network},
@@ -32,9 +35,25 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
         problems.push("server.listen is empty".into());
     }
     let mut addresses = HashSet::new();
-    for address in &raw.server.listen {
+    let accounting = raw.accounting.iter().flat_map(|a| &a.listen);
+    for address in raw.server.listen.iter().chain(accounting) {
         if !addresses.insert(address) {
-            problems.push(format!("server.listen has {address} twice"));
+            problems.push(format!("two listen settings have {address}"));
+        }
+    }
+    if let Some(accounting) = &raw.accounting {
+        if accounting.listen.is_empty() {
+            problems.push("accounting.listen is empty".into());
+        }
+        if raw.database.is_none() {
+            problems.push("accounting needs [database]".into());
+        }
+        if !(1..=36_500).contains(&accounting.keep_days) {
+            problems.push("accounting.keep_days must be 1 to 36500".into());
+        }
+        // RFC 2869 section 5.16.
+        if accounting.interim_interval.is_some_and(|i| i < 60) {
+            problems.push("accounting.interim_interval must be at least 60".into());
         }
     }
     if let Err(e) = ulna_telemetry::validate_log_filter(&raw.telemetry.log_filter) {
@@ -89,11 +108,13 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
 
     let mut database = None;
     let mut client_keys = None;
-    if let Some(raw) = raw.database {
-        match raw.validate(base) {
-            Ok((valid, keys)) => {
+    let mut accounting = None;
+    if let Some(settings) = raw.database {
+        match settings.validate(base, raw.accounting) {
+            Ok((valid, keys, valid_accounting)) => {
                 database = Some(valid);
                 client_keys = keys;
+                accounting = valid_accounting;
             }
             Err(e) => problems.push(format!("database: {e}")),
         }
@@ -117,6 +138,7 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
                 devices,
                 database,
             },
+            accounting,
             eap,
             clients,
             client_keys,
@@ -146,8 +168,10 @@ impl RawClient {
     }
 }
 
+type Databases = (Database, Option<Arc<Keys>>, Option<Accounting>);
+
 impl RawDatabase {
-    fn validate(self, base: &Path) -> Result<(Database, Option<Arc<Keys>>), String> {
+    fn validate(self, base: &Path, accounting: Option<RawAccounting>) -> Result<Databases, String> {
         let url = match (self.url, self.url_file) {
             (Some(url), None) => url.0,
             (None, Some(file)) => {
@@ -165,13 +189,27 @@ impl RawDatabase {
             })
             .next()
             .transpose()?;
-        let database = Database::new(&Options {
-            url,
-            max_connections: self.max_connections,
-            timeout: Duration::from_millis(self.timeout_ms.get()),
-        })
-        .map_err(|e| e.to_string())?;
-        Ok((database, keys.map(Arc::new)))
+        let connect = |max_connections| {
+            Database::new(&Options {
+                url: url.clone(),
+                max_connections,
+                timeout: Duration::from_millis(self.timeout_ms.get()),
+            })
+            .map_err(|e| e.to_string())
+        };
+        let accounting = accounting
+            .map(|raw| {
+                connect(raw.max_connections).map(|database| Accounting {
+                    listen: raw.listen,
+                    keep_days: raw.keep_days,
+                    interim_interval: raw.interim_interval,
+                    max_inflight: raw.max_inflight,
+                    database,
+                })
+            })
+            .transpose()?;
+        let database = connect(self.max_connections)?;
+        Ok((database, keys.map(Arc::new), accounting))
     }
 }
 

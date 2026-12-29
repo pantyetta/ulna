@@ -32,6 +32,8 @@ pub struct Metrics {
     request_duration: Histogram<f64>,
     auth_duration: Histogram<f64>,
     eap_sessions: UpDownCounter<i64>,
+    accounting_records: Counter<u64>,
+    accounting_ready: Gauge<u64>,
 }
 
 impl Metrics {
@@ -70,6 +72,14 @@ impl Metrics {
             eap_sessions: meter
                 .i64_up_down_counter(metric::EAP_SESSIONS)
                 .with_description("EAP conversations waiting for the peer")
+                .build(),
+            accounting_records: meter
+                .u64_counter(metric::ACCOUNTING_RECORDS)
+                .with_description("Reports of clients about connections that were stored")
+                .build(),
+            accounting_ready: meter
+                .u64_gauge(metric::ACCOUNTING_READY)
+                .with_description("1 if the server can store reports, otherwise 0")
                 .build(),
             auth_duration: meter
                 .f64_histogram(metric::AUTH_DURATION)
@@ -132,6 +142,17 @@ impl Metrics {
 
     pub fn eap_sessions(&self, change: i64) {
         self.eap_sessions.add(change, &[]);
+    }
+
+    pub fn accounting_record(&self, client: &str, status: &'static str) {
+        self.accounting_records.add(
+            1,
+            &[label("client", client), KeyValue::new("status", status)],
+        );
+    }
+
+    pub fn accounting_ready(&self, ready: bool) {
+        self.accounting_ready.record(ready.into(), &[]);
     }
 
     pub fn ready(&self, ready: bool) {

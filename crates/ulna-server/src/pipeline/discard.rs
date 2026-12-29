@@ -16,6 +16,10 @@ pub(super) enum Discard {
     ReplyTooLong,
     SendFailed,
     UserStoreFailed,
+    InvalidRequestAuthenticator,
+    InvalidAccounting,
+    UnsupportedAccountingStatus,
+    AccountingFailed,
     InternalError,
 }
 
@@ -35,6 +39,10 @@ impl Discard {
             Self::ReplyTooLong => "reply_too_long",
             Self::SendFailed => "send_failed",
             Self::UserStoreFailed => "user_store_failed",
+            Self::InvalidRequestAuthenticator => "invalid_request_authenticator",
+            Self::InvalidAccounting => "invalid_accounting",
+            Self::UnsupportedAccountingStatus => "unsupported_accounting_status",
+            Self::AccountingFailed => "accounting_failed",
             Self::InternalError => "internal_error",
         }
     }

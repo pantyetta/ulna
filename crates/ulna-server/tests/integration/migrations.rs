@@ -81,13 +81,13 @@ fn goes_up_and_down_step_by_step() {
             .contains("from version 0 to 1")
     );
     tables.sql("INSERT INTO ulna_users (name, password) VALUES ('kept', 'x')");
-    assert!(tables.succeeds("migrate").contains("from version 1 to 4"));
+    assert!(tables.succeeds("migrate").contains("from version 1 to 5"));
     tables.sql("INSERT INTO ulna_devices VALUES ('02:00:5e:00:53:01')");
-    assert!(tables.succeeds("migrate").contains("already at version 4"));
+    assert!(tables.succeeds("migrate").contains("already at version 5"));
 
     let refusal = tables.fails("migrate --to 1");
     assert!(refusal.contains("--allow-data-loss"), "{refusal}");
-    assert_eq!(tables.version(), "4");
+    assert_eq!(tables.version(), "5");
     tables.succeeds("migrate --to 2 --allow-data-loss");
     tables.sql("INSERT INTO ulna_devices VALUES ('02:00:5e:00:53:02')");
     tables.succeeds("migrate --to 1 --allow-data-loss");
@@ -102,7 +102,7 @@ fn goes_up_and_down_step_by_step() {
     tables.succeeds("migrate --to 0 --allow-data-loss");
     assert_eq!(tables.version(), "0");
     tables.succeeds("migrate");
-    assert_eq!(tables.version(), "4");
+    assert_eq!(tables.version(), "5");
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn a_failed_version_leaves_the_one_before() {
     assert_eq!(tables.version(), "1");
     tables.sql("DROP TABLE ulna_devices");
     tables.succeeds("migrate");
-    assert_eq!(tables.version(), "4");
+    assert_eq!(tables.version(), "5");
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn several_at_once_take_turns() {
         let (ok, output) = text(&child.wait_with_output().unwrap());
         assert!(ok, "{output}");
     }
-    assert_eq!(tables.version(), "4");
+    assert_eq!(tables.version(), "5");
 }
 
 #[test]
@@ -157,4 +157,24 @@ fn the_role_of_the_server_cannot_change_tables() {
     let url = fs::read_to_string(&path).unwrap();
     fs::write(&path, url.replace("postgres:admin@", "ulna:read-only@")).unwrap();
     assert!(tables.fails("migrate").contains("permission denied"));
+}
+
+#[test]
+#[ignore = "needs a database"]
+fn old_connections_are_deleted_on_demand() {
+    let tables = Tables::create("history_of_connections");
+    tables.succeeds("migrate");
+    tables.sql(
+        "INSERT INTO ulna_sessions (client, nas, session_id, started_at, updated_at, stopped_at)
+         SELECT 'a', 'b', kind || n, now() - age, now() - age, CASE kind WHEN 'open' THEN NULL ELSE now() - age END
+         FROM (VALUES ('open', interval '91 days'), ('ended', interval '91 days'),
+                      ('new', interval '89 days')) AS kinds (kind, age), generate_series(1, 6000) n",
+    );
+    let output = tables.succeeds("prune-sessions --days 90");
+    assert!(output.contains("deleted 12000 connections"), "{output}");
+    let left = sql(
+        tables.name,
+        "SELECT count(*), min(session_id) FROM ulna_sessions",
+    );
+    assert_eq!(left, "6000|new1");
 }

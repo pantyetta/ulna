@@ -64,7 +64,7 @@ impl Reloader {
         telemetry: &Telemetry,
     ) -> Result<(), ReloadError> {
         // Everything that can fail comes before the first change.
-        let prepared = listeners.prepare(&config.server.listen)?;
+        let prepared = listeners.prepare(&config.listen())?;
         telemetry.set_log_filter(&config.telemetry.log_filter)?;
         for setting in needs_restart(&self.initial, &config) {
             tracing::warn!(setting, "changed, but takes effect only after a restart");

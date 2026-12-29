@@ -11,6 +11,7 @@ Usage: ulna [--config FILE] [--check]
        ulna database status [--config FILE | --url-file FILE]
        ulna database migrate [--config FILE | --url-file FILE]
                              [--to VERSION] [--allow-data-loss]
+       ulna database prune-sessions --days DAYS [--config FILE | --url-file FILE]
 
   --config FILE  configuration file (default: /etc/ulna/ulna.toml)
   --check        validate the configuration and exit
@@ -24,6 +25,7 @@ Usage: ulna [--config FILE] [--check]
                  the database, with the key of database.clients_key_file
 
   database       show the version of the tables, or create and change them
+  prune-sessions delete connections that ended more than so many days ago
   --url-file     file with the URL of the database, for a role that may change
                  tables (default: the database of the configuration)
   --to           go to this version instead of the latest
@@ -54,6 +56,9 @@ pub enum DatabaseAction {
     Migrate {
         to: Option<i64>,
         allow_data_loss: bool,
+    },
+    PruneSessions {
+        days: i32,
     },
 }
 
@@ -119,7 +124,8 @@ fn parse_database(mut args: impl Iterator<Item = OsString>) -> Result<Command, S
             to: None,
             allow_data_loss: false,
         },
-        _ => return Err("database needs status or migrate".into()),
+        Some(arg) if arg == "prune-sessions" => DatabaseAction::PruneSessions { days: 0 },
+        _ => return Err("database needs status, migrate or prune-sessions".into()),
     };
     let mut source = None;
     while let Some(arg) = args.next() {
@@ -145,8 +151,18 @@ fn parse_database(mut args: impl Iterator<Item = OsString>) -> Result<Command, S
                     allow_data_loss, ..
                 },
             ) => *allow_data_loss = true,
+            (Some("--days"), DatabaseAction::PruneSessions { days }) => {
+                let number = args.next().and_then(|v| v.to_str()?.parse().ok());
+                // More than a hundred years is a mistake, less than one day too.
+                *days = number
+                    .filter(|n| (1..=36_500).contains(n))
+                    .ok_or("--days needs a number from 1 to 36500")?;
+            }
             _ => return Err(format!("unknown argument {arg:?}")),
         }
+    }
+    if action == (DatabaseAction::PruneSessions { days: 0 }) {
+        return Err("prune-sessions needs --days DAYS".into());
     }
     Ok(Command::Database {
         action,
@@ -200,6 +216,11 @@ mod tests {
                 migrate(Some(1), true),
                 DatabaseSource::UrlFile("u".into()),
             ),
+            (
+                "prune-sessions --days 90 --config a",
+                DatabaseAction::PruneSessions { days: 90 },
+                config("a"),
+            ),
         ] {
             let expected = Command::Database { action, source };
             assert_eq!(parsed(&format!("database {line}")), Ok(expected), "{line}");
@@ -216,8 +237,11 @@ mod tests {
             ("encrypt-secret --key-file k", "--name"),
             ("encrypt-secret --name a", "--key-file"),
             ("encrypt-secret s3cret", "unknown argument"),
-            ("database", "status or migrate"),
-            ("database drop", "status or migrate"),
+            ("database", "status, migrate"),
+            ("database drop", "status, migrate"),
+            ("database prune-sessions", "needs --days"),
+            ("database prune-sessions --days 0", "from 1"),
+            ("database status --days 1", "--days"),
             ("database status --to 1", "--to"),
             ("database migrate --to latest", "version number"),
             ("database migrate --config a --url-file b", "only one"),

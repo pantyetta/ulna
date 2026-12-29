@@ -3,6 +3,11 @@
 use ulna_auth::Outcome;
 use ulna_proto::{AttributeType, BuildError, Code, Packet, ResponseBuilder};
 
+/// Acknowledges a report that is stored.
+pub(super) fn accounting(request: &Packet<'_>, secret: &[u8]) -> Result<Vec<u8>, BuildError> {
+    encode(request, Code::ACCOUNTING_RESPONSE, &[], secret)
+}
+
 pub(super) fn build(
     request: &Packet<'_>,
     outcome: Outcome,

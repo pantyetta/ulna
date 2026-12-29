@@ -52,3 +52,11 @@ pub fn radclient(address: SocketAddr, attributes: &str) -> String {
     )
     .1
 }
+
+/// Reports a connection. One attempt, so that tests notice a missing reply.
+pub fn acct(address: SocketAddr, attributes: &str) -> String {
+    let mut command = Command::new("radclient");
+    command.args(["-x", "-r", "1", "-t", "3", &address.to_string(), "acct"]);
+    command.arg("0123456789abcdef");
+    pipe(&mut command, attributes).1
+}

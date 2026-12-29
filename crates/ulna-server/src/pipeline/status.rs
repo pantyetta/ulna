@@ -39,10 +39,11 @@ impl Status {
         }
     }
 
-    /// The reply: an Access-Accept with nothing but a Message-Authenticator.
+    /// The reply says no more than that: `code` is what the port answers with.
     pub fn answer(
         &self,
         packet: &Packet<'_>,
+        code: Code,
         config: &Config,
         client: &Client,
         source: IpAddr,
@@ -63,10 +64,15 @@ impl Status {
         if !self.admit(source, now) {
             return Err(Discard::TooManyStatusQueries);
         }
-        if !self.health.is_ready() {
+        let is_ready = if code == Code::ACCOUNTING_RESPONSE {
+            self.health.is_accounting_ready()
+        } else {
+            self.health.is_ready()
+        };
+        if !is_ready {
             return Err(Discard::NotReady);
         }
-        Ok(ResponseBuilder::new(Code::ACCESS_ACCEPT, packet).finish(secret))
+        Ok(ResponseBuilder::new(code, packet).finish(secret))
     }
 
     fn admit(&self, source: IpAddr, now: Instant) -> bool {

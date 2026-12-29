@@ -1,6 +1,7 @@
 //! Checking who someone is: PAP and CHAP (design 0003), MS-CHAP-V2 (design
 //! 0010), and the vocabulary shared with EAP.
 
+mod accounting;
 mod credential;
 mod decision;
 mod device;
@@ -11,6 +12,7 @@ mod store;
 mod text;
 mod vlan;
 
+pub use accounting::{AccountingError, AccountingRecord, Report, Session, SessionEvent};
 pub use credential::{Credential, CredentialError};
 pub use decision::{Decision, Method, Outcome, Reason, ReplyAttributes};
 pub use device::{authenticate_device, check_device, claimed_device};

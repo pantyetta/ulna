@@ -40,11 +40,11 @@ pub struct Packet<'a> {
     pub code: Code,
     pub identifier: u8,
     pub authenticator: Authenticator,
-    attributes: AttributeBytes<'a>,
+    pub(crate) attributes: AttributeBytes<'a>,
 }
 
 #[derive(Clone, Copy)]
-struct AttributeBytes<'a>(&'a [u8]);
+pub(crate) struct AttributeBytes<'a>(pub(crate) &'a [u8]);
 
 impl std::fmt::Debug for AttributeBytes<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -125,7 +125,7 @@ impl<'a> Packet<'a> {
             .map_err(|_| IntegrityError::Mismatch)
     }
 
-    fn header(&self) -> [u8; 4] {
+    pub(crate) fn header(&self) -> [u8; 4] {
         let [high, low] = ((HEADER_LEN + self.attributes.0.len()) as u16).to_be_bytes();
         [self.code.0, self.identifier, high, low]
     }

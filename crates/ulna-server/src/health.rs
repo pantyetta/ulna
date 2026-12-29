@@ -26,6 +26,7 @@ const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 pub struct Health {
     clients: Arc<StoredClients>,
     working: AtomicBool,
+    accounting: AtomicBool,
     stopping: AtomicBool,
     check_now: Notify,
 }
@@ -48,6 +49,13 @@ impl Health {
             && !self.stopping.load(Ordering::Relaxed)
     }
 
+    /// Whether reports about connections can be stored. Apart from
+    /// [`Self::is_ready`], because users can log in without that.
+    #[must_use]
+    pub fn is_accounting_ready(&self) -> bool {
+        self.accounting.load(Ordering::Relaxed) && !self.stopping.load(Ordering::Relaxed)
+    }
+
     /// The configuration changed.
     pub fn check_now(&self) {
         self.check_now.notify_one();
@@ -62,9 +70,11 @@ impl Health {
     pub async fn watch(&self, config: SharedConfig, metrics: Metrics) {
         // `None` until the first check, so that its result is always logged.
         let mut before = None;
+        let mut accounting_before = None;
         loop {
             let snapshot = config.load_full();
-            let error = check(&snapshot).await.err();
+            let (result, accounting) = tokio::join!(check(&snapshot), check_accounting(&snapshot));
+            let error = result.err();
             let working = error.is_none();
             if before != Some(working) {
                 match error {
@@ -80,6 +90,22 @@ impl Health {
             }
             self.working.store(working, Ordering::Relaxed);
             metrics.ready(self.is_ready());
+            if let Some(result) = &accounting {
+                metrics.accounting_ready(result.is_ok());
+            }
+            let recording = accounting.as_ref().map(Result::is_ok);
+            if accounting_before != recording {
+                match accounting {
+                    Some(Err(error)) => {
+                        tracing::error!(%error, "accounting not ready: its requests get no reply");
+                    }
+                    Some(Ok(())) => tracing::info!("accounting ready"),
+                    None => {}
+                }
+                accounting_before = recording;
+            }
+            self.accounting
+                .store(recording == Some(true), Ordering::Relaxed);
             tokio::select! {
                 () = tokio::time::sleep(CHECK_INTERVAL) => {}
                 () = self.check_now.notified() => {}
@@ -93,6 +119,12 @@ async fn check(config: &Config) -> Result<(), ulna_auth::StoreError> {
         Some(database) => database.probe().await,
         None => Ok(()),
     }
+}
+
+/// `None` if there is no accounting.
+async fn check_accounting(config: &Config) -> Option<Result<(), ulna_auth::StoreError>> {
+    let accounting = config.accounting.as_ref()?;
+    Some(accounting.database.probe_accounting().await)
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@
     clippy::indexing_slicing
 )]
 
+mod accounting;
 mod authentication;
 mod clients;
 mod database;

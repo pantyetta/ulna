@@ -3,6 +3,7 @@
 //! Receiving: [`Packet::parse`], then [`Packet::attributes`], then
 //! [`Attributes::verify_message_authenticator`]. Replying: [`ResponseBuilder`].
 
+mod accounting;
 pub mod attribute;
 mod builder;
 mod crypto;

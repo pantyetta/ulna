@@ -38,6 +38,17 @@ require_message_authenticator = true
 # timeout_ms = 2000                    # then no reply, so that the client asks
 #                                      # another server
 
+# Records who was connected, from when to when and how much was transferred, as
+# reported by the clients above. Needs [database]. This is personal data: see
+# docs/design/0017-personal-data.md.
+# [accounting]
+# listen = ["127.0.0.1:1813"]
+# keep_days = 180           # then a connection is deleted. Must be set: keep them
+#                           # only for as long as you need them
+# interim_interval = 600    # asks clients to report every so many seconds
+# max_inflight = 1024
+# max_connections = 5       # on top of those of [database]
+
 # Users in this file, for small sites and for emergencies. Set one of:
 #   password_hash  from `ulna hash-password`. Best, but only for PAP, also
 #                  inside EAP-TTLS.

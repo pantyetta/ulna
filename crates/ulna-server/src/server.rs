@@ -23,6 +23,7 @@ use crate::{
     health::{Health, HealthListener},
     listener::Listeners,
     pipeline::Pipeline,
+    retention,
 };
 
 const REQUEST_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -67,7 +68,7 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
     let pipeline = Arc::new(pipeline);
     tokio::spawn(sweep(Arc::clone(&pipeline)));
     let mut listeners = Listeners::new(pipeline);
-    listeners.switch(listeners.prepare(&config.server.listen)?);
+    listeners.switch(listeners.prepare(&config.listen())?);
     if let Some(endpoint) = &config.health {
         let listener = HealthListener::bind(endpoint.listen).await.map_err(|e| {
             format!(
@@ -86,6 +87,7 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
         let (stored, current) = (Arc::clone(&stored), Arc::clone(&current));
         async move { stored.watch(current).await }
     });
+    tokio::spawn(retention::watch(Arc::clone(&current)));
     let reloader = Reloader::new(path, config, current, stored, Arc::clone(&health), metrics);
     tracing::info!(clients, "started");
 

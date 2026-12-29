@@ -2772,6 +2772,7 @@ name = "ulna-server"
 version = "0.1.0"
 dependencies = [
  "arc-swap",
+ "aws-lc-rs",
  "axum",
  "getrandom 0.4.4",
  "ipnet",

@@ -1,4 +1,4 @@
-//! `database`: the versions of the tables.
+//! `database`: the versions of the tables, and what is too old in them.
 
 use std::{error::Error, num::NonZeroU32, path::Path, time::Duration};
 
@@ -57,6 +57,17 @@ async fn act(action: &DatabaseAction, database: &Database) -> Result<(), Box<dyn
             } else {
                 println!("migrated from version {before} to {after}");
             }
+        }
+        DatabaseAction::PruneSessions { days } => {
+            let mut total = 0;
+            loop {
+                let deleted = database.prune_sessions(days).await?;
+                if deleted == 0 {
+                    break;
+                }
+                total += deleted;
+            }
+            println!("deleted {total} connections");
         }
     }
     Ok(())

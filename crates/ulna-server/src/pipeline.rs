@@ -1,5 +1,6 @@
 //! From a received datagram to its reply (design 0002).
 
+mod accounting;
 mod authentication;
 mod dedup;
 mod discard;
@@ -35,14 +36,30 @@ pub struct Pipeline {
     config: SharedConfig,
     stored_clients: Arc<StoredClients>,
     metrics: Metrics,
-    dedup: Dedup,
-    limiter: Limiter,
+    authentication: Lane,
+    accounting: Lane,
     status: Status,
     /// Shared with EAP, so that the limit on hashing covers both.
     authenticator: Arc<PasswordAuthenticator>,
     pub(crate) eap: EapHandler,
     /// Requests being processed; waited for at shutdown.
     pub tasks: TaskTracker,
+}
+
+/// What requests take up while they are processed. Each kind has its own, so
+/// that neither gets in the way of the other.
+struct Lane {
+    dedup: Dedup,
+    limiter: Limiter,
+}
+
+impl Lane {
+    fn new(metrics: &Metrics) -> Self {
+        Self {
+            dedup: Dedup::new(MAX_REMEMBERED_REQUESTS),
+            limiter: Limiter::new(metrics.clone()),
+        }
+    }
 }
 
 /// A request on its way to a reply.
@@ -67,12 +84,12 @@ impl Pipeline {
         Self {
             config,
             stored_clients,
-            limiter: Limiter::new(metrics.clone()),
+            authentication: Lane::new(&metrics),
+            accounting: Lane::new(&metrics),
             status: Status::new(health),
             eap: EapHandler::new(metrics.clone(), Arc::clone(&authenticator)),
             metrics,
             authenticator,
-            dedup: Dedup::new(MAX_REMEMBERED_REQUESTS),
             tasks: TaskTracker::new(),
         }
     }
@@ -96,11 +113,23 @@ impl Pipeline {
             self.metrics.discard("unknown", reason);
             return;
         };
+        let request = Request {
+            datagram: datagram.to_vec(),
+            received,
+            config,
+            client: Arc::clone(&client),
+            socket: Arc::clone(socket),
+            peer,
+        };
         // No span either: they come all the time and would bury the others.
         if let Ok(packet) = Packet::parse(datagram)
             && packet.code == Code::STATUS_SERVER
         {
-            self.answer_status(&packet, &config, &client, socket, peer, received);
+            let code = match request.config.accounting_on(listener) {
+                Some(_) => Code::ACCOUNTING_RESPONSE,
+                None => Code::ACCESS_ACCEPT,
+            };
+            self.answer_status(&packet, code, &request);
             return;
         }
         // A known State continues a trace. It is not verified yet, but it cannot
@@ -125,44 +154,31 @@ impl Pipeline {
             radius.auth.reason = field::Empty,
             radius.auth.vlan = field::Empty,
             radius.auth.duration_ms = field::Empty,
+            radius.accounting.status = field::Empty,
+            radius.accounting.session_id = field::Empty,
             user.name = field::Empty,
         );
         if let Some(trace) = &trace {
             trace.adopt(&span);
         }
         let _entered = span.entered();
-        let request = Request {
-            datagram: datagram.to_vec(),
-            received,
-            config,
-            client: Arc::clone(&client),
-            socket: Arc::clone(socket),
-            peer,
-        };
         if let Err(reason) = self.admit(request, listener, trace.is_some()) {
             self.discard(&client, reason);
         }
     }
 
-    fn answer_status(
-        &self,
-        packet: &Packet<'_>,
-        config: &Config,
-        client: &Client,
-        socket: &Arc<Socket>,
-        peer: Peer,
-        received: Instant,
-    ) {
+    fn answer_status(&self, packet: &Packet<'_>, code: Code, request: &Request) {
+        let (client, received) = (&request.client, request.received);
         self.metrics.request(&client.name, code_name(packet.code));
-        let source = peer.address.ip();
-        let reply = match self.status.answer(packet, config, client, source, received) {
+        let source = request.peer.address.ip();
+        let answer = (self.status).answer(packet, code, &request.config, client, source, received);
+        let reply = match answer {
             Ok(reply) => reply,
             Err(reason) => return self.discard(client, reason),
         };
-        let code = code_name(Code::ACCESS_ACCEPT);
         let method = "status_server";
-        (self.metrics).response(&client.name, code, method, received.elapsed());
-        let socket = Arc::clone(socket);
+        (self.metrics).response(&client.name, code_name(code), method, received.elapsed());
+        let (socket, peer) = (Arc::clone(&request.socket), request.peer);
         self.tasks.spawn(async move {
             if let Err(error) = socket.send(&reply, &peer).await {
                 tracing::warn!(%error, "cannot send a reply");
@@ -182,10 +198,17 @@ impl Pipeline {
         let code = code_name(packet.code);
         Span::current().record("radius.request.code", code);
         self.metrics.request(&client.name, code);
+        if let Some(settings) = request.config.accounting_on(listener) {
+            if packet.code != Code::ACCOUNTING_REQUEST {
+                return Err(Discard::UnsupportedCode);
+            }
+            accounting::verify(&packet, client)?;
+            let max = settings.max_inflight.get();
+            return self.start(request, listener, &self.accounting, max, false);
+        }
         if packet.code != Code::ACCESS_REQUEST {
             return Err(Discard::UnsupportedCode);
         }
-
         match packet.attributes() {
             Ok(attributes) => authentication::verify(&packet, &attributes, client)?,
             // RFC 2865 section 5 asks for a reject. That would answer forged
@@ -195,13 +218,28 @@ impl Pipeline {
             }
             Err(_) => {}
         }
+        let max = request.config.server.max_inflight.get();
+        self.start(request, listener, &self.authentication, max, continues)
+    }
 
+    /// Starts processing a verified request, unless that was done before.
+    fn start(
+        self: &Arc<Self>,
+        request: Request,
+        listener: SocketAddr,
+        lane: &Lane,
+        max: usize,
+        continues: bool,
+    ) -> Result<(), Discard> {
+        let client = &request.client;
+        let packet = Packet::parse(&request.datagram).map_err(|_| Discard::MalformedPacket)?;
+        let is_accounting = packet.code == Code::ACCOUNTING_REQUEST;
         let key = Key {
             listener,
             peer: request.peer.address,
             identifier: packet.identifier,
         };
-        let ticket = match self
+        let ticket = match lane
             .dedup
             .begin(key, &packet.authenticator, request.received)
         {
@@ -221,15 +259,20 @@ impl Pipeline {
             }
             Lookup::Full => return Err(Discard::Overloaded),
         };
-        let slot = self
+        let slot = lane
             .limiter
-            .acquire(request.config.server.max_inflight.get(), continues)
+            .acquire(max, continues)
             .ok_or(Discard::Overloaded)?;
 
         let pipeline = Arc::clone(self);
         self.tasks.spawn(
             async move {
-                if let Err(reason) = pipeline.authenticate_and_reply(&request, ticket).await {
+                let result = if is_accounting {
+                    pipeline.record_and_reply(&request, ticket).await
+                } else {
+                    pipeline.authenticate_and_reply(&request, ticket).await
+                };
+                if let Err(reason) = result {
                     pipeline.discard(&request.client, reason);
                 }
                 drop(slot);

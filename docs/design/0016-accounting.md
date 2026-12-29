@@ -17,15 +17,16 @@ NASが送る「つながった」「途中経過」「切れた」を受け取�
 ```toml
 [accounting]
 listen = ["0.0.0.0:1813"]
-# interim_interval = 600   # 途中経過を送る間隔(秒)をNASに頼む。60以上
+keep_days = 180           # 必須。終わってから消すまでの日数
+# interim_interval = 600   # 途中経過を送る間隔(秒)をNASに頼む。60以上。Access-Acceptに入れる
 # max_inflight = 1024
 # max_connections = 5
 ```
 
-`[database]` が要る。NASは認証と同じ `[[clients]]`、`ulna_clients` で見分ける。ulnaのDBユーザーには、この表にだけ書き込みを許す。
+`[database]` が要る。NASは認証と同じ `[[clients]]`、`ulna_clients` で見分ける。ulnaのDBユーザーには、この表にだけ書き込みと削除を許す。
 
 ```sql
-GRANT SELECT, INSERT, UPDATE ON ulna_sessions TO ulna;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ulna_sessions TO ulna;
 ```
 
 ## 3. 表 `ulna_sessions`
@@ -52,6 +53,7 @@ GRANT SELECT, INSERT, UPDATE ON ulna_sessions TO ulna;
 - 出来事の時刻 = DBの現在時刻 − `Acct-Delay-Time`。`Event-Timestamp` は、時計の狂ったNASがあるので使わない。
 - 始まった時刻 = 出来事の時刻 − `Acct-Session-Time`。
 - 開始の知らせが失われても、途中経過や終了から行を作る。
+- 終了から30秒以内に届いた開始は、応答が失われて再送されたものとみなす。
 - 量と時間は大きいほうを残す。遅れて届いた途中経過で減らない。
 - 同じNASの同じ番号は、DBのロックで1つずつ処理する。複数のサーバーに分かれて届いてもよい。
 
@@ -71,15 +73,15 @@ PEAPとEAP-TTLSでは、NASが知っているのは外側の名前だけで、�
 
 ## 6. 古い記録を消す
 
-履歴は個人情報で、増え続ける。保存期間は使う側の決まりなので、ulnaは自動では消さず、消すコマンドを用意する。cronなどで動かす。
+履歴は個人情報で、増え続ける。終わってから(使用中のままなら最後の知らせから)`keep_days` を過ぎた行を、ulnaが起動時と1時間ごとに、少しずつ消す。
 
-```bash
-ulna database prune-sessions --days 365 --url-file admin-url
-```
-
-終わってから(使用中のままなら最後の知らせから)指定の日数を過ぎた行を、少しずつ消す。DBユーザーには `SELECT` と `DELETE` が要る。
+- **既定値はない。** 書かなければ起動しない。目的によって正しい日数が違い、決めないまま残り続けるのを防ぐため(0017)。
+- 複数のサーバーが同時に消しても、ぶつからない。失敗したらエラーを出し、5分後にやり直す。
+- `[accounting]` を外すと自動の削除も止まる。残った履歴は `ulna database prune-sessions --days 180 --url-file admin-url` で消す。
 
 ## 7. 異常時
+
+Message-Authenticatorは確かめない。RFC 2866にはなく、なくても受け取る以上、偽造する側は付けなければ済むため。
 
 | 起きたこと | 動作 |
 |---|---|
@@ -104,12 +106,13 @@ ulna-database  accounting.rs            同じ接続かどうかの判断。DB�
                postgresql/accounting.rs そのSQL
 ulna-server    pipeline/authentication.rs、pipeline/accounting.rs
                                         共通の入口から分かれた、それぞれの処理
+               retention.rs             古い記録の削除
                class.rs                 中の名前の暗号化と復号
 ```
 
 ## 10. 計測
 
-`radius.accounting.records`(client、status)を加える。1パケットを1つの `radius.request` spanとし、DBの時間を子に出す。
+`radius.accounting.records`(client、status)と `radius.accounting.ready`(書ける状態なら1)を加える。1パケットを1つの `radius.request` spanとし、DBの時間を子に出す。ユーザー名と `Acct-Session-Id`(MACアドレスを含む機種がある)は `include_user_name = true` のときだけ付ける。
 
 ## 11. テスト
 

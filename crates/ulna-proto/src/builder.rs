@@ -36,7 +36,10 @@ impl ResponseBuilder {
     fn start(code: Code, identifier: u8, request_authenticator: Authenticator) -> Self {
         let mut packet = vec![code.0, identifier, 0, 0];
         packet.extend_from_slice(&request_authenticator);
-        attribute::push(&mut packet, AttributeType::MESSAGE_AUTHENTICATOR, &[0; 16]);
+        // RFC 2866 section 5.13 has no place for it there.
+        if code != Code::ACCOUNTING_RESPONSE {
+            attribute::push(&mut packet, AttributeType::MESSAGE_AUTHENTICATOR, &[0; 16]);
+        }
         Self { packet }
     }
 
@@ -68,13 +71,15 @@ impl ResponseBuilder {
         packet
     }
 
-    /// Fills in Length and Message-Authenticator.
+    /// Fills in Length and, if there is one, Message-Authenticator.
     fn sign(self, secret: &[u8]) -> Vec<u8> {
         let mut packet = self.packet;
         let length = (packet.len() as u16).to_be_bytes();
         overwrite(&mut packet, 2..4, &length);
-        let mac = hmac_md5(secret, &[&packet]).finalize().into_bytes();
-        overwrite(&mut packet, MESSAGE_AUTHENTICATOR_VALUE, &mac);
+        if packet.first() != Some(&Code::ACCOUNTING_RESPONSE.0) {
+            let mac = hmac_md5(secret, &[&packet]).finalize().into_bytes();
+            overwrite(&mut packet, MESSAGE_AUTHENTICATOR_VALUE, &mac);
+        }
         packet
     }
 }

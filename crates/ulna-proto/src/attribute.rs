@@ -15,6 +15,7 @@ impl AttributeType {
     pub const FRAMED_MTU: Self = Self(12);
     pub const REPLY_MESSAGE: Self = Self(18);
     pub const STATE: Self = Self(24);
+    pub const FRAMED_IP_ADDRESS: Self = Self(8);
     pub const CLASS: Self = Self(25);
     pub const VENDOR_SPECIFIC: Self = Self(26);
     pub const SESSION_TIMEOUT: Self = Self(27);
@@ -22,12 +23,26 @@ impl AttributeType {
     pub const CALLING_STATION_ID: Self = Self(31);
     pub const NAS_IDENTIFIER: Self = Self(32);
     pub const PROXY_STATE: Self = Self(33);
+    pub const ACCT_STATUS_TYPE: Self = Self(40);
+    pub const ACCT_DELAY_TIME: Self = Self(41);
+    pub const ACCT_INPUT_OCTETS: Self = Self(42);
+    pub const ACCT_OUTPUT_OCTETS: Self = Self(43);
+    pub const ACCT_SESSION_ID: Self = Self(44);
+    pub const ACCT_SESSION_TIME: Self = Self(46);
+    pub const ACCT_INPUT_PACKETS: Self = Self(47);
+    pub const ACCT_OUTPUT_PACKETS: Self = Self(48);
+    pub const ACCT_TERMINATE_CAUSE: Self = Self(49);
+    pub const ACCT_MULTI_SESSION_ID: Self = Self(50);
+    pub const ACCT_INPUT_GIGAWORDS: Self = Self(52);
+    pub const ACCT_OUTPUT_GIGAWORDS: Self = Self(53);
     pub const CHAP_CHALLENGE: Self = Self(60);
     pub const TUNNEL_TYPE: Self = Self(64);
     pub const TUNNEL_MEDIUM_TYPE: Self = Self(65);
     pub const EAP_MESSAGE: Self = Self(79);
     pub const TUNNEL_PRIVATE_GROUP_ID: Self = Self(81);
     pub const MESSAGE_AUTHENTICATOR: Self = Self(80);
+    pub const ACCT_INTERIM_INTERVAL: Self = Self(85);
+    pub const NAS_PORT_ID: Self = Self(87);
     /// RFC 3576.
     pub const ERROR_CAUSE: Self = Self(101);
     pub const NAS_IPV6_ADDRESS: Self = Self(95);

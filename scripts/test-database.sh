@@ -44,7 +44,8 @@ cargo build -q --locked -p ulna-server
 for database in radius api; do
   echo "postgres://postgres:admin@127.0.0.1:$port/$database?sslmode=verify-full&sslrootcert=$dir/cert.pem" >"$dir/url"
   target/debug/ulna database migrate --url-file "$dir/url"
-  psql -d $database -c 'GRANT SELECT ON ulna_users, ulna_devices, ulna_clients, ulna_clients_version TO ulna'
+  psql -d $database -c 'GRANT SELECT ON ulna_users, ulna_devices, ulna_clients, ulna_clients_version TO ulna' \
+    -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON ulna_sessions TO ulna'
 done
 # What the design says, and no more.
 psql -d api -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON ulna_users, ulna_devices, ulna_clients TO ulna_api' \

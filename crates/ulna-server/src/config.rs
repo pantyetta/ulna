@@ -11,7 +11,7 @@ use std::{fs, net::SocketAddr, num::NonZeroUsize, path::Path, sync::Arc};
 
 use arc_swap::ArcSwap;
 use serde::Deserialize;
-use ulna_database::Keys;
+use ulna_database::{Database, Keys};
 use zeroize::Zeroizing;
 
 pub use self::error::{ConfigError, Problems};
@@ -31,6 +31,8 @@ pub struct Config {
     pub telemetry: Telemetry,
     pub health: Option<HealthEndpoint>,
     pub directory: Directory,
+    /// `None` listens to no reports about connections.
+    pub accounting: Option<Accounting>,
     /// `None` rejects every EAP request but those of devices.
     pub eap: Option<Eap>,
     pub clients: ClientTable,
@@ -48,6 +50,21 @@ pub struct Server {
     /// Whether to answer Status-Server at all.
     #[serde(default = "default_true")]
     pub status_server: bool,
+}
+
+/// Recording connections (design 0016).
+#[derive(Debug)]
+pub struct Accounting {
+    pub listen: Vec<SocketAddr>,
+    /// How long connections are kept after their end. There is no default:
+    /// they are personal data, so somebody has to decide (design 0017).
+    pub keep_days: i32,
+    /// How often clients are asked to report, in seconds.
+    pub interim_interval: Option<u32>,
+    pub max_inflight: NonZeroUsize,
+    /// The one of the directory, but with connections of its own, so that
+    /// authentication never waits for accounting.
+    pub database: Database,
 }
 
 /// HTTP for load balancers and container platforms.
@@ -103,6 +120,7 @@ impl Config {
             telemetry: Telemetry::default(),
             health: None,
             directory: Directory::default(),
+            accounting: None,
             eap: Some(Eap {
                 session,
                 accepts_revoked: false,
@@ -132,6 +150,24 @@ impl Config {
                 problems: Problems(problems),
             }
         })
+    }
+
+    /// Every address to receive packets on.
+    #[must_use]
+    pub fn listen(&self) -> Vec<SocketAddr> {
+        let accounting = self.accounting.iter().flat_map(|a| &a.listen);
+        self.server
+            .listen
+            .iter()
+            .chain(accounting)
+            .copied()
+            .collect()
+    }
+
+    /// The settings for accounting if that is what this address is for.
+    #[must_use]
+    pub fn accounting_on(&self, address: SocketAddr) -> Option<&Accounting> {
+        (self.accounting.as_ref()).filter(|a| a.listen.contains(&address))
     }
 
     /// Settings that are valid but probably not what was meant.
@@ -266,6 +302,34 @@ mod tests {
         ] {
             assert!(e.contains(expected), "missing {expected:?} in {e}");
         }
+    }
+
+    #[test]
+    fn accounting_needs_a_database_and_ports_of_its_own() {
+        let e = error(&format!(
+            "{SERVER}[accounting]\nlisten = []\nkeep_days = 0\ninterim_interval = 59\n"
+        ));
+        for expected in [
+            "listen is empty",
+            "needs [database]",
+            "at least 60",
+            "keep_days must be",
+        ] {
+            assert!(e.contains(expected), "missing {expected:?} in {e}");
+        }
+        let accounting = "[database]\nurl = \"postgres://u@h/r\"\n[accounting]\nkeep_days = 1\n";
+        let text = "[server]\nlisten = [\"127.0.0.1:1812\"]\n";
+        let e = error(&format!(
+            "{text}{accounting}listen = [\"127.0.0.1:1812\"]\n"
+        ));
+        assert!(e.contains("two listen settings have 127.0.0.1:1812"), "{e}");
+        let config = load(&format!(
+            "{text}{accounting}listen = [\"127.0.0.1:1813\"]\n"
+        ))
+        .unwrap();
+        let on = |address: &str| config.accounting_on(address.parse().unwrap()).is_some();
+        assert!(on("127.0.0.1:1813") && !on("127.0.0.1:1812"));
+        assert_eq!(config.listen().len(), 2);
     }
 
     #[test]

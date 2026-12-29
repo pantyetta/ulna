@@ -1,7 +1,8 @@
 //! The configuration file as written, before validation.
 
 use std::{
-    num::{NonZeroU32, NonZeroU64},
+    net::SocketAddr,
+    num::{NonZeroU32, NonZeroU64, NonZeroUsize},
     path::PathBuf,
 };
 
@@ -18,6 +19,7 @@ pub(super) struct RawConfig {
     pub telemetry: Telemetry,
     pub health: Option<HealthEndpoint>,
     pub database: Option<RawDatabase>,
+    pub accounting: Option<RawAccounting>,
     pub eap: Option<RawEap>,
     #[serde(default)]
     pub clients: Vec<RawClient>,
@@ -52,6 +54,18 @@ pub(super) struct RawDatabase {
     pub max_connections: NonZeroU32,
     #[serde(default = "default_timeout_ms")]
     pub timeout_ms: NonZeroU64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawAccounting {
+    pub listen: Vec<SocketAddr>,
+    pub keep_days: i32,
+    pub interim_interval: Option<u32>,
+    #[serde(default = "default_accounting_inflight")]
+    pub max_inflight: NonZeroUsize,
+    #[serde(default = "default_accounting_connections")]
+    pub max_connections: NonZeroU32,
 }
 
 #[derive(Deserialize)]
@@ -121,6 +135,14 @@ impl<'de> Deserialize<'de> for RawSecret {
 
 fn default_max_connections() -> NonZeroU32 {
     const { NonZeroU32::new(10).unwrap() }
+}
+
+fn default_accounting_connections() -> NonZeroU32 {
+    const { NonZeroU32::new(5).unwrap() }
+}
+
+fn default_accounting_inflight() -> NonZeroUsize {
+    const { NonZeroUsize::new(1024).unwrap() }
 }
 
 /// Clients commonly wait for 3 to 5 seconds.

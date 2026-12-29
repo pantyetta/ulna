@@ -1,7 +1,9 @@
-//! Users, devices and clients from an SQL database (designs 0005 and 0014). Each kind of database
-//! is a module below; all of them read the relations `ulna_users`,
-//! `ulna_devices` and `ulna_clients`.
+//! Users, devices and clients from an SQL database (designs 0005 and 0014), and
+//! connections to it (design 0016). Each kind of database is a module below;
+//! all of them use the relations `ulna_users`, `ulna_devices`, `ulna_clients`
+//! and `ulna_sessions`.
 
+mod accounting;
 pub mod admin;
 mod migration;
 mod postgresql;

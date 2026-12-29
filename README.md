@@ -2,7 +2,7 @@
 
 Rust製のRADIUSサーバー。開発中。PAP、CHAP、MS-CHAP-V2、EAP-TLS、EAP-TTLS、PEAP(TLSは1.2と1.3)、EAP-MD5と、スイッチからのMAC認証ができる。
 
-ユーザーとNASは設定ファイルかPostgreSQLに置け、VLANを割り当てられる。
+ユーザーとNASは設定ファイルかPostgreSQLに置け、VLANを割り当てられる。接続の履歴(Accounting)をPostgreSQLに残せる。
 
 - 設計: [docs/design/](docs/design/)
 - 管理用のAPI `ulna-api`(ユーザー、端末、NASの変更): [設計書0015](docs/design/0015-api.md)
@@ -36,6 +36,12 @@ mise run run     # サーバーの起動
 ```bash
 ulna database migrate --url-file admin-url   # テーブルを変更できるユーザーのURL
 psql ... -c 'GRANT SELECT ON ulna_users, ulna_devices TO ulna'   # サーバー用のユーザーは読むだけ
+```
+
+接続の履歴を残すなら `[accounting]` を設定し、この表にだけ書き込みと削除を許す([設計書0016](docs/design/0016-accounting.md))。履歴は個人情報なので、保存期間 `keep_days` を必ず決める。過ぎたものは自動で消える。
+
+```bash
+psql ... -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON ulna_sessions TO ulna'
 ```
 
 ```bash

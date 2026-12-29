@@ -18,14 +18,15 @@ pub fn setting(name: &str) -> String {
     env::var(name).unwrap_or_else(|_| panic!("{name} is not set: use `mise run test-database`"))
 }
 
-/// As the administrator, whose rights ulna does not have.
-pub fn sql(database: &str, statements: &str) {
+/// As the administrator, whose rights ulna does not have. Returns the rows,
+/// with `|` between the columns.
+pub fn sql(database: &str, statements: &str) -> String {
     let out = Command::new("podman")
         .args([
             "exec",
             &setting("ULNA_TEST_DATABASE_CONTAINER"),
             "psql",
-            "-qX",
+            "-qXAt",
         ])
         .args(["-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database])
         .args(["-c", statements])
@@ -36,6 +37,7 @@ pub fn sql(database: &str, statements: &str) {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+    String::from_utf8(out.stdout).unwrap().trim_end().to_owned()
 }
 
 pub fn port() -> u16 {
@@ -197,7 +199,7 @@ fn an_existing_table_needs_only_a_view() {
 }
 
 /// Passes connections on to the database.
-fn forward(listener: TcpListener) {
+pub fn forward(listener: TcpListener) {
     thread::spawn(move || {
         for client in listener.incoming().map_while(Result::ok) {
             let database = TcpStream::connect(("127.0.0.1", port())).unwrap();
