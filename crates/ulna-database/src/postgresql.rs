@@ -70,7 +70,7 @@ impl PostgreSql {
         let rows: Vec<Row> = sqlx::query_as(USERS)
             .bind(name)
             .fetch_all(self.pool())
-            .instrument(span("ulna_users"))
+            .instrument(span("SELECT", "ulna_users"))
             .await?;
         Ok(rows
             .into_iter()
@@ -88,7 +88,7 @@ impl PostgreSql {
         sqlx::query_scalar(DEVICES)
             .bind(mac)
             .fetch_all(self.pool())
-            .instrument(span("ulna_devices"))
+            .instrument(span("SELECT", "ulna_devices"))
             .await
     }
 
@@ -100,13 +100,19 @@ impl PostgreSql {
     }
 }
 
-/// Shows how much of an authentication was spent waiting for the database.
-fn span(relation: &'static str) -> Span {
+/// Shows how much of a request was spent waiting for the database. Nothing for
+/// what the program does on its own every few seconds, such as checking its
+/// health: each time would become a trace.
+fn span(operation: &'static str, relation: &'static str) -> Span {
+    if Span::current().is_none() {
+        return Span::none();
+    }
     tracing::info_span!(
-        "db.lookup",
+        "db.query",
+        otel.name = %format_args!("{operation} {relation}"),
         otel.kind = "client",
         db.system.name = "postgresql",
-        db.operation.name = "SELECT",
+        db.operation.name = operation,
         db.collection.name = relation,
     )
 }

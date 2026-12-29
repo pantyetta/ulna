@@ -19,7 +19,7 @@ impl PostgreSql {
         use tracing::Instrument;
         let rows: Vec<Row> = sqlx::query_as(CLIENTS)
             .fetch_all(self.pool())
-            .instrument(span("ulna_clients"))
+            .instrument(span("SELECT", "ulna_clients"))
             .await?;
         let row = |(name, address, secret, authenticator, mac, status): Row| ClientRow {
             name,
