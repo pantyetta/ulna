@@ -60,6 +60,21 @@ otlp_endpoint = "https://otel.example.com:4317"
 
 `password.wait`(パスワードの計算の順番待ち)が出るようなら、CPUか台数が足りない。
 
+### 認証が多いとき
+
+トレースは送る前に2048個まで溜め、あふれた分は捨てる。認証は止まらないが、中身の欠けたトレースが混ざる。1秒に数百回を超えるなら、一部の認証だけを丸ごと残す。OpenTelemetryの標準の環境変数で決める。
+
+```bash
+OTEL_TRACES_SAMPLER=parentbased_traceidratio
+OTEL_TRACES_SAMPLER_ARG=0.02   # 2%
+```
+
+`parentbased_` を付けると、1回の認証の往復がすべて残るか、すべて残らないかになる。メトリクスとログには効かず、すべての認証を数える。
+
+### 何台も動かすとき
+
+メトリクスには、どのulnaのものかを表す `service.instance.id` が付く。起動のたびに変わる。決まった名前がよければ `OTEL_RESOURCE_ATTRIBUTES=service.instance.id=radius-1` のように指定する。
+
 ### 見張るとよいもの
 
 | メトリクス | 知らせる条件の例 | 考えられること |

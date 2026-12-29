@@ -106,7 +106,9 @@ async fn exports_traces_metrics_and_logs() {
             .1;
         assert!(body.contains(text), "{signal}: {body}");
         assert!(
-            body.contains("ulna-test") && body.contains("1.2.3"),
+            body.contains("ulna-test")
+                && body.contains("1.2.3")
+                && body.contains("service.instance.id"),
             "{signal}: {body}"
         );
     }

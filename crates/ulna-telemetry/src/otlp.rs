@@ -2,13 +2,16 @@
 
 use std::time::Duration;
 
-use opentelemetry::KeyValue;
+use opentelemetry::{Key, KeyValue};
 use opentelemetry_otlp::{
     ExporterBuildError, LogExporter, MetricExporter, SpanExporter, WithExportConfig,
     WithTonicConfig,
 };
 use opentelemetry_sdk::{
-    Resource, logs::SdkLoggerProvider, metrics::SdkMeterProvider, trace::SdkTracerProvider,
+    Resource,
+    logs::SdkLoggerProvider,
+    metrics::SdkMeterProvider,
+    trace::{IdGenerator, RandomIdGenerator, SdkTracerProvider},
 };
 use tonic::transport::{ClientTlsConfig, Uri};
 
@@ -30,6 +33,7 @@ impl Providers {
                 "service.version",
                 config.service_version.clone(),
             ))
+            .with_attributes(instance())
             .build();
         let spans = SpanExporter::builder()
             .with_tonic()
@@ -64,6 +68,19 @@ impl Providers {
                 .build(),
         })
     }
+}
+
+/// Tells this process from others of the same service. Without it, their metrics
+/// would be taken for one and the same. `OTEL_RESOURCE_ATTRIBUTES` may name it.
+fn instance() -> Option<KeyValue> {
+    const INSTANCE: Key = Key::from_static_str("service.instance.id");
+    let is_named = Resource::builder().build().get(&INSTANCE).is_some();
+    (!is_named).then(|| {
+        KeyValue::new(
+            INSTANCE,
+            RandomIdGenerator::default().new_trace_id().to_string(),
+        )
+    })
 }
 
 /// For `https` only. Trusts what the system trusts, or `SSL_CERT_FILE`.
