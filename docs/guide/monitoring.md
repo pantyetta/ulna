@@ -1,0 +1,66 @@
+# 監視
+
+## 生きているか
+
+```toml
+[health]
+listen = "127.0.0.1:8081"
+```
+
+| 確かめ方 | 失敗したら |
+|---|---|
+| `GET /live` | 再起動する |
+| `GET /ready` | DBが使えないか、停止の途中。再起動では直らない。直るまで別のサーバーに振り分ける |
+
+`/ready` は認証だけを表し、接続の履歴の不調では失敗しない。認証なしで見られるので、外に出さない。
+
+NASやRADIUSの監視ツールからは `Status-Server` で確かめられる。準備ができていなければ返事をしない。
+
+```bash
+printf 'Message-Authenticator = 0x00\n' | radclient 192.0.2.1 status 共有シークレット
+```
+
+## ログ
+
+標準エラー出力に出る。認証1回につき1行。
+
+```
+authentication client="switch-1" method="eap-ttls/pap" result="accept" reason="ok" vlan=10
+```
+
+`reason` の意味は [困ったとき](troubleshooting.md#拒否される) にある。
+
+```toml
+[telemetry]
+log_filter = "info"           # 調べるときは "info,ulna_server=debug"
+include_user_name = false     # trueでユーザー名を出す。個人情報なので、必要な間だけ
+```
+
+どちらも再読み込みで変わる。
+
+## メトリクスとトレース
+
+OpenTelemetryのCollectorに、OTLP(gRPC)で送る。変えたら再起動が要る。
+
+```toml
+[telemetry]
+otlp_endpoint = "https://otel.example.com:4317"
+```
+
+自前のCAなら、環境変数 `SSL_CERT_FILE` で指定する。トレースでは、1回の認証が端末との往復ごと1本にまとまり、どこで時間がかかったかが分かる。
+
+### 見張るとよいもの
+
+| メトリクス | 知らせる条件の例 | 考えられること |
+|---|---|---|
+| `radius.server.ready` | 0が1分続く | DBの障害 |
+| `radius.auth.duration` の件数、`result = "reject"` | ふだんより急に増えた | 総当たり、証明書やパスワードの一斉の期限切れ |
+| 同、`result = "abandoned"` | 増えた | 端末がサーバーの証明書を信用していない |
+| `radius.auth.duration` の95パーセンタイル | 1秒を超える | DBが遅い、CPU不足 |
+| `radius.server.discards`(`reason` 別) | 増え続ける | [理由の一覧](troubleshooting.md#返事が来ない) |
+| `radius.accounting.ready` | 0が続く | 履歴を書けない |
+| `radius.config.reloads`、`result = "failure"` | 1回でも | 設定の間違い。古い設定で動いている |
+
+ほかに、`radius.server.requests`、`radius.server.responses`、`radius.server.request.duration`、`radius.server.duplicates`(再送)、`radius.server.inflight`(処理中)、`radius.eap.sessions`、`radius.radsec.connections`、`radius.radsec.handshakes`、`radius.accounting.records` がある。`ulna-api` は `http.server.request.duration` を送る。
+
+収集先では、名前の `.` が `_` に変わることがある。**証明書の期限はメトリクスにない**ので、別に見張る。

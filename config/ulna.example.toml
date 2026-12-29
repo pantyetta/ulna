@@ -10,7 +10,7 @@ max_inflight = 4096
 # For load balancers and container platforms: GET /live, and /ready, which fails
 # while the database is away. Not for the public network. Needs a restart.
 # [health]
-# listen = "127.0.0.1:8080"
+# listen = "127.0.0.1:8081"
 
 [telemetry]
 log_filter = "info"
@@ -52,14 +52,14 @@ require_message_authenticator = true
 # url = "postgres://ulna:password@db.example.com/radius?sslmode=verify-full"
 # url_file = "secrets/database-url"    # instead of `url`; relative to this file
 # clients_key_file = "secrets/clients-key"   # reads clients from the database, too;
-#                                      # see docs/design/0014-clients-in-the-database.md
+#                                      # see docs/guide/database.md
 # max_connections = 10
 # timeout_ms = 2000                    # then no reply, so that the client asks
 #                                      # another server
 
 # Records who was connected, from when to when and how much was transferred, as
 # reported by the clients above. Needs [database]. This is personal data: see
-# docs/design/0017-personal-data.md.
+# docs/guide/accounting.md.
 # [accounting]
 # listen = ["127.0.0.1:1813"]
 # keep_days = 180           # then a connection is deleted. Must be set: keep them
