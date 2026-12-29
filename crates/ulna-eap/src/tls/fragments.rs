@@ -6,7 +6,7 @@ const LENGTH_INCLUDED: u8 = 0x80;
 const MORE_FRAGMENTS: u8 = 0x40;
 const START: u8 = 0x20;
 /// RFC 5216 section 2.1.5 suggests this limit.
-const MAX_MESSAGE: usize = 64 * 1024;
+pub(super) const MAX_MESSAGE: usize = 64 * 1024;
 /// Flags and TLS Message Length.
 const FRAGMENT_HEADER: usize = 5;
 
@@ -23,7 +23,7 @@ pub(crate) fn acknowledgement() -> Vec<u8> {
 #[derive(Debug)]
 pub(crate) struct Invalid;
 
-pub(crate) enum Received {
+pub(super) enum Received {
     /// The peer has more to send and waits for an acknowledgement.
     Fragment,
     Acknowledgement,
@@ -32,7 +32,7 @@ pub(crate) enum Received {
 
 /// Reassembles what the peer sends.
 #[derive(Default)]
-pub(crate) struct Incoming {
+pub(super) struct Incoming {
     message: Vec<u8>,
     announced: Option<usize>,
 }
@@ -77,7 +77,7 @@ impl Incoming {
 }
 
 /// Cuts what the server sends into fragments.
-pub(crate) struct Outgoing {
+pub(super) struct Outgoing {
     message: Vec<u8>,
     sent: usize,
     max_fragment: usize,

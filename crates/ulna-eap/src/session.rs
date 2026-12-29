@@ -1,11 +1,12 @@
 //! One EAP conversation, from Identity to Success or Failure.
 
+use ulna_auth::{Login, Method, Reason};
 use zeroize::Zeroizing;
 
 use crate::{
-    method::{EapTls, MethodStep},
-    packet::{self, Response, TYPE_IDENTITY, TYPE_NAK, TYPE_TLS},
-    tls::{TlsConfig, fragments},
+    method::{EapMethod, MethodConfig, MethodStep},
+    packet::{self, Response, TYPE_IDENTITY, TYPE_NAK},
+    tls::fragments,
 };
 
 /// RFC 3579 section 2.2 recommends this limit.
@@ -16,13 +17,16 @@ const MIN_PACKET: usize = 128;
 
 #[derive(Debug, Clone)]
 pub struct Config {
-    pub tls: TlsConfig,
+    /// In the order of preference.
+    pub methods: Vec<MethodConfig>,
     /// The largest EAP packet to send.
     pub fragment_size: usize,
 }
 
 pub struct Session {
-    config: Config,
+    /// Methods not offered yet.
+    methods: Vec<MethodConfig>,
+    fragment_size: usize,
     phase: Phase,
     identifier: u8,
     last_request: Vec<u8>,
@@ -32,35 +36,35 @@ pub struct Session {
 
 enum Phase {
     Identity,
-    Tls(Box<EapTls>),
+    Method {
+        method: Box<dyn EapMethod>,
+        eap_type: u8,
+        /// The peer has accepted the method by answering it.
+        begun: bool,
+    },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FailureReason {
-    /// Malformed, or too many packets that made no sense.
-    InvalidPacket,
-    /// The peer wants a method that is not offered.
-    MethodRefused,
-    TlsFailed,
-    CertificateRejected,
-}
-
-/// What to send next.
+/// What to do next.
 pub enum Step {
+    /// Send this.
     Request(Vec<u8>),
-    /// The response made no sense: the previous request again.
+    /// The response made no sense: send the previous request again.
     Repeat(Vec<u8>),
+    /// Check this login, then call [`Session::authenticated`].
+    Authenticate(Login),
     Success {
         packet: Vec<u8>,
         msk: Zeroizing<[u8; 64]>,
-        /// From the verified certificate, unlike the EAP Identity.
+        /// Who was authenticated, unlike the EAP Identity.
         identity: Option<String>,
     },
     Failure {
         packet: Vec<u8>,
-        reason: FailureReason,
+        reason: Reason,
         /// For the log.
-        detail: String,
+        detail: Option<String>,
+        /// Who the peer claimed to be inside a tunnel.
+        identity: Option<String>,
     },
 }
 
@@ -69,13 +73,10 @@ impl Session {
     /// request the Identity. `mtu` is what the client can carry.
     #[must_use]
     pub fn start(config: &Config, first: &[u8], mtu: Option<usize>) -> (Self, Step) {
-        let mut config = config.clone();
-        if let Some(mtu) = mtu {
-            config.fragment_size = config.fragment_size.min(mtu);
-        }
-        config.fragment_size = config.fragment_size.max(MIN_PACKET);
+        let fragment_size = config.fragment_size.min(mtu.unwrap_or(usize::MAX));
         let mut session = Self {
-            config,
+            methods: config.methods.clone(),
+            fragment_size: fragment_size.max(MIN_PACKET),
             phase: Phase::Identity,
             identifier: 0,
             last_request: Vec::new(),
@@ -88,12 +89,12 @@ impl Session {
             match Response::parse(first) {
                 Some(r) if r.kind == TYPE_IDENTITY => {
                     session.identifier = r.identifier;
-                    session.start_tls()
+                    session.offer(|_| true, "no EAP method is configured")
                 }
                 _ => {
                     session.identifier = first.get(1).copied().unwrap_or(0);
                     session.fail(
-                        FailureReason::InvalidPacket,
+                        Reason::InvalidEapPacket,
                         "the conversation must start with an Identity",
                     )
                 }
@@ -102,45 +103,109 @@ impl Session {
         (session, step)
     }
 
+    /// The method in progress, for the records.
+    #[must_use]
+    pub fn method(&self) -> Method {
+        match &self.phase {
+            Phase::Identity => Method::Eap,
+            Phase::Method { method, .. } => method.label(),
+        }
+    }
+
     /// Takes the response to the previous request.
     #[must_use]
     pub fn respond(&mut self, packet: &[u8]) -> Step {
         self.rounds += 1;
         if self.rounds > MAX_ROUNDS {
-            return self.fail(FailureReason::InvalidPacket, "too many round trips");
+            return self.fail(Reason::InvalidEapPacket, "too many round trips");
         }
         let Some(response) = Response::parse(packet).filter(|r| r.identifier == self.identifier)
         else {
             return self.repeat();
         };
-        let step = match (&mut self.phase, response.kind) {
-            (Phase::Identity, TYPE_IDENTITY) => return self.start_tls(),
-            (Phase::Tls(_), TYPE_NAK) => {
-                let wanted = format!("the peer asked for EAP types {:?}", response.data);
-                return self.fail(FailureReason::MethodRefused, &wanted);
+        match &mut self.phase {
+            Phase::Identity if response.kind == TYPE_IDENTITY => {
+                self.offer(|_| true, "no EAP method is configured")
             }
-            (Phase::Tls(method), TYPE_TLS) => method.handle(response.data),
-            _ => return self.repeat(),
+            // RFC 3748 section 2.1: no change of method once it has begun.
+            Phase::Method { begun: false, .. } if response.kind == TYPE_NAK => {
+                let wanted = response.data;
+                let detail = format!("the peer asked for EAP types {wanted:?}");
+                self.offer(|eap_type| wanted.contains(&eap_type), &detail)
+            }
+            Phase::Method {
+                method,
+                eap_type,
+                begun,
+            } if response.kind == *eap_type => match method.handle(response.data) {
+                Ok(step) => {
+                    *begun = true;
+                    self.apply(step)
+                }
+                Err(_) => self.repeat(),
+            },
+            _ => self.repeat(),
+        }
+    }
+
+    /// Takes the answer to [`Step::Authenticate`]: [`Reason::Ok`], or why not.
+    #[must_use]
+    pub fn authenticated(&mut self, result: Reason) -> Step {
+        match &mut self.phase {
+            Phase::Method { method, .. } => {
+                let step = method.authenticated(result);
+                self.apply(step)
+            }
+            Phase::Identity => self.fail(Reason::InvalidEapPacket, "no method has begun"),
+        }
+    }
+
+    /// Offers the first remaining method that is acceptable.
+    fn offer(&mut self, acceptable: impl Fn(u8) -> bool, otherwise: &str) -> Step {
+        let next = (self.methods.iter()).position(|m| acceptable(m.eap_type()));
+        let Some(next) = next else {
+            return self.fail(Reason::MethodRefused, otherwise);
         };
+        let config = self.methods.remove(next);
+        match config.begin(self.fragment_size) {
+            Ok(method) => {
+                let eap_type = config.eap_type();
+                self.phase = Phase::Method {
+                    method,
+                    eap_type,
+                    begun: false,
+                };
+                self.request(eap_type, &fragments::start())
+            }
+            Err(e) => self.fail(Reason::TlsFailed, &e.to_string()),
+        }
+    }
+
+    fn apply(&mut self, step: MethodStep) -> Step {
         match step {
-            Ok(MethodStep::Request(data)) => self.request(TYPE_TLS, &data),
-            Ok(MethodStep::Success { msk, identity }) => Step::Success {
+            MethodStep::Request(data) => {
+                let eap_type = match self.phase {
+                    Phase::Identity => TYPE_IDENTITY,
+                    Phase::Method { eap_type, .. } => eap_type,
+                };
+                self.request(eap_type, &data)
+            }
+            MethodStep::Authenticate(login) => Step::Authenticate(login),
+            MethodStep::Success { msk, identity } => Step::Success {
                 packet: packet::success(self.identifier),
                 msk,
                 identity,
             },
-            Ok(MethodStep::Failure(reason, detail)) => self.fail(reason, &detail),
-            Err(_) => self.repeat(),
-        }
-    }
-
-    fn start_tls(&mut self) -> Step {
-        match EapTls::new(&self.config.tls, self.config.fragment_size) {
-            Ok(method) => {
-                self.phase = Phase::Tls(Box::new(method));
-                self.request(TYPE_TLS, &fragments::start())
-            }
-            Err(e) => self.fail(FailureReason::TlsFailed, &e.to_string()),
+            MethodStep::Failure {
+                reason,
+                detail,
+                identity,
+            } => Step::Failure {
+                packet: packet::failure(self.identifier),
+                reason,
+                detail,
+                identity,
+            },
         }
     }
 
@@ -153,16 +218,17 @@ impl Session {
     fn repeat(&mut self) -> Step {
         self.invalid += 1;
         if self.invalid > MAX_INVALID {
-            return self.fail(FailureReason::InvalidPacket, "too many invalid EAP packets");
+            return self.fail(Reason::InvalidEapPacket, "too many invalid EAP packets");
         }
         Step::Repeat(self.last_request.clone())
     }
 
-    fn fail(&self, reason: FailureReason, detail: &str) -> Step {
+    fn fail(&self, reason: Reason, detail: &str) -> Step {
         Step::Failure {
             packet: packet::failure(self.identifier),
             reason,
-            detail: detail.to_owned(),
+            detail: Some(detail.to_owned()),
+            identity: None,
         }
     }
 }

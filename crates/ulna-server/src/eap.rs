@@ -6,13 +6,15 @@ use std::{sync::Arc, time::Instant};
 
 use secrecy::ExposeSecret;
 use tracing::Span;
-use ulna_auth::{Decision, Method, Outcome, Reason, ReplyAttributes};
-use ulna_eap::{FailureReason, Session, Step};
+use ulna_auth::{
+    Decision, Method, Outcome, PasswordAuthenticator, Reason, ReplyAttributes, StoreError,
+};
+use ulna_eap::{Session, Step};
 use ulna_proto::{AttributeType, Attributes, MAX_VALUE_LEN, Packet, encrypt_msk};
 use ulna_telemetry::{metrics::Metrics, trace::TraceParent};
 
 use self::sessions::{Sessions, State, Stored};
-use crate::config::{Client, Eap};
+use crate::config::{Client, Config};
 
 /// RFC 3579 section 2.2: "Invalid EAP Packet (Ignored)".
 const INVALID_EAP_PACKET_IGNORED: u32 = 202;
@@ -21,6 +23,7 @@ const EAPOL_HEADER: usize = 4;
 
 pub struct EapHandler {
     sessions: Sessions,
+    passwords: Arc<PasswordAuthenticator>,
 }
 
 /// The decision, and when the authentication began.
@@ -32,13 +35,16 @@ pub enum EapError {
     Full,
     #[error("no random numbers: {0}")]
     Random(getrandom::Error),
+    #[error(transparent)]
+    Store(#[from] StoreError),
 }
 
 impl EapHandler {
     #[must_use]
-    pub fn new(metrics: Metrics) -> Self {
+    pub fn new(metrics: Metrics, passwords: Arc<PasswordAuthenticator>) -> Self {
         Self {
             sessions: Sessions::new(metrics),
+            passwords,
         }
     }
 
@@ -47,9 +53,9 @@ impl EapHandler {
         self.sessions.trace_of(&state_of(attributes)?)
     }
 
-    pub fn handle(
+    pub async fn handle(
         &self,
-        config: Option<&Eap>,
+        config: &Config,
         client: &Arc<Client>,
         packet: &Packet<'_>,
         attributes: &Attributes<'_>,
@@ -76,10 +82,10 @@ impl EapHandler {
             let step = stored.session.respond(&message);
             (stored, step)
         } else {
-            let Some(config) = config else {
+            let Some(eap) = &config.eap else {
                 return Ok((refuse(&message, Reason::UnsupportedMethod), received));
             };
-            let (session, step) = Session::start(&config.session, &message, mtu_of(attributes));
+            let (session, step) = Session::start(&eap.session, &message, mtu_of(attributes));
             let stored = Stored {
                 session,
                 client: Arc::clone(client),
@@ -92,10 +98,18 @@ impl EapHandler {
 
         let started = stored.started;
         stored.last_request = received;
-        let secret = client.secret.expose_secret();
+        let step = match step {
+            Step::Authenticate(login) => {
+                let result = self.passwords.check(&config.users, &login).await?;
+                stored.session.authenticated(result)
+            }
+            step => step,
+        };
+        let method = stored.session.method();
         let decision = match step {
             Step::Request(request) => self.challenge(stored, &request, false)?,
             Step::Repeat(request) => self.challenge(stored, &request, true)?,
+            Step::Authenticate(_) => Decision::reject(method, Reason::UnsupportedMethod),
             Step::Success {
                 packet: eap,
                 msk,
@@ -104,12 +118,13 @@ impl EapHandler {
                 let mut salt = [0; 2];
                 getrandom::fill(&mut salt).map_err(EapError::Random)?;
                 let mut reply = eap_message(&eap);
+                let secret = client.secret.expose_secret();
                 for value in encrypt_msk(&msk, secret, &packet.authenticator, salt) {
                     reply.push((AttributeType::VENDOR_SPECIFIC, value));
                 }
                 Decision {
                     outcome: Outcome::Accept(reply),
-                    method: Method::EapTls,
+                    method,
                     reason: Reason::Ok,
                     identity,
                     detail: None,
@@ -119,17 +134,13 @@ impl EapHandler {
                 packet: eap,
                 reason,
                 detail,
+                identity,
             } => Decision {
                 outcome: Outcome::Reject(eap_message(&eap)),
-                method: Method::EapTls,
-                reason: match reason {
-                    FailureReason::InvalidPacket => Reason::InvalidEapPacket,
-                    FailureReason::MethodRefused => Reason::MethodRefused,
-                    FailureReason::TlsFailed => Reason::TlsFailed,
-                    FailureReason::CertificateRejected => Reason::CertificateRejected,
-                },
-                identity: None,
-                detail: Some(detail),
+                method,
+                reason,
+                identity,
+                detail,
             },
         };
         Ok((decision, started))
@@ -141,6 +152,7 @@ impl EapHandler {
         request: &[u8],
         invalid: bool,
     ) -> Result<Decision, EapError> {
+        let method = stored.session.method();
         let state = self.sessions.insert(stored)?;
         let mut reply = eap_message(request);
         reply.push((AttributeType::STATE, state.to_vec()));
@@ -150,7 +162,7 @@ impl EapHandler {
         }
         Ok(Decision {
             outcome: Outcome::Challenge(reply),
-            method: Method::EapTls,
+            method,
             reason: Reason::InProgress,
             identity: None,
             detail: None,
@@ -197,27 +209,29 @@ mod tests {
     use super::{sessions::IDLE_TIMEOUT, *};
     use rcgen::{CertificateParams, KeyPair};
     use std::time::Duration;
-    use ulna_eap::{TlsConfig, TlsFiles};
+    use ulna_eap::{MethodConfig, ServerFiles};
     use ulna_proto::RequestBuilder;
 
-    fn config() -> Eap {
+    fn config() -> Config {
         let key = KeyPair::generate().unwrap();
         let certificate = CertificateParams::new(vec!["radius.example".into()])
             .unwrap()
             .self_signed(&key)
             .unwrap()
             .pem();
-        let tls = TlsConfig::new(TlsFiles {
+        let method = MethodConfig::ttls(&ServerFiles {
             certificate: certificate.as_bytes(),
             private_key: key.serialize_pem().as_bytes(),
-            client_ca: certificate.as_bytes(),
-            ..Default::default()
-        })
-        .unwrap();
-        Eap::for_test(ulna_eap::Config {
-            tls,
+            ocsp_response: None,
+        });
+        Config::for_test(ulna_eap::Config {
+            methods: vec![method.unwrap()],
             fragment_size: 1024,
         })
+    }
+
+    fn handler() -> EapHandler {
+        EapHandler::new(Metrics::new(), Arc::default())
     }
 
     fn client(name: &str, secret: &str) -> Arc<Client> {
@@ -229,7 +243,7 @@ mod tests {
         })
     }
 
-    fn send(
+    async fn send(
         handler: &EapHandler,
         client: &Arc<Client>,
         attributes: &[(AttributeType, &[u8])],
@@ -243,14 +257,8 @@ mod tests {
         let packet = Packet::parse(&bytes).unwrap();
         let attributes = packet.attributes().unwrap();
         handler
-            .handle(
-                Some(&config()),
-                client,
-                &packet,
-                &attributes,
-                now,
-                &Span::none(),
-            )
+            .handle(&config(), client, &packet, &attributes, now, &Span::none())
+            .await
             .unwrap()
             .0
     }
@@ -265,17 +273,20 @@ mod tests {
         state.unwrap().1.clone()
     }
 
-    #[test]
-    fn a_state_works_once_and_only_for_its_client() {
-        let handler = EapHandler::new(Metrics::new());
+    #[tokio::test]
+    async fn a_state_works_once_and_only_for_its_client() {
+        let handler = handler();
         let now = Instant::now();
         let ap = client("ap", "secret");
-        let first = state(&send(
-            &handler,
-            &ap,
-            &[(AttributeType::EAP_MESSAGE, IDENTITY)],
-            now,
-        ));
+        let first = state(
+            &send(
+                &handler,
+                &ap,
+                &[(AttributeType::EAP_MESSAGE, IDENTITY)],
+                now,
+            )
+            .await,
+        );
         // Wrong identifier: harmless, so the request is repeated.
         let next: [(AttributeType, &[u8]); 2] = [
             (AttributeType::STATE, &first),
@@ -283,25 +294,25 @@ mod tests {
         ];
         for other in [client("other", "secret"), client("ap", "changed")] {
             assert_eq!(
-                send(&handler, &other, &next, now).reason,
+                send(&handler, &other, &next, now).await.reason,
                 Reason::UnknownSession
             );
         }
-        let repeated = send(&handler, &ap, &next, now);
+        let repeated = send(&handler, &ap, &next, now).await;
         assert_ne!(state(&repeated), first);
         let Outcome::Challenge(reply) = repeated.outcome else {
             panic!()
         };
         assert!(reply.contains(&(AttributeType::ERROR_CAUSE, vec![0, 0, 0, 202])));
         assert_eq!(
-            send(&handler, &ap, &next, now).reason,
+            send(&handler, &ap, &next, now).await.reason,
             Reason::UnknownSession
         );
     }
 
-    #[test]
-    fn silent_conversations_expire() {
-        let handler = EapHandler::new(Metrics::new());
+    #[tokio::test]
+    async fn silent_conversations_expire() {
+        let handler = handler();
         let now = Instant::now();
         let ap = client("ap", "secret");
         send(
@@ -309,21 +320,22 @@ mod tests {
             &ap,
             &[(AttributeType::EAP_MESSAGE, IDENTITY)],
             now,
-        );
+        )
+        .await;
         handler.sweep(now + IDLE_TIMEOUT - Duration::from_millis(1));
         assert_eq!(handler.sessions.len(), 1);
         handler.sweep(now + IDLE_TIMEOUT);
         assert!(handler.sessions.len() == 0);
     }
 
-    #[test]
-    fn eap_cannot_be_mixed_with_a_password() {
-        let handler = EapHandler::new(Metrics::new());
+    #[tokio::test]
+    async fn eap_cannot_be_mixed_with_a_password() {
+        let handler = handler();
         let mixed: [(AttributeType, &[u8]); 2] = [
             (AttributeType::EAP_MESSAGE, IDENTITY),
             (AttributeType::USER_PASSWORD, &[0; 16]),
         ];
-        let decision = send(&handler, &client("ap", "secret"), &mixed, Instant::now());
+        let decision = send(&handler, &client("ap", "secret"), &mixed, Instant::now()).await;
         assert_eq!(decision.reason, Reason::AmbiguousCredentials);
         assert!(matches!(decision.outcome, Outcome::Reject(r) if r[0].1 == [4, 0, 0, 4]));
     }

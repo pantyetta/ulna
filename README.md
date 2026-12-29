@@ -1,6 +1,6 @@
 # ulna
 
-Rust製のRADIUSサーバー。開発中。PAP、CHAP、EAP-TLS(TLS 1.2 / 1.3)の認証ができる。EAP-TTLSとPEAPは未対応。
+Rust製のRADIUSサーバー。開発中。PAP、CHAP、EAP-TLS、EAP-TTLSの認証ができる(TLSは1.2と1.3)。PEAPは未対応。
 
 - 設計: [docs/design/](docs/design/)
 - RFCへの準拠状況: [docs/compliance/](docs/compliance/)

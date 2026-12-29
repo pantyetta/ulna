@@ -33,7 +33,8 @@ pub struct Pipeline {
     metrics: Metrics,
     dedup: Dedup,
     limiter: Limiter,
-    authenticator: PasswordAuthenticator,
+    /// Shared with EAP, so that the limit on hashing covers both.
+    authenticator: Arc<PasswordAuthenticator>,
     pub(crate) eap: EapHandler,
     /// Requests being processed; waited for at shutdown.
     pub tasks: TaskTracker,
@@ -52,12 +53,13 @@ struct Request {
 impl Pipeline {
     #[must_use]
     pub fn new(config: SharedConfig, metrics: Metrics) -> Self {
+        let authenticator = Arc::new(PasswordAuthenticator::new());
         Self {
             config,
             limiter: Limiter::new(metrics.clone()),
-            eap: EapHandler::new(metrics.clone()),
+            eap: EapHandler::new(metrics.clone(), Arc::clone(&authenticator)),
             metrics,
-            authenticator: PasswordAuthenticator::new(),
+            authenticator,
             dedup: Dedup::new(MAX_REMEMBERED_REQUESTS),
             tasks: TaskTracker::new(),
         }
@@ -238,18 +240,20 @@ impl Pipeline {
             return self
                 .eap
                 .handle(
-                    request.config.eap.as_ref(),
+                    &request.config,
                     &request.client,
                     packet,
                     &attributes,
                     request.received,
                     request_span,
                 )
+                .await
                 .map_err(|error| {
                     tracing::error!(%error, "cannot continue EAP, not answering");
                     match error {
                         EapError::Full => Discard::Overloaded,
                         EapError::Random(_) => Discard::InternalError,
+                        EapError::Store(_) => Discard::UserStoreFailed,
                     }
                 });
         }
@@ -294,7 +298,7 @@ impl Pipeline {
             .then(|| packet.attributes().ok()?.first(AttributeType::USER_NAME))
             .flatten()
             .map(|name| name.escape_ascii().to_string());
-        // A verified identity beats the one the peer claimed.
+        // The one from inside EAP beats User-Name, which is often anonymous.
         let user = match &decision.identity {
             Some(identity) => user.map(|_| identity.clone()),
             None => user,

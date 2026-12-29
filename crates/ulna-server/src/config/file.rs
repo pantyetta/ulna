@@ -34,20 +34,28 @@ pub(super) struct RawClient {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawEap {
+    pub methods: Vec<RawMethod>,
+    pub certificate_file: PathBuf,
+    pub private_key_file: PathBuf,
+    pub ocsp_response_file: Option<PathBuf>,
     #[serde(default = "default_fragment_size")]
     pub fragment_size: usize,
-    pub tls: RawTls,
+    pub tls: Option<RawTls>,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum RawMethod {
+    Tls,
+    Ttls,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawTls {
-    pub certificate_file: PathBuf,
-    pub private_key_file: PathBuf,
     pub client_ca_file: PathBuf,
     #[serde(default)]
     pub crl_files: Vec<PathBuf>,
-    pub ocsp_response_file: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]

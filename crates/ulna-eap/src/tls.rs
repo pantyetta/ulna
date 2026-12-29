@@ -3,13 +3,24 @@
 mod config;
 pub(crate) mod fragments;
 
-use std::io::Write;
+use std::io::{Read, Write};
 
-use rustls::{ProtocolVersion, ServerConnection};
+use rustls::{Error, ProtocolVersion, ServerConnection};
+use ulna_auth::Reason;
 use zeroize::Zeroizing;
 
-pub use self::config::{TlsConfig, TlsConfigError, TlsFiles};
+pub(crate) use self::config::TlsConfig;
+pub use self::config::{ClientFiles, ServerFiles, TlsConfigError};
 use self::fragments::{Incoming, Invalid, Outgoing, Received};
+
+/// What a response means to the method.
+pub(crate) enum Event {
+    /// A message is still on its way, in either direction: send this.
+    Continue(Vec<u8>),
+    /// The peer has seen the whole message and has nothing to say.
+    Acknowledged,
+    Message(Vec<u8>),
+}
 
 pub(crate) struct Tls {
     pub connection: ServerConnection,
@@ -18,7 +29,7 @@ pub(crate) struct Tls {
 }
 
 impl Tls {
-    pub fn new(config: &TlsConfig, max_packet: usize) -> Result<Self, rustls::Error> {
+    pub fn new(config: &TlsConfig, max_packet: usize) -> Result<Self, Error> {
         Ok(Self {
             connection: ServerConnection::new(config.0.clone())?,
             incoming: Incoming::default(),
@@ -26,8 +37,20 @@ impl Tls {
         })
     }
 
-    pub fn receive(&mut self, data: &[u8]) -> Result<Received, Invalid> {
-        self.incoming.receive(data)
+    /// Takes the Type-Data of a response.
+    pub fn receive(&mut self, data: &[u8]) -> Result<Event, Invalid> {
+        let received = self.incoming.receive(data)?;
+        if self.has_pending() {
+            return match received {
+                Received::Acknowledgement => Ok(Event::Continue(self.next_fragment())),
+                _ => Err(Invalid),
+            };
+        }
+        Ok(match received {
+            Received::Fragment => Event::Continue(fragments::acknowledgement()),
+            Received::Acknowledgement => Event::Acknowledged,
+            Received::Message(message) => Event::Message(message),
+        })
     }
 
     pub fn has_pending(&self) -> bool {
@@ -40,12 +63,12 @@ impl Tls {
 
     /// Feeds a whole message to TLS and queues what it answers, which on an
     /// error is an alert.
-    pub fn process(&mut self, mut message: &[u8]) -> Result<(), rustls::Error> {
+    pub fn process(&mut self, mut message: &[u8]) -> Result<(), Error> {
         let mut result = Ok(());
         while !message.is_empty() && result.is_ok() {
             // Reading from a slice cannot fail; a full buffer is an error.
             if self.connection.read_tls(&mut message).unwrap_or(0) == 0 {
-                result = Err(rustls::Error::General("TLS message not accepted".into()));
+                result = Err(Error::General("TLS message not accepted".into()));
                 break;
             }
             result = self.connection.process_new_packets().map(drop);
@@ -54,12 +77,24 @@ impl Tls {
         result
     }
 
+    /// The application data received so far. Empty until the handshake is over.
+    pub fn plaintext(&mut self) -> Zeroizing<Vec<u8>> {
+        // A message is at most 64 KiB, so growing would leave no more than
+        // that behind, but reserve to avoid copies of passwords.
+        let mut plaintext = Zeroizing::new(Vec::with_capacity(fragments::MAX_MESSAGE));
+        if !self.connection.is_handshaking() {
+            // Ends with WouldBlock, which only means "no more".
+            let _ = self.connection.reader().read_to_end(&mut plaintext);
+        }
+        plaintext
+    }
+
     /// Encrypts application data and queues it.
-    pub fn send(&mut self, data: &[u8]) -> Result<(), rustls::Error> {
+    pub fn send(&mut self, data: &[u8]) -> Result<(), Error> {
         self.connection
             .writer()
             .write_all(data)
-            .map_err(|e| rustls::Error::General(e.to_string()))?;
+            .map_err(|e| Error::General(e.to_string()))?;
         self.queue_output();
         Ok(())
     }
@@ -74,14 +109,14 @@ impl Tls {
         }
     }
 
-    /// The MSK for a method: RFC 9190 section 2.3 for TLS 1.3, RFC 5216
-    /// section 2.3 before.
-    pub fn msk(&self, method: u8) -> Result<Zeroizing<[u8; 64]>, rustls::Error> {
+    /// The MSK: RFC 9190 section 2.3 for TLS 1.3 and every method (RFC 9427
+    /// section 2.1), otherwise under the method's own label.
+    pub fn msk(&self, method: u8, label: &[u8]) -> Result<Zeroizing<[u8; 64]>, Error> {
         let context = [method];
-        let (label, context): (&[u8], _) = if self.is_tls13() {
-            (b"EXPORTER_EAP_TLS_Key_Material", Some(&context[..]))
+        let (label, context) = if self.is_tls13() {
+            (&b"EXPORTER_EAP_TLS_Key_Material"[..], Some(&context[..]))
         } else {
-            (b"client EAP encryption", None)
+            (label, None)
         };
         // TLS 1.3 needs the full length even though half is unused.
         let mut material = Zeroizing::new([0; 128]);
@@ -96,5 +131,14 @@ impl Tls {
 
     pub fn is_tls13(&self) -> bool {
         self.connection.protocol_version() == Some(ProtocolVersion::TLSv1_3)
+    }
+}
+
+pub(crate) fn failure_reason(error: &Error) -> Reason {
+    match error {
+        Error::InvalidCertificate(_) | Error::NoCertificatesPresented => {
+            Reason::CertificateRejected
+        }
+        _ => Reason::TlsFailed,
     }
 }

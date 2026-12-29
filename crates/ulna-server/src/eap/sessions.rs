@@ -7,7 +7,6 @@ use std::{
 };
 
 use secrecy::ExposeSecret;
-use ulna_auth::Method;
 use ulna_eap::Session;
 use ulna_telemetry::{metrics::Metrics, names, trace::TraceParent};
 
@@ -83,16 +82,17 @@ impl Sessions {
             .extract_if(|_, s| now.saturating_duration_since(s.last_request) >= IDLE_TIMEOUT)
             .collect();
         for (_, stored) in expired {
+            let method = stored.session.method().as_str();
             let span = tracing::info_span!(
                 names::span::SESSION_EXPIRED,
                 radius.client = stored.client.name,
-                radius.auth.method = Method::EapTls.as_str(),
+                radius.auth.method = method,
             );
             stored.trace.adopt(&span);
             let _entered = span.entered();
             tracing::info!(
                 client = stored.client.name,
-                method = Method::EapTls.as_str(),
+                method,
                 "authentication abandoned: the peer stopped answering, \
                  perhaps because it does not trust the server certificate"
             );
@@ -100,8 +100,7 @@ impl Sessions {
             let took = stored
                 .last_request
                 .saturating_duration_since(stored.started);
-            self.metrics
-                .authentication(Method::EapTls.as_str(), "abandoned", took);
+            self.metrics.authentication(method, "abandoned", took);
         }
     }
 

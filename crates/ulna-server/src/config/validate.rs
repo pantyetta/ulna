@@ -5,13 +5,13 @@ use std::{collections::HashSet, fs, net::IpAddr, path::Path, sync::Arc};
 use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
 use ulna_auth::{Credential, StaticStore};
-use ulna_eap::{TlsConfig, TlsFiles};
+use ulna_eap::{ClientFiles, MethodConfig, ServerFiles};
 use ulna_proto::MAX_VALUE_LEN;
 use zeroize::Zeroizing;
 
 use super::{
     Client, Config, Eap,
-    file::{RawClient, RawConfig, RawEap, RawUser},
+    file::{RawClient, RawConfig, RawEap, RawMethod, RawTls, RawUser},
 };
 
 /// Metric label for packets from unregistered addresses.
@@ -123,37 +123,64 @@ impl RawEap {
         if !(128..=3500).contains(&self.fragment_size) {
             return Err("fragment_size must be between 128 and 3500".into());
         }
-        let read = |name: &str, file: &Path| {
-            let path = base.join(file);
-            fs::read(&path)
-                .map(Zeroizing::new)
-                .map_err(|e| format!("cannot read {name} {}: {e}", path.display()))
-        };
-        let certificate = read("tls.certificate_file", &self.tls.certificate_file)?;
-        let private_key = read("tls.private_key_file", &self.tls.private_key_file)?;
-        let client_ca = read("tls.client_ca_file", &self.tls.client_ca_file)?;
-        let crls = (self.tls.crl_files.iter())
-            .map(|file| read("tls.crl_files", file))
-            .collect::<Result<Vec<_>, _>>()?;
-        let ocsp_response = (self.tls.ocsp_response_file.iter())
-            .map(|file| read("tls.ocsp_response_file", file).map(|bytes| bytes.to_vec()))
+        if self.methods.is_empty() {
+            return Err("methods is empty".into());
+        }
+        if (self.methods.iter().enumerate())
+            .any(|(i, m)| self.methods.iter().skip(i + 1).any(|n| n == m))
+        {
+            return Err("methods has the same method twice".into());
+        }
+        if self.tls.is_some() != self.methods.contains(&RawMethod::Tls) {
+            return Err("[eap.tls] is needed if, and only if, methods has \"tls\"".into());
+        }
+        let certificate = read_eap_file(base, "certificate_file", &self.certificate_file)?;
+        let private_key = read_eap_file(base, "private_key_file", &self.private_key_file)?;
+        let ocsp_response = (self.ocsp_response_file.iter())
+            .map(|file| read_eap_file(base, "ocsp_response_file", file))
             .next()
             .transpose()?;
-        let tls = TlsConfig::new(TlsFiles {
+        let server = ServerFiles {
             certificate: &certificate,
             private_key: &private_key,
-            client_ca: &client_ca,
-            crls: crls.iter().map(|c| c.as_slice()).collect(),
-            ocsp_response,
-        })
-        .map_err(|e| format!("tls: {e}"))?;
+            ocsp_response: ocsp_response.as_ref().map(|r| r.as_slice()),
+        };
+        let mut methods = Vec::new();
+        for method in &self.methods {
+            match method {
+                // Present, as checked above.
+                RawMethod::Tls => {
+                    if let Some(tls) = &self.tls {
+                        methods.push(tls.validate(base, &server)?);
+                    }
+                }
+                RawMethod::Ttls => {
+                    methods.push(MethodConfig::ttls(&server).map_err(|e| e.to_string())?);
+                }
+            }
+        }
         Ok(Eap {
             session: ulna_eap::Config {
-                tls,
+                methods,
                 fragment_size: self.fragment_size,
             },
-            checks_revocation: !crls.is_empty(),
+            accepts_revoked: self.tls.is_some_and(|t| t.crl_files.is_empty()),
         })
+    }
+}
+
+impl RawTls {
+    fn validate(&self, base: &Path, server: &ServerFiles<'_>) -> Result<MethodConfig, String> {
+        let ca = read_eap_file(base, "tls.client_ca_file", &self.client_ca_file)?;
+        let crls = (self.crl_files.iter())
+            .map(|file| read_eap_file(base, "tls.crl_files", file))
+            .collect::<Result<Vec<_>, _>>()?;
+        let crls: Vec<_> = crls.iter().map(|c| c.as_slice()).collect();
+        let client = ClientFiles {
+            ca: &ca,
+            crls: &crls,
+        };
+        MethodConfig::tls(server, &client).map_err(|e| e.to_string())
     }
 }
 
@@ -183,6 +210,14 @@ fn parse_network(text: &str) -> Result<IpNet, String> {
         ));
     }
     Ok(network)
+}
+
+/// May hold a private key.
+fn read_eap_file(base: &Path, name: &str, file: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
+    let path = base.join(file);
+    fs::read(&path)
+        .map(Zeroizing::new)
+        .map_err(|e| format!("cannot read {name} {}: {e}", path.display()))
 }
 
 /// Reads a secret, dropping the one line ending that editors add.

@@ -1,12 +1,14 @@
 //! EAP conversations (design 0006). No I/O and no clock.
 //!
 //! [`Session::start`] takes the first EAP packet; every later response goes to
-//! [`Session::respond`] until a [`Step`] ends the conversation.
+//! [`Session::respond`] until a [`Step`] ends the conversation. Checking a
+//! password needs I/O, so [`Step::Authenticate`] leaves that to the caller.
 
 mod method;
 mod packet;
 mod session;
 mod tls;
 
-pub use session::{Config, FailureReason, Session, Step};
-pub use tls::{TlsConfig, TlsConfigError, TlsFiles};
+pub use method::MethodConfig;
+pub use session::{Config, Session, Step};
+pub use tls::{ClientFiles, ServerFiles, TlsConfigError};

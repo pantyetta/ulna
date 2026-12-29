@@ -1894,10 +1894,14 @@ dependencies = [
 name = "ulna-eap"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.4.4",
+ "md-5",
  "proptest",
  "rcgen",
  "rustls",
  "thiserror",
+ "ulna-auth",
+ "ulna-proto",
  "x509-parser",
  "zeroize",
 ]

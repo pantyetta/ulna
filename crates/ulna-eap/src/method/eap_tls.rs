@@ -1,17 +1,14 @@
 //! EAP-TLS (RFC 5216, RFC 9190).
 
 use rustls::Error;
+use ulna_auth::{Method, Reason};
 use x509_parser::prelude::*;
 use zeroize::Zeroizing;
 
-use super::MethodStep;
+use super::{EapMethod, MethodStep};
 use crate::{
     packet::TYPE_TLS,
-    session::FailureReason,
-    tls::{
-        Tls, TlsConfig,
-        fragments::{self, Invalid, Received},
-    },
+    tls::{Event, Tls, TlsConfig, failure_reason, fragments::Invalid},
 };
 
 pub(crate) struct EapTls {
@@ -27,7 +24,7 @@ enum State {
         identity: Option<String>,
     },
     /// An alert is on its way to the peer.
-    Failing(FailureReason, String),
+    Failing(Reason, String),
 }
 
 impl EapTls {
@@ -38,40 +35,15 @@ impl EapTls {
         })
     }
 
-    pub fn handle(&mut self, data: &[u8]) -> Result<MethodStep, Invalid> {
-        let received = self.tls.receive(data)?;
-        if self.tls.has_pending() {
-            return match received {
-                Received::Acknowledgement => Ok(MethodStep::Request(self.tls.next_fragment())),
-                _ => Err(Invalid),
-            };
-        }
-        match (received, &self.state) {
-            (Received::Fragment, _) => Ok(MethodStep::Request(fragments::acknowledgement())),
-            // Whatever the peer says after an alert, the outcome is the same.
-            (_, State::Failing(reason, detail)) => Ok(MethodStep::Failure(*reason, detail.clone())),
-            (Received::Acknowledgement, State::Established { msk, identity }) => {
-                Ok(MethodStep::Success {
-                    msk: msk.clone(),
-                    identity: identity.clone(),
-                })
-            }
-            (Received::Acknowledgement, State::Handshake) => Err(Invalid),
-            (Received::Message(message), _) => Ok(self.process(&message)),
-        }
-    }
-
     fn process(&mut self, message: &[u8]) -> MethodStep {
         if let Err(error) = self.advance(message) {
-            let detail = error.to_string();
-            let reason = match error {
-                Error::InvalidCertificate(_) | Error::NoCertificatesPresented => {
-                    FailureReason::CertificateRejected
-                }
-                _ => FailureReason::TlsFailed,
-            };
+            let (reason, detail) = (failure_reason(&error), error.to_string());
             if !self.tls.has_pending() {
-                return MethodStep::Failure(reason, detail);
+                return MethodStep::Failure {
+                    reason,
+                    detail: Some(detail),
+                    identity: None,
+                };
             }
             self.state = State::Failing(reason, detail);
         }
@@ -85,13 +57,11 @@ impl EapTls {
             return Err(Error::General("data after the handshake".into()));
         }
         if !self.tls.connection.is_handshaking() {
-            let msk = self.tls.msk(TYPE_TLS)?;
-            let identity = self
-                .tls
-                .connection
-                .peer_certificates()
+            let certificate = (self.tls.connection.peer_certificates())
                 .and_then(|chain| chain.first())
-                .and_then(|certificate| certificate_identity(certificate));
+                .ok_or(Error::NoCertificatesPresented)?;
+            let identity = certificate_identity(certificate);
+            let msk = self.tls.msk(TYPE_TLS, b"client EAP encryption")?;
             if self.tls.is_tls13() {
                 // The protected success indication (RFC 9190 section 2.5).
                 self.tls.send(&[0])?;
@@ -103,6 +73,31 @@ impl EapTls {
         } else {
             Err(Error::General("incomplete TLS message".into()))
         }
+    }
+}
+
+impl EapMethod for EapTls {
+    fn label(&self) -> Method {
+        Method::EapTls
+    }
+
+    fn handle(&mut self, data: &[u8]) -> Result<MethodStep, Invalid> {
+        let event = self.tls.receive(data)?;
+        Ok(match (event, &self.state) {
+            (Event::Continue(data), _) => MethodStep::Request(data),
+            // Whatever the peer says after an alert, the outcome is the same.
+            (_, State::Failing(reason, detail)) => MethodStep::Failure {
+                reason: *reason,
+                detail: Some(detail.clone()),
+                identity: None,
+            },
+            (Event::Acknowledged, State::Established { msk, identity }) => MethodStep::Success {
+                msk: msk.clone(),
+                identity: identity.clone(),
+            },
+            (Event::Acknowledged, State::Handshake) => return Err(Invalid),
+            (Event::Message(message), _) => self.process(&message),
+        })
     }
 }
 

@@ -23,14 +23,19 @@ require_message_authenticator = true
 name = "alice"
 password = "example-only"
 
-# Certificate-based Wi-Fi and 802.1X. Everyone holding a certificate from
-# `client_ca_file` gets in, so use a CA that serves nothing else.
+# Wi-Fi and wired 802.1X.
+#   ttls: the users above, inside a TLS tunnel. Devices must be told which CA
+#         and server name to trust, or they give passwords to anyone who asks.
+#   tls:  client certificates.
 # [eap]
-# fragment_size = 1024
-#
-# [eap.tls]
+# methods = ["ttls", "tls"]            # offered in this order
 # certificate_file = "server.pem"      # then its intermediates
 # private_key_file = "server.key"
+# ocsp_response_file = "server.ocsp"   # DER, optional
+# fragment_size = 1024
+#
+# Only with "tls". Everyone holding a certificate from `client_ca_file` gets
+# in, so use a CA that serves nothing else.
+# [eap.tls]
 # client_ca_file = "client-ca.pem"
 # crl_files = ["client-ca.crl"]        # refuses everyone once out of date
-# ocsp_response_file = "server.ocsp"   # DER, optional

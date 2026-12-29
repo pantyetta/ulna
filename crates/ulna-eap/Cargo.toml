@@ -11,11 +11,15 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+getrandom.workspace = true
 rustls.workspace = true
 thiserror.workspace = true
+ulna-auth.workspace = true
+ulna-proto.workspace = true
 x509-parser.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+md-5.workspace = true
 proptest.workspace = true
 rcgen.workspace = true

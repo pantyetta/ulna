@@ -7,7 +7,9 @@ const FAILURE: u8 = 4;
 
 pub(crate) const TYPE_IDENTITY: u8 = 1;
 pub(crate) const TYPE_NAK: u8 = 3;
+pub(crate) const TYPE_MD5_CHALLENGE: u8 = 4;
 pub(crate) const TYPE_TLS: u8 = 13;
+pub(crate) const TYPE_TTLS: u8 = 21;
 
 /// Code, Identifier, Length and Type.
 pub(crate) const REQUEST_HEADER: usize = 5;

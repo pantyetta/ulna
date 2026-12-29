@@ -68,17 +68,7 @@ impl Default for Telemetry {
 #[derive(Debug)]
 pub struct Eap {
     pub session: ulna_eap::Config,
-    checks_revocation: bool,
-}
-
-#[cfg(test)]
-impl Eap {
-    pub(crate) fn for_test(session: ulna_eap::Config) -> Self {
-        Self {
-            session,
-            checks_revocation: false,
-        }
-    }
+    accepts_revoked: bool,
 }
 
 #[derive(Debug)]
@@ -94,6 +84,24 @@ fn default_max_inflight() -> NonZeroUsize {
 }
 
 impl Config {
+    #[cfg(test)]
+    pub(crate) fn for_test(session: ulna_eap::Config) -> Self {
+        Self {
+            server: Server {
+                listen: Vec::new(),
+                max_inflight: default_max_inflight(),
+                worker_threads: None,
+            },
+            telemetry: Telemetry::default(),
+            users: StaticStore::default(),
+            eap: Some(Eap {
+                session,
+                accepts_revoked: false,
+            }),
+            clients: Vec::new(),
+        }
+    }
+
     /// Reads the file and everything it refers to. Blocks on file I/O.
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let text = fs::read_to_string(path)
@@ -135,7 +143,7 @@ impl Config {
         if self.clients.is_empty() {
             warnings.push("no clients are configured: every request will be discarded".into());
         }
-        if self.eap.as_ref().is_some_and(|e| !e.checks_revocation) {
+        if self.eap.as_ref().is_some_and(|e| e.accepts_revoked) {
             warnings.push("eap.tls.crl_files is empty: revoked certificates are accepted".into());
         }
         for c in &self.clients {
@@ -286,5 +294,45 @@ mod tests {
         ))
         .unwrap();
         assert!(!format!("{config:?} {:?}", config.warnings()).contains("hunter2"));
+    }
+
+    #[test]
+    fn eap_needs_certificates_that_fit_its_methods() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = rcgen::KeyPair::generate().unwrap();
+        let certificate = rcgen::CertificateParams::new(vec!["radius.example".into()])
+            .unwrap()
+            .self_signed(&key)
+            .unwrap();
+        fs::write(dir.path().join("server.pem"), certificate.pem()).unwrap();
+        fs::write(dir.path().join("server.key"), key.serialize_pem()).unwrap();
+        let load = |methods: &str, tls: &str| {
+            let path = dir.path().join("ulna.toml");
+            let text = format!(
+                "[server]\nlisten = [\"127.0.0.1:1812\"]\n[eap]\nmethods = {methods}\n\
+                 certificate_file = \"server.pem\"\nprivate_key_file = \"server.key\"\n{tls}"
+            );
+            fs::write(&path, text).unwrap();
+            Config::load(&path)
+        };
+        let ca = "[eap.tls]\nclient_ca_file = \"server.pem\"\n";
+        let unchecked = |config: Config| config.warnings().iter().any(|w| w.contains("crl_files"));
+        assert!(!unchecked(load(r#"["ttls"]"#, "").unwrap()));
+        assert!(unchecked(load(r#"["ttls", "tls"]"#, ca).unwrap()));
+        for (methods, tls, expected) in [
+            ("[]", "", "methods is empty"),
+            (r#"["ttls", "ttls"]"#, "", "same method twice"),
+            (r#"["tls"]"#, "", "[eap.tls] is needed"),
+            (r#"["ttls"]"#, ca, "[eap.tls] is needed"),
+            (r#"["peap"]"#, "", "unknown variant"),
+            (
+                r#"["tls"]"#,
+                "[eap.tls]\nclient_ca_file = \"server.key\"\n",
+                "client_ca_file holds no valid PEM",
+            ),
+        ] {
+            let error = load(methods, tls).unwrap_err().to_string();
+            assert!(error.contains(expected), "{error}");
+        }
     }
 }
