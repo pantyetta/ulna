@@ -1,5 +1,5 @@
-//! Checking who someone is: PAP and CHAP (design 0003), and the vocabulary
-//! shared with EAP.
+//! Checking who someone is: PAP and CHAP (design 0003), MS-CHAP-V2 (design
+//! 0010), and the vocabulary shared with EAP.
 
 mod credential;
 mod decision;
@@ -14,7 +14,7 @@ pub use decision::{Decision, Method, Outcome, Reason, ReplyAttributes};
 pub use device::{Devices, claimed_device};
 pub use login::{Login, MsChapV2Response, MsChapV2Success, Proof, Verdict};
 pub use mac::MacAddress;
-pub use password::{PasswordAuthenticator, hash_password, nt_hash};
+pub use password::{AuthError, PasswordAuthenticator, carries_password, hash_password, nt_hash};
 pub use store::{CredentialStore, StaticStore, StoreError};
 use ulna_proto::{Attributes, Authenticator};
 

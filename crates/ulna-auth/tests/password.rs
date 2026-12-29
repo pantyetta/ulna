@@ -127,6 +127,8 @@ async fn rejects_requests_that_make_no_sense() {
     let name = (AttributeType::USER_NAME, &b"nemo"[..]);
     let pap = (AttributeType::USER_PASSWORD, &[0; 16][..]);
     let chap = (AttributeType::CHAP_PASSWORD, &[0; 17][..]);
+    let v1 = vendor_value(MICROSOFT, 1, &[0; 50]);
+    let v2 = vendor_value(MICROSOFT, 25, &[0; 50]);
     for (attributes, expected) in [
         (&[name][..], (Method::None, Reason::NoCredentials)),
         (
@@ -139,6 +141,14 @@ async fn rejects_requests_that_make_no_sense() {
         ),
         (&[pap], (Method::Pap, Reason::NoUserName)),
         (&[chap], (Method::Chap, Reason::NoUserName)),
+        (
+            &[name, chap, (AttributeType::VENDOR_SPECIFIC, &v2)],
+            (Method::None, Reason::AmbiguousCredentials),
+        ),
+        (
+            &[name, (AttributeType::VENDOR_SPECIFIC, &v1)],
+            (Method::MsChap, Reason::UnsupportedMethod),
+        ),
         (
             &[name, (AttributeType::USER_PASSWORD, b"short")],
             (Method::Pap, Reason::MalformedCredentials),

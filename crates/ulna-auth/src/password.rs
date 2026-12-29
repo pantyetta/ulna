@@ -2,17 +2,27 @@
 
 pub(crate) mod chap;
 mod hash;
+mod ms_chap;
 mod mschapv2;
 mod nt_hash;
 mod pap;
 pub(crate) mod request;
 
 use self::hash::HashChecker;
-pub use self::{hash::hash_password, nt_hash::nt_hash};
+pub use self::{hash::hash_password, nt_hash::nt_hash, request::carries_password};
 use crate::{
-    AccessRequest, CredentialStore, Decision, Login, Outcome, Proof, Reason, ReplyAttributes,
+    AccessRequest, CredentialStore, Decision, Login, Method, Outcome, Proof, ReplyAttributes,
     StoreError, Verdict,
 };
+
+/// The server cannot tell. The request gets no reply.
+#[derive(Debug, thiserror::Error)]
+pub enum AuthError {
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error("no random numbers: {0}")]
+    Random(getrandom::Error),
+}
 
 #[derive(Debug)]
 pub struct PasswordAuthenticator {
@@ -38,21 +48,27 @@ impl PasswordAuthenticator {
         &self,
         store: &S,
         request: &AccessRequest<'_>,
-    ) -> Result<Decision, StoreError> {
+    ) -> Result<Decision, AuthError> {
         let (method, login) = request::login(request);
-        let reason = match login {
-            Ok(login) => self.check(store, &login).await?.reason(),
-            Err(reason) => reason,
+        let verdict = match login {
+            Ok(login) => self.check(store, &login).await?,
+            Err(reason) => Verdict::Wrong(reason),
         };
-        Ok(match reason {
-            Reason::Ok => Decision {
-                outcome: Outcome::Accept(ReplyAttributes::new()),
-                method,
-                reason,
-                identity: None,
-                detail: None,
-            },
-            _ => Decision::reject(method, reason),
+        let reason = verdict.reason();
+        let outcome = match verdict {
+            Verdict::Right(None) => Outcome::Accept(ReplyAttributes::new()),
+            Verdict::Right(Some(success)) => Outcome::Accept(ms_chap::accept(request, &success)?),
+            Verdict::Wrong(_) if method == Method::MsChapV2 => {
+                Outcome::Reject(ms_chap::reject(request)?)
+            }
+            Verdict::Wrong(_) => Outcome::Reject(ReplyAttributes::new()),
+        };
+        Ok(Decision {
+            outcome,
+            method,
+            reason,
+            identity: None,
+            detail: None,
         })
     }
 

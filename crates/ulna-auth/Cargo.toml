@@ -1,6 +1,6 @@
 [package]
 name = "ulna-auth"
-description = "Authentication framework, PAP and CHAP"
+description = "Authentication framework, PAP, CHAP and MS-CHAP-V2"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 argon2.workspace = true
 des.workspace = true
+getrandom.workspace = true
 md-5.workspace = true
 md4.workspace = true
 secrecy.workspace = true

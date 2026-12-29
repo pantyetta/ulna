@@ -7,11 +7,12 @@
 
 | 要求に含まれるもの | 動作 |
 |---|---|
-| `EAP-Message` | 拒否(EAP対応は設計書0006) |
+| `EAP-Message` だけ | EAP([0006](0006-eap.md)) |
 | `User-Password` だけ | PAP |
 | `CHAP-Password` だけ | CHAP |
-| 両方 | 拒否。RFC 2865 §4.1が禁止している |
-| どちらもない | 拒否 |
+| `MS-CHAP2-Response` だけ | MS-CHAP-V2([0010](0010-ms-chap-v2.md)) |
+| 2つ以上 | 拒否。`User-Password` と `CHAP-Password` の同時使用はRFC 2865 §4.1が禁止している |
+| どれもない | 拒否 |
 
 `User-Name` がなければ拒否する。名前は大文字と小文字を区別し、オクテット列として比べる。
 

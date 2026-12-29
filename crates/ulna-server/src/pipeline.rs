@@ -11,7 +11,8 @@ use secrecy::ExposeSecret;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, Span, field};
 use ulna_auth::{
-    AccessRequest, Decision, Method, Outcome, PasswordAuthenticator, Reason, claimed_device,
+    AccessRequest, AuthError, Decision, Method, Outcome, PasswordAuthenticator, Reason,
+    claimed_device,
 };
 use ulna_proto::{AttributeType, Attributes, Code, MessageAuthenticator, Packet};
 use ulna_telemetry::{metrics::Metrics, names};
@@ -276,7 +277,10 @@ impl Pipeline {
             .map(|decision| (decision, request.received))
             .map_err(|error| {
                 tracing::error!(%error, "cannot check the user, not answering");
-                Discard::UserStoreFailed
+                match error {
+                    AuthError::Store(_) => Discard::UserStoreFailed,
+                    AuthError::Random(_) => Discard::InternalError,
+                }
             })
     }
 

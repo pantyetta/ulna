@@ -1,6 +1,6 @@
 # ulna
 
-Rust製のRADIUSサーバー。開発中。PAP、CHAP、EAP-TLS、EAP-TTLS、PEAP(TLSは1.2と1.3)、EAP-MD5と、スイッチからのMAC認証ができる。
+Rust製のRADIUSサーバー。開発中。PAP、CHAP、MS-CHAP-V2、EAP-TLS、EAP-TTLS、PEAP(TLSは1.2と1.3)、EAP-MD5と、スイッチからのMAC認証ができる。
 
 - 設計: [docs/design/](docs/design/)
 - RFCへの準拠状況: [docs/compliance/](docs/compliance/)

@@ -9,14 +9,16 @@ mod crypto;
 mod mppe;
 mod packet;
 mod password;
+mod vendor;
 
 pub use attribute::{AttributeType, Attributes, MalformedAttributes};
 pub use builder::{BuildError, RequestBuilder, ResponseBuilder};
-pub use mppe::encrypt_msk;
+pub use mppe::encrypt_mppe_keys;
 pub use packet::{
     Authenticator, Code, IntegrityError, MessageAuthenticator, Packet, PacketError, verify_response,
 };
 pub use password::{PasswordError, decrypt_user_password, encrypt_user_password};
+pub use vendor::{MICROSOFT, vendor_value};
 
 /// Code, Identifier, Length and Authenticator.
 pub const HEADER_LEN: usize = 20;

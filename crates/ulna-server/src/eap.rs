@@ -8,10 +8,10 @@ use secrecy::ExposeSecret;
 use tracing::Span;
 use ulna_auth::{
     Decision, Method, Outcome, PasswordAuthenticator, Reason, ReplyAttributes, StoreError,
-    claimed_device,
+    carries_password, claimed_device,
 };
 use ulna_eap::{MethodConfig, Session, Step};
-use ulna_proto::{AttributeType, Attributes, MAX_VALUE_LEN, Packet, encrypt_msk};
+use ulna_proto::{AttributeType, Attributes, MAX_VALUE_LEN, Packet, encrypt_mppe_keys};
 use ulna_telemetry::{metrics::Metrics, trace::TraceParent};
 
 use self::sessions::{Sessions, State, Stored};
@@ -67,9 +67,7 @@ impl EapHandler {
             .all(AttributeType::EAP_MESSAGE)
             .collect::<Vec<_>>()
             .concat();
-        if attributes.contains(AttributeType::USER_PASSWORD)
-            || attributes.contains(AttributeType::CHAP_PASSWORD)
-        {
+        if carries_password(attributes) {
             return Ok((refuse(&message, Reason::AmbiguousCredentials), received));
         }
 
@@ -149,7 +147,9 @@ impl EapHandler {
                     let mut salt = [0; 2];
                     getrandom::fill(&mut salt).map_err(EapError::Random)?;
                     let secret = client.secret.expose_secret();
-                    for value in encrypt_msk(&msk, secret, &packet.authenticator, salt) {
+                    let (receive, send) = msk.split_at(32);
+                    let request = &packet.authenticator;
+                    for value in encrypt_mppe_keys(receive, send, secret, request, salt) {
                         reply.push((AttributeType::VENDOR_SPECIFIC, value));
                     }
                 }

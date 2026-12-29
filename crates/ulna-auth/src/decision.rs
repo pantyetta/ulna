@@ -44,6 +44,9 @@ pub enum Method {
     None,
     Pap,
     Chap,
+    /// Version 1, which is not supported.
+    MsChap,
+    MsChapV2,
     Eap,
     EapTls,
     /// The method inside the tunnel is not known yet.
@@ -69,6 +72,8 @@ impl Method {
             Self::None => "none",
             Self::Pap => "pap",
             Self::Chap => "chap",
+            Self::MsChap => "mschap",
+            Self::MsChapV2 => "mschapv2",
             Self::Eap => "eap",
             Self::EapTls => "eap-tls",
             Self::EapTtls => "eap-ttls",

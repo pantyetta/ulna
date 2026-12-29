@@ -1,27 +1,25 @@
-//! Microsoft key attributes that carry the EAP MSK (RFC 2548 section 2.4).
+//! Microsoft key attributes, for MPPE and for the EAP MSK (RFC 2548 section
+//! 2.4).
 
 use zeroize::Zeroizing;
 
-use crate::{Authenticator, crypto::md5};
+use crate::{Authenticator, MICROSOFT, crypto::md5, vendor_value};
 
-const MICROSOFT: u32 = 311;
 const MS_MPPE_SEND_KEY: u8 = 16;
 const MS_MPPE_RECV_KEY: u8 = 17;
-/// Key-Length, a 32-octet key and padding.
-const PLAIN_LEN: usize = 48;
 
-/// Values of the two Vendor-Specific attributes for an Access-Accept: the
-/// first half of the MSK is the receive key, the second half the send key.
+/// Values of the two Vendor-Specific attributes for an Access-Accept, named
+/// from the side of the client. Keys have up to 32 octets.
 ///
 /// `salt` must be random; the attributes get different salts derived from it.
 #[must_use]
-pub fn encrypt_msk(
-    msk: &[u8; 64],
+pub fn encrypt_mppe_keys(
+    receive: &[u8],
+    send: &[u8],
     secret: &[u8],
     request_authenticator: &Authenticator,
     salt: [u8; 2],
 ) -> [Vec<u8>; 2] {
-    let (receive, send) = msk.split_at(32);
     let [high, low] = salt;
     // The leftmost bit must be set, and the salts must differ.
     let first = [high | 0x80, low];
@@ -51,24 +49,25 @@ fn attribute(
     request_authenticator: &Authenticator,
     salt: [u8; 2],
 ) -> Vec<u8> {
-    let mut plain = Zeroizing::new([0; PLAIN_LEN]);
-    let source = std::iter::once(key.len() as u8).chain(key.iter().copied());
-    for (to, from) in plain.iter_mut().zip(source) {
-        *to = from;
-    }
-    let mut value = MICROSOFT.to_be_bytes().to_vec();
-    value.extend([kind, (4 + PLAIN_LEN) as u8]);
-    value.extend(salt);
+    debug_assert!(key.len() <= 32);
+    // Key-Length, the key and padding. Allocated at once, so that growing
+    // leaves no copy of the key behind.
+    let len = (1 + key.len()).next_multiple_of(16);
+    let mut plain = Zeroizing::new(Vec::with_capacity(len));
+    plain.push(key.len() as u8);
+    plain.extend(key);
+    plain.resize(len, 0);
+    let mut data = salt.to_vec();
     let mut mask = Zeroizing::new(md5(&[secret, request_authenticator, &salt]));
     for block in plain.as_chunks::<16>().0 {
         let mut cipher = [0; 16];
         for ((c, p), m) in cipher.iter_mut().zip(block).zip(mask.iter()) {
             *c = p ^ m;
         }
-        value.extend(cipher);
+        data.extend(cipher);
         *mask = md5(&[secret, &cipher]);
     }
-    value
+    vendor_value(MICROSOFT, kind, &data)
 }
 
 #[cfg(test)]
@@ -91,13 +90,18 @@ mod tests {
 
     #[test]
     fn keys_can_be_recovered() {
-        let msk: [u8; 64] = std::array::from_fn(|i| i as u8);
-        let [recv, send] = encrypt_msk(&msk, b"secret", &[7; 16], [0, 0]);
-        assert_eq!(recv[..6], [0, 0, 1, 55, 17, 52]);
-        assert_eq!(send[..6], [0, 0, 1, 55, 16, 52]);
-        assert_eq!(decrypt(&recv, b"secret", &[7; 16]), msk[..32]);
-        assert_eq!(decrypt(&send, b"secret", &[7; 16]), msk[32..]);
-        assert!(recv[6] & 0x80 != 0 && send[6] & 0x80 != 0);
-        assert_ne!(recv[6..8], send[6..8], "salts must be unique");
+        let keys: [u8; 64] = std::array::from_fn(|i| i as u8);
+        // The length of an MSK half, and of a key for MPPE.
+        for (key_len, vendor_len) in [(32, 52), (16, 36)] {
+            let (receive, send) = (&keys[..key_len], &keys[key_len..2 * key_len]);
+            let [r, s] = encrypt_mppe_keys(receive, send, b"secret", &[7; 16], [0, 0]);
+            assert_eq!(r[..6], [0, 0, 1, 55, 17, vendor_len]);
+            assert_eq!(s[..6], [0, 0, 1, 55, 16, vendor_len]);
+            assert_eq!(r.len(), 4 + usize::from(vendor_len));
+            assert_eq!(decrypt(&r, b"secret", &[7; 16]), receive);
+            assert_eq!(decrypt(&s, b"secret", &[7; 16]), send);
+            assert!(r[6] & 0x80 != 0 && s[6] & 0x80 != 0);
+            assert_ne!(r[6..8], s[6..8], "salts must be unique");
+        }
     }
 }
