@@ -56,3 +56,7 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 # Password hashing is unusably slow without optimisation.
 [profile.dev.package."*"]
 opt-level = 2
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"

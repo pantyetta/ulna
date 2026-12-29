@@ -32,6 +32,29 @@ ulna --config ulna.toml           # 起動
 kill -HUP <PID>                   # 無停止で再読み込み。間違いがあれば今の設定のまま動く
 ```
 
+## 動かす
+
+コンテナとsystemdの両方に対応する。設定は `/etc/ulna/` に置く。
+
+```bash
+# コンテナ。機器を送信元IPで見分けるため、hostのネットワークを使う
+podman build -f packaging/container/Containerfile -t ulna .
+podman run -d --name ulna --network host -v /etc/ulna:/etc/ulna:ro ulna
+podman kill -s HUP ulna   # 設定の再読み込み
+
+# systemd。先に cargo build --release -p ulna-server
+sudo install -m 0755 target/release/ulna /usr/local/bin/ulna
+sudo install -m 0644 packaging/systemd/ulna.sysusers /etc/sysusers.d/ulna.conf
+sudo install -m 0644 packaging/systemd/ulna.service /etc/systemd/system/ulna.service
+sudo systemd-sysusers
+sudo install -d -o root -g ulna -m 0750 /etc/ulna   # ulna.toml もグループulnaから読めるようにする
+sudo systemctl daemon-reload
+sudo systemctl enable --now ulna
+sudo systemctl reload ulna
+```
+
+コンテナは非rootの別ユーザー(UID 65532)で動くので、マウントするファイルはそのユーザーが読める必要がある。
+
 ## 試す
 
 ```bash

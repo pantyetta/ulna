@@ -1,0 +1,19 @@
+# Build from the repository root:
+#   podman build -f packaging/container/Containerfile -t ulna .
+
+FROM docker.io/library/rust:1.101-slim-trixie AS build
+WORKDIR /src
+COPY . .
+# The image already has the pinned toolchain; do not fetch extra components.
+RUN rm rust-toolchain.toml
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p ulna-server && cp target/release/ulna /ulna
+
+# Same Debian release as the build stage, so the C library matches.
+FROM gcr.io/distroless/cc-debian13:nonroot
+COPY --from=build /ulna /usr/local/bin/ulna
+COPY LICENSE /usr/share/doc/ulna/LICENSE
+EXPOSE 1812/udp
+ENTRYPOINT ["/usr/local/bin/ulna"]
+CMD ["--config", "/etc/ulna/ulna.toml"]
