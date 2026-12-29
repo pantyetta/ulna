@@ -1,6 +1,6 @@
-//! Users and devices from an SQL database (design 0005). Each kind of database
-//! is a module below; all of them read the relations `ulna_users` and
-//! `ulna_devices`.
+//! Users, devices and clients from an SQL database (designs 0005 and 0014). Each kind of database
+//! is a module below; all of them read the relations `ulna_users`,
+//! `ulna_devices` and `ulna_clients`.
 
 mod migration;
 mod postgresql;
@@ -18,6 +18,9 @@ use self::postgresql::PostgreSql;
 
 /// The hash of a random password that nobody kept, for users that do not exist.
 const DECOY: &str = "$argon2id$v=19$m=19456,t=2,p=1$ukYvAYAuL+34vuHg4vh/5A$TDZdzSe4oBTvK88yRnVr6uU2W/56H/W05yNcuL6l11I";
+
+/// Nobody waits for the list, which can be long.
+const CLIENTS_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub struct Options {
     pub url: SecretString,
@@ -40,6 +43,18 @@ pub enum UrlError {
 pub struct Database {
     postgresql: PostgreSql,
     timeout: Duration,
+}
+
+/// A row of `ulna_clients`, not checked yet.
+#[derive(Debug)]
+pub struct ClientRow {
+    pub name: String,
+    pub address: String,
+    /// Encrypted, with a key that this crate does not know.
+    pub secret: String,
+    pub require_message_authenticator: bool,
+    pub mac_authentication: bool,
+    pub status_server: bool,
 }
 
 /// A row of `ulna_users`.
@@ -75,17 +90,33 @@ impl Database {
         self.in_time(self.postgresql.probe()).await
     }
 
+    /// Changes whenever a client does.
+    pub async fn clients_version(&self) -> Result<i64, StoreError> {
+        self.in_time(self.postgresql.clients_version()).await
+    }
+
+    /// All of them.
+    pub async fn clients(&self) -> Result<Vec<ClientRow>, StoreError> {
+        within(CLIENTS_TIMEOUT, self.postgresql.clients()).await
+    }
+
     async fn in_time<T>(
         &self,
         work: impl Future<Output = Result<T, sqlx::Error>>,
     ) -> Result<T, StoreError> {
-        match tokio::time::timeout(self.timeout, work).await {
-            Ok(result) => result.map_err(|e| StoreError::Unavailable(e.to_string())),
-            Err(_) => Err(StoreError::Unavailable(format!(
-                "no answer from the database within {:?}",
-                self.timeout
-            ))),
-        }
+        within(self.timeout, work).await
+    }
+}
+
+async fn within<T>(
+    timeout: Duration,
+    work: impl Future<Output = Result<T, sqlx::Error>>,
+) -> Result<T, StoreError> {
+    match tokio::time::timeout(timeout, work).await {
+        Ok(result) => result.map_err(|e| StoreError::Unavailable(e.to_string())),
+        Err(_) => Err(StoreError::Unavailable(format!(
+            "no answer from the database within {timeout:?}"
+        ))),
     }
 }
 

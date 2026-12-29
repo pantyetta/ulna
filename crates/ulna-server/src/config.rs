@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 pub use self::error::{ConfigError, Problems};
 use self::file::RawConfig;
 use crate::{
-    clients::{ClientTable, RECOMMENDED_SECRET_LEN},
+    clients::{ClientTable, Keys, RECOMMENDED_SECRET_LEN},
     directory::Directory,
 };
 
@@ -33,6 +33,8 @@ pub struct Config {
     /// `None` rejects every EAP request but those of devices.
     pub eap: Option<Eap>,
     pub clients: ClientTable,
+    /// For the shared secrets in the database. `None` leaves its clients alone.
+    pub client_keys: Option<Arc<Keys>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -106,6 +108,7 @@ impl Config {
                 offers_md5: false,
             }),
             clients: ClientTable::default(),
+            client_keys: None,
         }
     }
 
@@ -134,7 +137,7 @@ impl Config {
     #[must_use]
     pub fn warnings(&self) -> Vec<String> {
         let mut warnings = Vec::new();
-        if self.clients.is_empty() {
+        if self.clients.is_empty() && self.client_keys.is_none() {
             warnings.push("no clients are configured: every request will be discarded".into());
         }
         if self.eap.as_ref().is_some_and(|e| e.accepts_revoked) {
@@ -152,7 +155,9 @@ impl Config {
                     .into(),
             );
         }
-        if !self.directory.devices.is_empty() && !self.clients.iter().any(|c| c.mac_authentication)
+        if !self.directory.devices.is_empty()
+            && self.client_keys.is_none()
+            && !self.clients.iter().any(|c| c.mac_authentication)
         {
             warnings.push("devices are of no use: no client has mac_authentication".into());
         }

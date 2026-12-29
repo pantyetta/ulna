@@ -4,6 +4,7 @@ use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
@@ -19,7 +20,7 @@ use super::{
     file::{RawClient, RawConfig, RawDatabase, RawDevice, RawEap, RawMethod, RawTls, RawUser},
 };
 use crate::{
-    clients::{Client, ClientTable, parse_network},
+    clients::{Client, ClientTable, Keys, parse_network},
     directory::Directory,
 };
 
@@ -87,9 +88,13 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
     }
 
     let mut database = None;
+    let mut client_keys = None;
     if let Some(raw) = raw.database {
         match raw.validate(base) {
-            Ok(valid) => database = Some(valid),
+            Ok((valid, keys)) => {
+                database = Some(valid);
+                client_keys = keys;
+            }
             Err(e) => problems.push(format!("database: {e}")),
         }
     }
@@ -114,6 +119,7 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
             },
             eap,
             clients,
+            client_keys,
         })
     } else {
         Err(problems)
@@ -141,7 +147,7 @@ impl RawClient {
 }
 
 impl RawDatabase {
-    fn validate(self, base: &Path) -> Result<Database, String> {
+    fn validate(self, base: &Path) -> Result<(Database, Option<Arc<Keys>>), String> {
         let url = match (self.url, self.url_file) {
             (Some(url), None) => url.0,
             (None, Some(file)) => {
@@ -151,12 +157,21 @@ impl RawDatabase {
             }
             _ => return Err("set exactly one of url and url_file".into()),
         };
-        Database::new(&Options {
+        let keys = (self.clients_key_file.iter())
+            .map(|file| {
+                let text = read_secret("clients_key_file", &base.join(file))?;
+                let keys = Keys::parse(text.expose_secret());
+                keys.map_err(|e| format!("clients_key_file: {e}"))
+            })
+            .next()
+            .transpose()?;
+        let database = Database::new(&Options {
             url,
             max_connections: self.max_connections,
             timeout: Duration::from_millis(self.timeout_ms.get()),
         })
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        Ok((database, keys.map(Arc::new)))
     }
 }
 

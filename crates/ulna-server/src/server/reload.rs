@@ -6,6 +6,7 @@ use ulna_telemetry::{Telemetry, metrics::Metrics};
 
 use super::log_warnings;
 use crate::{
+    clients::StoredClients,
     config::{Config, ConfigError, SharedConfig},
     health::Health,
     listener::{BindError, Listeners},
@@ -16,6 +17,7 @@ pub struct Reloader {
     /// What the process started with, for the settings a reload cannot change.
     initial: Arc<Config>,
     current: SharedConfig,
+    clients: Arc<StoredClients>,
     health: Arc<Health>,
     metrics: Metrics,
 }
@@ -25,6 +27,7 @@ impl Reloader {
         path: PathBuf,
         initial: Arc<Config>,
         current: SharedConfig,
+        clients: Arc<StoredClients>,
         health: Arc<Health>,
         metrics: Metrics,
     ) -> Self {
@@ -32,6 +35,7 @@ impl Reloader {
             path,
             initial,
             current,
+            clients,
             health,
             metrics,
         }
@@ -68,6 +72,7 @@ impl Reloader {
         log_warnings(&config);
         let clients = config.clients.len();
         self.current.store(Arc::new(config));
+        self.clients.check_now();
         self.health.check_now();
         listeners.switch(prepared);
         tracing::info!(clients, "configuration reloaded");

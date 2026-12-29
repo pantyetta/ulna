@@ -47,6 +47,7 @@ pub(super) struct RawClient {
 pub(super) struct RawDatabase {
     pub url: Option<RawSecret>,
     pub url_file: Option<PathBuf>,
+    pub clients_key_file: Option<PathBuf>,
     #[serde(default = "default_max_connections")]
     pub max_connections: NonZeroU32,
     #[serde(default = "default_timeout_ms")]

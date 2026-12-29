@@ -41,7 +41,7 @@ port=$(podman port "$name" 5432/tcp)
 port=${port##*:}
 echo "postgres://postgres:admin@127.0.0.1:$port/radius?sslmode=verify-full&sslrootcert=$dir/cert.pem" >"$dir/url"
 cargo run -q --locked -p ulna-server -- database migrate --url-file "$dir/url"
-psql -d radius -c 'GRANT SELECT ON ulna_users, ulna_devices TO ulna'
+psql -d radius -c 'GRANT SELECT ON ulna_users, ulna_devices, ulna_clients, ulna_clients_version TO ulna'
 
 export ULNA_TEST_DATABASE_CONTAINER=$name
 export ULNA_TEST_DATABASE_PORT=$port

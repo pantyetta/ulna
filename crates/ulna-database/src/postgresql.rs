@@ -1,5 +1,6 @@
 //! PostgreSQL.
 
+mod clients;
 mod schema;
 
 use std::{net::IpAddr, num::NonZeroU32, str::FromStr, sync::OnceLock};

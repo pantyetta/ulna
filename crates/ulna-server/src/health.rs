@@ -3,7 +3,10 @@
 mod http;
 
 use std::{
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -11,13 +14,17 @@ use tokio::sync::Notify;
 use ulna_telemetry::metrics::Metrics;
 
 pub use self::http::HealthListener;
-use crate::config::{Config, SharedConfig};
+use crate::{
+    clients::StoredClients,
+    config::{Config, SharedConfig},
+};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
 /// What the last check found, for everyone who asks.
 #[derive(Debug, Default)]
 pub struct Health {
+    clients: Arc<StoredClients>,
     working: AtomicBool,
     stopping: AtomicBool,
     check_now: Notify,
@@ -26,8 +33,9 @@ pub struct Health {
 impl Health {
     /// Without a database there is nothing to wait for.
     #[must_use]
-    pub fn new(config: &Config) -> Self {
+    pub fn new(config: &Config, clients: Arc<StoredClients>) -> Self {
         Self {
+            clients,
             working: config.directory.database.is_none().into(),
             ..Self::default()
         }
@@ -35,7 +43,9 @@ impl Health {
 
     #[must_use]
     pub fn is_ready(&self) -> bool {
-        self.working.load(Ordering::Relaxed) && !self.stopping.load(Ordering::Relaxed)
+        self.working.load(Ordering::Relaxed)
+            && self.clients.is_loaded()
+            && !self.stopping.load(Ordering::Relaxed)
     }
 
     /// The configuration changed.
@@ -91,7 +101,14 @@ mod tests {
 
     #[test]
     fn ready_only_between_the_first_success_and_the_stop() {
-        let health = Health::default();
+        let config = Config::for_test(ulna_eap::Config {
+            methods: Vec::new(),
+            fragment_size: 1024,
+        });
+        let health = Health {
+            clients: Arc::new(StoredClients::new(&config)),
+            ..Health::default()
+        };
         assert!(!health.is_ready());
         health.working.store(true, Ordering::Relaxed);
         assert!(health.is_ready());

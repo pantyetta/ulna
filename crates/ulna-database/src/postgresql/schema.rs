@@ -32,6 +32,7 @@ const VERSIONS: &[Version] = &[
     version!("0001_users"),
     version!("0002_devices"),
     version!("0003_vlan"),
+    version!("0004_clients"),
 ];
 
 fn migrator() -> Migrator {

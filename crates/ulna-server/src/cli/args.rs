@@ -7,6 +7,7 @@ const DEFAULT_CONFIG: &str = "/etc/ulna/ulna.toml";
 pub const USAGE: &str = "\
 Usage: ulna [--config FILE] [--check]
        ulna hash-password [--nt]
+       ulna encrypt-secret --name NAME --key-file FILE
        ulna database status [--config FILE | --url-file FILE]
        ulna database migrate [--config FILE | --url-file FILE]
                              [--to VERSION] [--allow-data-loss]
@@ -18,6 +19,9 @@ Usage: ulna [--config FILE] [--check]
 
   hash-password  read a password and print its hash for the configuration:
                  password_hash, or with --nt the weak nt_hash that PEAP needs
+
+  encrypt-secret read the shared secret of a client and print it encrypted for
+                 the database, with the key of database.clients_key_file
 
   database       show the version of the tables, or create and change them
   --url-file     file with the URL of the database, for a role that may change
@@ -33,6 +37,10 @@ pub enum Command {
     Print(String),
     HashPassword {
         nt: bool,
+    },
+    EncryptSecret {
+        name: String,
+        key_file: PathBuf,
     },
     Database {
         action: DatabaseAction,
@@ -74,6 +82,7 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, String
                     Some(arg) => Err(format!("unknown argument {arg:?}")),
                 };
             }
+            Some("encrypt-secret") => return parse_encrypt_secret(args),
             Some("database") => return parse_database(args),
             Some("--help") => return Ok(Command::Print(USAGE.into())),
             _ => return Err(format!("unknown argument {arg:?}")),
@@ -83,6 +92,23 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, String
         Command::Check(path)
     } else {
         Command::Run(path)
+    })
+}
+
+fn parse_encrypt_secret(mut args: impl Iterator<Item = OsString>) -> Result<Command, String> {
+    let (mut name, mut key_file) = (None, None);
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--name") => name = args.next().and_then(|n| n.into_string().ok()),
+            Some("--key-file") => key_file = args.next(),
+            _ => return Err(format!("unknown argument {arg:?}")),
+        }
+    }
+    Ok(Command::EncryptSecret {
+        name: name.ok_or("encrypt-secret needs --name NAME")?,
+        key_file: key_file
+            .ok_or("encrypt-secret needs --key-file FILE")?
+            .into(),
     })
 }
 
@@ -146,6 +172,13 @@ mod tests {
             ("--config a.toml --check", Command::Check("a.toml".into())),
             ("hash-password", Command::HashPassword { nt: false }),
             ("hash-password --nt", Command::HashPassword { nt: true }),
+            (
+                "encrypt-secret --name a --key-file k",
+                Command::EncryptSecret {
+                    name: "a".into(),
+                    key_file: "k".into(),
+                },
+            ),
             ("--help", Command::Print(USAGE.into())),
         ] {
             assert_eq!(parsed(line), Ok(expected), "{line}");
@@ -180,6 +213,9 @@ mod tests {
             ("--chekc", "--chekc"),
             ("a.toml", "a.toml"),
             ("hash-password secret", "secret"),
+            ("encrypt-secret --key-file k", "--name"),
+            ("encrypt-secret --name a", "--key-file"),
+            ("encrypt-secret s3cret", "unknown argument"),
             ("database", "status or migrate"),
             ("database drop", "status or migrate"),
             ("database status --to 1", "--to"),

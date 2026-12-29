@@ -1,5 +1,7 @@
 //! Who may ask this server: each NAS or proxy, by its address.
 
+mod secret;
+mod stored;
 mod table;
 
 use std::net::IpAddr;
@@ -7,7 +9,11 @@ use std::net::IpAddr;
 use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
 
-pub use self::table::ClientTable;
+pub use self::{
+    secret::Keys,
+    stored::StoredClients,
+    table::{ClientTable, find},
+};
 
 /// Metric label for packets from unregistered addresses.
 const RESERVED_NAME: &str = "unknown";

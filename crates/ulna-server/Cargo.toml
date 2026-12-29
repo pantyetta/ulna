@@ -16,7 +16,9 @@ workspace = true
 
 [dependencies]
 arc-swap.workspace = true
+aws-lc-rs.workspace = true
 axum.workspace = true
+base64.workspace = true
 getrandom.workspace = true
 ipnet.workspace = true
 nix.workspace = true

@@ -18,6 +18,7 @@ use self::{
     signals::{Signal, Signals},
 };
 use crate::{
+    clients::StoredClients,
     config::Config,
     health::{Health, HealthListener},
     listener::Listeners,
@@ -55,8 +56,14 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
     let clients = config.clients.len();
     let current = Arc::new(ArcSwap::new(Arc::clone(&config)));
     let metrics = Metrics::new();
-    let health = Arc::new(Health::new(&config));
-    let pipeline = Pipeline::new(Arc::clone(&current), Arc::clone(&health), metrics.clone());
+    let stored = Arc::new(StoredClients::new(&config));
+    let health = Arc::new(Health::new(&config, Arc::clone(&stored)));
+    let pipeline = Pipeline::new(
+        Arc::clone(&current),
+        Arc::clone(&stored),
+        Arc::clone(&health),
+        metrics.clone(),
+    );
     let pipeline = Arc::new(pipeline);
     tokio::spawn(sweep(Arc::clone(&pipeline)));
     let mut listeners = Listeners::new(pipeline);
@@ -75,7 +82,11 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
             (Arc::clone(&health), Arc::clone(&current), metrics.clone());
         async move { health.watch(current, metrics).await }
     });
-    let reloader = Reloader::new(path, config, current, Arc::clone(&health), metrics);
+    tokio::spawn({
+        let (stored, current) = (Arc::clone(&stored), Arc::clone(&current));
+        async move { stored.watch(current).await }
+    });
+    let reloader = Reloader::new(path, config, current, stored, Arc::clone(&health), metrics);
     tracing::info!(clients, "started");
 
     while signals.next().await == Signal::Reload {

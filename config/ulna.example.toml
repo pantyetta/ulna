@@ -18,7 +18,7 @@ include_user_name = false   # user names are personal data
 # otlp_endpoint = "http://localhost:4317"   # Needs a restart.
 
 # Who asks this server: switches, access points and VPN servers (each a NAS), or
-# proxies. Not the PCs and phones behind them.
+# proxies. Not the PCs and phones behind them. They can also be in the database.
 [[clients]]
 name = "localhost"
 address = "127.0.0.1"       # an address or a network such as 192.0.2.0/24
@@ -32,6 +32,8 @@ require_message_authenticator = true
 # [database]
 # url = "postgres://ulna:password@db.example.com/radius?sslmode=verify-full"
 # url_file = "secrets/database-url"    # instead of `url`; relative to this file
+# clients_key_file = "secrets/clients-key"   # reads clients from the database, too;
+#                                      # see docs/design/0014-clients-in-the-database.md
 # max_connections = 10
 # timeout_ms = 2000                    # then no reply, so that the client asks
 #                                      # another server

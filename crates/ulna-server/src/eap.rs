@@ -337,6 +337,8 @@ mod tests {
                 Reason::UnknownSession
             );
         }
+        // As if the clients had been read again meanwhile.
+        let ap = client("ap", "secret");
         let repeated = send(&handler, &ap, &next, now).await;
         assert_ne!(state(&repeated), first);
         let Outcome::Challenge(reply) = repeated.outcome else {

@@ -25,7 +25,7 @@ use self::{
     status::Status,
 };
 use crate::{
-    clients::Client,
+    clients::{Client, StoredClients, find},
     config::{Config, SharedConfig},
     eap::{Answer, EapError, EapHandler},
     health::Health,
@@ -36,6 +36,7 @@ const MAX_REMEMBERED_REQUESTS: usize = 200_000;
 
 pub struct Pipeline {
     config: SharedConfig,
+    stored_clients: Arc<StoredClients>,
     metrics: Metrics,
     dedup: Dedup,
     limiter: Limiter,
@@ -59,10 +60,16 @@ struct Request {
 
 impl Pipeline {
     #[must_use]
-    pub fn new(config: SharedConfig, health: Arc<Health>, metrics: Metrics) -> Self {
+    pub fn new(
+        config: SharedConfig,
+        stored_clients: Arc<StoredClients>,
+        health: Arc<Health>,
+        metrics: Metrics,
+    ) -> Self {
         let authenticator = Arc::new(PasswordAuthenticator::new());
         Self {
             config,
+            stored_clients,
             limiter: Limiter::new(metrics.clone()),
             status: Status::new(health),
             eap: EapHandler::new(metrics.clone(), Arc::clone(&authenticator)),
@@ -84,7 +91,8 @@ impl Pipeline {
         let received = Instant::now();
         // One snapshot for the whole request, whatever is reloaded meanwhile.
         let config = self.config.load_full();
-        let Some(client) = config.clients.find(peer.address.ip()).cloned() else {
+        let tables = [&config.clients, &*self.stored_clients.table()];
+        let Some(client) = find(tables, peer.address.ip()) else {
             // No span: anyone can send these.
             let reason = Discard::UnknownClient.as_str();
             tracing::debug!(peer = %peer.address, reason, "discarded");

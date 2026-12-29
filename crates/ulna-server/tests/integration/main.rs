@@ -8,6 +8,7 @@
 )]
 
 mod authentication;
+mod clients;
 mod database;
 mod eap_peap;
 mod eap_tls;
