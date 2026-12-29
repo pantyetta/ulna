@@ -117,7 +117,8 @@ impl Pipeline {
             otel.kind = "server",
             radius.client = client.name,
             network.peer.address = %peer.address.ip(),
-            network.peer.port = peer.address.port(),
+            // Signed, because unsigned numbers arrive as text.
+            network.peer.port = i64::from(peer.address.port()),
             radius.request.code = field::Empty,
             radius.response.code = field::Empty,
             radius.discard.reason = field::Empty,
@@ -373,7 +374,7 @@ impl Pipeline {
             span.record("radius.auth.vlan", vlan);
         }
         let took = started.elapsed();
-        span.record("radius.auth.duration_ms", took.as_millis() as u64);
+        span.record("radius.auth.duration_ms", took.as_millis() as i64);
         if let Some(user) = &user {
             span.record("user.name", user);
         }
