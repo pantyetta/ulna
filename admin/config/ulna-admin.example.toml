@@ -1,0 +1,30 @@
+# Example configuration of ulna-admin, the management service of ulna.
+# Whoever can log in can let anyone into the network: keep it inside the
+# management network. Changes need a restart. Check with `ulna-admin --check`.
+
+[server]
+listen = "127.0.0.1:3000"
+# What browsers call it. Without https, only for your own computer.
+public_url = "http://127.0.0.1:3000"
+web_directory = "/usr/share/ulna-admin/web"
+# Needed to listen on anything but this host. Then only TLS is answered.
+# certificate_file = "admin.pem"       # then its intermediates
+# private_key_file = "admin.key"
+# allow_plaintext = true               # only behind a proxy that does TLS
+# client_address_header = "X-Forwarded-For"   # only behind a proxy that sets it
+
+[database]
+# Its own database, not the one of ulna.
+url = "postgres://ulna_admin:password@127.0.0.1/ulna_admin"
+# url_file = "secrets/database-url"    # instead of `url`; relative to this file
+# max_connections = 5
+# timeout_ms = 5000
+
+[ulna_api]
+url = "http://127.0.0.1:8080"
+token_file = "secrets/ulna-api-token"  # from `ulna-api new-token`
+# ca_file = "ulna-api-ca.pem"          # if your own CA signed its certificate
+
+[telemetry]
+log_filter = "info"
+# otlp_endpoint = "http://localhost:4317"
