@@ -53,9 +53,19 @@ description = "Check dependency licenses, advisories and sources"
 depends = ["toolchain"]
 run = "cargo deny check"
 
+[tasks.licenses]
+description = "Write THIRD-PARTY-LICENSES anew, after dependencies changed"
+depends = ["toolchain"]
+run = "scripts/third-party-licenses.py"
+
+[tasks.licenses-check]
+description = "Check that THIRD-PARTY-LICENSES is up to date"
+depends = ["toolchain"]
+run = "scripts/third-party-licenses.py --check"
+
 [tasks.check]
 description = "Everything CI runs without containers"
-depends = ["fmt-check", "lint", "test", "deny"]
+depends = ["fmt-check", "lint", "test", "deny", "licenses-check"]
 
 [tasks.run]
 description = "Run the server with the example configuration"

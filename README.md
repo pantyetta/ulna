@@ -33,3 +33,5 @@ mise run run     # サーバーの起動
 ## ライセンス
 
 [Apache-2.0](LICENSE)。`docs/rfc/` は対象外。
+
+組み込んでいるライブラリのライセンスは [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES)。依存を変えたら `mise run licenses` で作り直す(`mise run check` が確かめる)。

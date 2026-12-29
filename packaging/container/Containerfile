@@ -11,11 +11,13 @@ RUN rm rust-toolchain.toml
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p ulna-server -p ulna-api && \
-    cp target/release/ulna target/release/ulna-api /
+    cp target/release/ulna target/release/ulna-api / && \
+    cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /
 
 # Same Debian release as the build stage, so the C library matches.
 FROM gcr.io/distroless/cc-debian13:nonroot AS base
-COPY LICENSE /usr/share/doc/ulna/LICENSE
+COPY LICENSE THIRD-PARTY-LICENSES /usr/share/doc/ulna/
+COPY --from=build /COPYRIGHT-library.html /usr/share/doc/ulna/RUST-STANDARD-LIBRARY.html
 
 FROM base AS api
 COPY --from=build /ulna-api /usr/local/bin/ulna-api
