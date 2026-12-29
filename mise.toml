@@ -1,0 +1,51 @@
+# Rust itself is managed by rustup through rust-toolchain.toml. Do not add
+# `rust` here: the version would then be defined in two places.
+[tools]
+cargo-deny = "0.22.3"
+
+[tasks.toolchain]
+description = "Install the Rust toolchain once, before tasks run in parallel"
+hide = true
+run = "rustup show active-toolchain || rustup toolchain install"
+
+[tasks.fmt]
+description = "Format the code"
+depends = ["toolchain"]
+run = "cargo fmt --all"
+
+[tasks.fmt-check]
+description = "Check formatting"
+depends = ["toolchain"]
+run = "cargo fmt --all --check"
+
+[tasks.lint]
+description = "Run clippy, treating warnings as errors"
+depends = ["toolchain"]
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+[tasks.test]
+description = "Run all tests"
+depends = ["toolchain"]
+run = "cargo test --workspace --locked"
+
+[tasks.deny]
+description = "Check dependency licenses, advisories and sources"
+depends = ["toolchain"]
+run = "cargo deny check"
+
+[tasks.check]
+description = "Everything CI runs"
+depends = ["fmt-check", "lint", "test", "deny"]
+
+[tasks.run]
+description = "Run the server"
+depends = ["toolchain"]
+run = "cargo run -p ulna-server"
+
+# Host packages. Install with `mise bootstrap packages apply` (needs sudo);
+# `mise install` skips them.
+[bootstrap.packages]
+"apt:build-essential" = "latest"  # linker for Rust
+"apt:rustup" = "latest"
+"apt:freeradius-utils" = "latest" # radclient
+"apt:eapoltest" = "latest"        # eapol_test

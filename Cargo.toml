@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "Apache-2.0"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+indexing_slicing = "warn"
+
+[workspace.dependencies]
+ulna-telemetry = { path = "crates/ulna-telemetry" }
+
+opentelemetry = "0.33.1"
+opentelemetry-appender-tracing = "0.33.1"
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "metrics", "logs", "internal-logs"] }
+opentelemetry-proto = { version = "0.33", features = ["gen-tonic", "trace", "metrics", "logs"] }
+opentelemetry_sdk = "0.33.1"
+thiserror = "2"
+tokio = "1.55"
+tokio-stream = "0.1"
+tonic = "0.14"
+tracing = "0.1.45"
+tracing-opentelemetry = "0.34"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
