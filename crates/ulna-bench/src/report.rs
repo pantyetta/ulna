@@ -1,6 +1,8 @@
 //! Measures every scenario and prints a table.
 
 use std::{
+    fmt::Write,
+    fs,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -38,12 +40,7 @@ pub async fn measure_all(options: &Options) -> Result<()> {
             measure(options, scenario, measured).await?;
         }
     }
-    print(options, &mut results);
-    println!();
-    for server in &options.servers {
-        let peak = peak_memory(server)?;
-        println!("most memory of ulna for {}: {peak} MB", server.method);
-    }
+    print(options, &mut results)?;
     if results
         .iter()
         .any(|(_, m)| m.loaded.failures + m.alone.failures > 0)
@@ -62,7 +59,7 @@ async fn measure(
     measured.alone.add(alone);
     load::run(options, scenario, options.concurrency, WARM_UP).await?;
 
-    let server = options.server(scenario.method)?;
+    let server = options.server(scenario.server)?;
     let (start, before) = (Instant::now(), Usage::now(options, server)?);
     let loaded = load::run(options, scenario, options.concurrency, options.duration).await?;
     let (wall, after) = (start.elapsed(), Usage::now(options, server)?);
@@ -75,7 +72,7 @@ async fn measure(
     Ok(())
 }
 
-fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) {
+fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) -> Result<()> {
     println!(
         "{}, {} logins at a time, {} rounds of {} s, {} users of each kind\n",
         if options.radsec { "RadSec" } else { "UDP" },
@@ -86,10 +83,13 @@ fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) {
     );
     println!(
         "| method | password | logins/s (lowest - highest) | alone p50 ms | loaded p50 ms | p99 ms \
-         | ulna CPU ms/login | DB CPU ms/login | CPUs busy: ulna, DB, bench | failed |"
+         | ulna CPU ms/login | DB CPU ms/login | CPUs busy: ulna, DB, bench | ulna memory MB | failed |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|---|---|---|");
+    let mut summary = String::new();
     for (scenario, m) in results {
+        let memory = peak_memory(options.server(scenario.server)?)?;
+        let failed = m.loaded.failures + m.alone.failures;
         let logins = m.loaded.times.len().max(1) as f64;
         let rate = m.loaded.times.len() as f64 / m.wall.as_secs_f64();
         let lowest = m.rates.iter().copied().fold(f64::INFINITY, f64::min);
@@ -98,7 +98,7 @@ fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) {
         let busy = |used: Duration| used.as_secs_f64() / m.wall.as_secs_f64();
         println!(
             "| {} | {} | {rate:.0} ({lowest:.0} - {highest:.0}) | {:.2} | {:.2} | {:.2} | {:.3} | {:.3} \
-             | {:.1}, {:.1}, {:.1} | {} |",
+             | {:.1}, {:.1}, {:.1} | {memory} | {failed} |",
             scenario.name,
             scenario.stored,
             percentile(&mut m.alone.times, 50),
@@ -109,13 +109,23 @@ fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) {
             busy(m.usage.server),
             busy(m.usage.database),
             busy(m.usage.own),
-            m.loaded.failures + m.alone.failures,
         );
+        writeln!(
+            summary,
+            "{}\t{}\t{rate:.0}\t{memory}\t{:.2}\t{failed}",
+            scenario.name,
+            scenario.stored,
+            busy(m.usage.server)
+        )?;
         let errors = [&m.alone.first_error, &m.loaded.first_error];
         for error in errors.into_iter().flatten() {
             eprintln!("{} ({}): {error}", scenario.name, scenario.stored);
         }
     }
+    if let Some(path) = &options.summary {
+        fs::write(path, summary)?;
+    }
+    Ok(())
 }
 
 /// In milliseconds.

@@ -19,7 +19,7 @@ pub struct Scenario {
     pub stored: &'static str,
     kind: &'static str,
     /// Which server to ask.
-    pub method: &'static str,
+    pub server: &'static str,
     login: Login,
 }
 
@@ -55,16 +55,16 @@ impl Scenario {
                 "EAP-TTLS/PAP",
                 "Argon2",
                 "argon2",
-                "ttls",
+                "ttls-argon2",
                 tunnel(Tunnel::TtlsPap),
             ),
         ]
         .into_iter()
-        .map(|(name, stored, kind, method, login)| Self {
+        .map(|(name, stored, kind, server, login)| Self {
             name,
             stored,
             kind,
-            method,
+            server,
             login,
         })
         .collect())

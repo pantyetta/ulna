@@ -36,7 +36,7 @@ pub async fn run(
     concurrency: usize,
     duration: Duration,
 ) -> Result<Outcome> {
-    let server = options.server(scenario.method)?;
+    let server = options.server(scenario.server)?;
     let mut switches = Vec::new();
     let tls = Arc::new(client_config(&options.certificates, true)?);
     for _ in 0..concurrency {

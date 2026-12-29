@@ -43,6 +43,11 @@ description = "Measure logins per second with users in PostgreSQL in a container
 depends = ["toolchain"]
 run = "scripts/benchmark.sh"
 
+[tasks.benchmark-all]
+description = "The same with 1 to 4 cores, over UDP and RadSec (ten minutes)"
+depends = ["toolchain"]
+run = "scripts/benchmark.sh all"
+
 [tasks.deny]
 description = "Check dependency licenses, advisories and sources"
 depends = ["toolchain"]

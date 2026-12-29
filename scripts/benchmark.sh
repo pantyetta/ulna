@@ -1,12 +1,23 @@
 #!/usr/bin/env bash
-# Measures ulna with its users in PostgreSQL, in a container. Takes about
-# a minute. Usage: scripts/benchmark.sh [arguments of ulna-bench]
+# Measures ulna with its users in PostgreSQL, in a container.
+# Usage: scripts/benchmark.sh [arguments of ulna-bench]     about a minute
+#        scripts/benchmark.sh all [arguments of ulna-bench] about ten: 1 to 4
+#                                             cores, each with UDP and RadSec
 #
 # ulna gets two cores (or ULNA_CORES), the load and the database share the
 # others. They need many more, or they would be measured instead of ulna.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+cores_list=${ULNA_CORES:-2}
+transports=
+if [ "${1:-}" = all ]; then
+  shift
+  cores_list=${ULNA_CORES:-1 2 3 4}
+  transports='udp radsec'
+  # ulna keeps replies for ten seconds, so its memory grows for that long.
+  set -- --rounds 1 --seconds 12 "$@"
+fi
 users=10000
 secret=benchmark-only-secret
 name=ulna-benchmark-$$
@@ -23,12 +34,8 @@ trap cleanup EXIT
 cargo build -q --release --locked -p ulna-server -p ulna-bench
 ulna=$PWD/target/release/ulna
 
-# Logical CPUs of the cores that ulna gets, and of the others.
-cores=${ULNA_CORES:-2}
-cpus() { lscpu -p=CPU,CORE | awk -F, -v cores="$cores" "!/^#/ && \$2 $1 cores { print \$1 }" | paste -sd,; }
-own=$(cpus '<')
-others=$(cpus '>=')
-if [ -z "$own" ] || [ -z "$others" ]; then echo "too few cores" >&2; exit 1; fi
+# Logical CPUs whose core has a number `$1` (< or >=) `$2`.
+cpus() { lscpu -p=CPU,CORE | awk -F, "!/^#/ && \$2 $1 $2 { print \$1 }" | paste -sd,; }
 free_port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
 
 certificate() { # file, name, usage
@@ -44,7 +51,7 @@ certificate client device.example.com clientAuth
 # On the network of the host: the proxy of rootless containers would be measured, too.
 db_port=$(free_port)
 podman run -d --name "$name" --network host --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=admin \
-  docker.io/library/postgres:18 taskset -c "$others" docker-entrypoint.sh postgres \
+  docker.io/library/postgres:18 docker-entrypoint.sh postgres \
   -c listen_addresses=127.0.0.1 -c port="$db_port" >/dev/null
 psql() { podman exec -i "$name" psql -qX -v ON_ERROR_STOP=1 -U postgres -p "$db_port" "$@"; }
 for _ in $(seq 300); do
@@ -64,31 +71,95 @@ INSERT INTO ulna_users (name, password_hash) SELECT 'argon2-' || i, :'argon2' FR
 VACUUM ANALYZE ulna_users;
 SQL
 
-# A server for each method: it begins with the first that it offers, and asking
-# for another would cost a round trip.
-servers=()
-arguments=()
-for method in md5 peap tls ttls; do
-  port=$(free_port)
-  radsec_port=$(free_port)
-  {
-    printf '[server]\nlisten = ["127.0.0.1:%s"]\n' "$port"
-    printf '[[clients]]\nname = "bench"\naddress = "127.0.0.1"\nsecret = "%s"\n' "$secret"
-    printf '[radsec]\nlisten = ["127.0.0.1:%s"]\ncertificate_file = "server.pem"\n' "$radsec_port"
-    printf 'private_key_file = "server.key"\nclient_ca_file = "ca.pem"\n'
-    printf '[[radsec.clients]]\nname = "bench-radsec"\ncertificate_name = "device.example.com"\n'
-    printf '[database]\nurl_file = "url"\n[eap]\nmethods = ["%s"]\n' "$method"
-    if [ $method != md5 ]; then printf 'certificate_file = "server.pem"\nprivate_key_file = "server.key"\n'; fi
-    if [ $method = tls ]; then printf '[eap.tls]\nclient_ca_file = "ca.pem"\n'; fi
-  } >"$dir/$method.toml"
-  taskset -c "$own" "$ulna" --config "$dir/$method.toml" 2>"$dir/$method.log" &
-  servers+=($!)
-  arguments+=(--server "$method,127.0.0.1:$port,127.0.0.1:$radsec_port,$!")
-  for _ in $(seq 100); do if grep -q 'database ready' "$dir/$method.log"; then break; fi; sleep 0.1; done
-  grep -q 'database ready' "$dir/$method.log"
-done
+# A server for each of the scenarios of ulna-bench.
+start_servers() { # CPUs
+  servers=()
+  arguments=()
+  for name_of_server in md5 peap tls ttls ttls-argon2; do
+    method=${name_of_server%-*}
+    port=$(free_port)
+    radsec_port=$(free_port)
+    local file=$dir/$name_of_server
+    {
+      printf '[server]\nlisten = ["127.0.0.1:%s"]\n' "$port"
+      printf '[[clients]]\nname = "bench"\naddress = "127.0.0.1"\nsecret = "%s"\n' "$secret"
+      printf '[radsec]\nlisten = ["127.0.0.1:%s"]\ncertificate_file = "server.pem"\n' "$radsec_port"
+      printf 'private_key_file = "server.key"\nclient_ca_file = "ca.pem"\n'
+      printf '[[radsec.clients]]\nname = "bench-radsec"\ncertificate_name = "device.example.com"\n'
+      printf '[database]\nurl_file = "url"\n[eap]\nmethods = ["%s"]\n' "$method"
+      if [ "$method" != md5 ]; then printf 'certificate_file = "server.pem"\nprivate_key_file = "server.key"\n'; fi
+      if [ "$method" = tls ]; then printf '[eap.tls]\nclient_ca_file = "ca.pem"\n'; fi
+    } >"$file.toml"
+    taskset -c "$1" "$ulna" --config "$file.toml" 2>"$file.log" &
+    servers+=($!)
+    arguments+=(--server "$name_of_server,127.0.0.1:$port,127.0.0.1:$radsec_port,$!")
+    for _ in $(seq 100); do if grep -q 'database ready' "$file.log"; then break; fi; sleep 0.1; done
+    grep -q 'database ready' "$file.log"
+  done
+}
+
+stop_servers() {
+  kill "${servers[@]}"
+  wait "${servers[@]}" || true
+  servers=()
+}
 
 group=$(podman inspect -f '{{.State.CgroupPath}}' "$name")
-echo "$(lscpu | sed -n 's/^Model name: *//p'); ulna on $cores cores (CPUs $own); load and PostgreSQL on CPUs $others"
-taskset -c "$others" target/release/ulna-bench "${arguments[@]}" --secret "$secret" \
-  --certificates "$dir" --users "$users" --database-cpu "/sys/fs/cgroup$group/cpu.stat" "$@"
+
+# The processes of PostgreSQL, and those that they start later.
+move_database() { # CPUs
+  local pid
+  for pid in $(cat "/sys/fs/cgroup$group/cgroup.procs" $(find "/sys/fs/cgroup$group" -mindepth 2 -name cgroup.procs)); do
+    taskset -apc "$1" "$pid" >/dev/null 2>&1 || true
+  done
+}
+
+measure() { # cores, transport or nothing, arguments of ulna-bench
+  local cores=$1 transport=$2 own others
+  shift 2
+  own=$(cpus '<' "$cores")
+  others=$(cpus '>=' "$cores")
+  if [ -z "$own" ] || [ -z "$others" ]; then echo "too few cores" >&2; exit 1; fi
+  move_database "$others"
+  start_servers "$own"
+  echo "ulna on $cores cores (CPUs $own); load and PostgreSQL on CPUs $others"
+  taskset -c "$others" target/release/ulna-bench "${arguments[@]}" --secret "$secret" --certificates "$dir" \
+    --users "$users" --database-cpu "/sys/fs/cgroup$group/cpu.stat" --summary "$dir/summary" \
+    ${transport:+--transport "$transport"} "$@"
+  echo
+  awk -v cores="$cores" -v transport="$transport" -v cpus="$(tr , '\n' <<<"$own" | wc -l)" \
+    '{ print cores "\t" transport "\t" cpus "\t" $0 }' "$dir/summary" >>"$dir/all"
+  stop_servers
+}
+
+# One row for each number of cores.
+tables() {
+  awk -F'\t' '
+    function table(title, value,   c, m, t) {
+      print "\n" title "\n"
+      printf "| cores |"; for (m = 1; m <= methods; m++) printf " %s UDP | RadSec |", method[m]
+      printf "\n|---|"; for (m = 1; m <= methods; m++) printf "---|---|"; print ""
+      for (c = 1; c <= counts; c++) {
+        printf "| %s |", count[c]
+        for (m = 1; m <= methods; m++) for (t = 1; t <= 2; t++) printf " %s |", value[count[c], method[m], t]
+        print ""
+      }
+    }
+    {
+      name = $4 " (" $5 ")"; t = $2 == "udp" ? 1 : 2
+      if (!(name in seen)) { seen[name]; method[++methods] = name }
+      if (!($1 in known)) { known[$1]; count[++counts] = $1 }
+      # Then the load came to its end before ulna did.
+      rate[$1, name, t] = ($8 < 0.9 * $3 ? ">" : "") $6
+      memory[$1, name, t] = $7
+    }
+    END { table("Logins per second (> if ulna still had CPU time left)", rate); table("Most memory of ulna in MB", memory) }
+  ' "$dir/all"
+}
+
+lscpu | sed -n 's/^Model name: *//p'
+for cores in $cores_list; do
+  if [ -z "$transports" ]; then measure "$cores" '' "$@"; fi
+  for transport in $transports; do measure "$cores" "$transport" "$@"; done
+done
+if [ -n "$transports" ]; then tables; fi
