@@ -12,9 +12,9 @@ use std::{
 use arc_swap::ArcSwap;
 use tokio::sync::Notify;
 use ulna_auth::StoreError;
-use ulna_database::{ClientRow, Database};
+use ulna_database::{ClientRow, Database, Keys};
 
-use super::{Client, ClientTable, Keys, parse_network};
+use super::{Client, ClientTable, parse_network};
 use crate::config::{Config, SharedConfig};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);

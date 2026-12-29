@@ -86,10 +86,10 @@ NASを消してから使えなくなるまで、最大で5秒と読み込み時�
 ## 7. 分担
 
 ```
-ulna-database  postgresql/clients.rs  番号と一覧を読む
+ulna-database  secret.rs              暗号化と復号
+               postgresql/clients.rs  番号と一覧を読む
 ulna-server    clients.rs             NAS1台の検査
                clients/table.rs       送信元から探す
-               clients/secret.rs      暗号化と復号
                clients/stored.rs      番号を見て読み直す
                cli/encrypt_secret.rs  encrypt-secret コマンド
 ```

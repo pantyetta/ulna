@@ -2,10 +2,10 @@
 
 use std::{error::Error, path::Path};
 
+use ulna_database::Keys;
 use zeroize::Zeroizing;
 
 use super::prompt::read_hidden;
-use crate::clients::Keys;
 
 pub fn run(name: &str, key_file: &Path) -> Result<(), Box<dyn Error>> {
     let keys = std::fs::read(key_file)

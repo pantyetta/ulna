@@ -1,6 +1,5 @@
 //! Who may ask this server: each NAS or proxy, by its address.
 
-mod secret;
 mod stored;
 mod table;
 
@@ -10,7 +9,6 @@ use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
 
 pub use self::{
-    secret::Keys,
     stored::StoredClients,
     table::{ClientTable, find},
 };

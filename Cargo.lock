@@ -2649,6 +2649,9 @@ dependencies = [
 name = "ulna-database"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "getrandom 0.4.4",
  "secrecy",
  "sqlx",
  "thiserror",
@@ -2696,9 +2699,7 @@ name = "ulna-server"
 version = "0.1.0"
 dependencies = [
  "arc-swap",
- "aws-lc-rs",
  "axum",
- "base64 0.22.1",
  "getrandom 0.4.4",
  "ipnet",
  "nix",

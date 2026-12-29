@@ -10,7 +10,7 @@ use std::{
 
 use secrecy::{ExposeSecret, SecretSlice};
 use ulna_auth::{Credential, Device, Devices, MacAddress, StaticStore, User, VlanId};
-use ulna_database::{Database, Options, UrlError};
+use ulna_database::{Database, Keys, Options, UrlError};
 use ulna_eap::{ClientFiles, MethodConfig, ServerFiles};
 use ulna_proto::MAX_VALUE_LEN;
 use zeroize::Zeroizing;
@@ -20,7 +20,7 @@ use super::{
     file::{RawClient, RawConfig, RawDatabase, RawDevice, RawEap, RawMethod, RawTls, RawUser},
 };
 use crate::{
-    clients::{Client, ClientTable, Keys, parse_network},
+    clients::{Client, ClientTable, parse_network},
     directory::Directory,
 };
 

@@ -4,6 +4,7 @@
 
 mod migration;
 mod postgresql;
+mod secret;
 
 use std::{num::NonZeroU32, time::Duration};
 
@@ -15,6 +16,7 @@ use zeroize::Zeroizing;
 
 pub use self::migration::{MigrationError, Versions};
 use self::postgresql::PostgreSql;
+pub use self::secret::Keys;
 
 /// The hash of a random password that nobody kept, for users that do not exist.
 const DECOY: &str = "$argon2id$v=19$m=19456,t=2,p=1$ukYvAYAuL+34vuHg4vh/5A$TDZdzSe4oBTvK88yRnVr6uU2W/56H/W05yNcuL6l11I";
@@ -50,7 +52,7 @@ pub struct Database {
 pub struct ClientRow {
     pub name: String,
     pub address: String,
-    /// Encrypted, with a key that this crate does not know.
+    /// For [`Keys::decrypt`].
     pub secret: String,
     pub require_message_authenticator: bool,
     pub mac_authentication: bool,

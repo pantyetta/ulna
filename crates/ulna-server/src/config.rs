@@ -11,12 +11,13 @@ use std::{fs, net::SocketAddr, num::NonZeroUsize, path::Path, sync::Arc};
 
 use arc_swap::ArcSwap;
 use serde::Deserialize;
+use ulna_database::Keys;
 use zeroize::Zeroizing;
 
 pub use self::error::{ConfigError, Problems};
 use self::file::RawConfig;
 use crate::{
-    clients::{ClientTable, Keys, RECOMMENDED_SECRET_LEN},
+    clients::{ClientTable, RECOMMENDED_SECRET_LEN},
     directory::Directory,
 };
 
