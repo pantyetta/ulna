@@ -4,6 +4,7 @@ mod clients;
 mod devices;
 mod health;
 mod openapi;
+mod radsec_clients;
 mod sessions;
 mod users;
 
@@ -28,6 +29,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(users::routes())
         .merge(devices::routes())
         .merge(clients::routes())
+        .merge(radsec_clients::routes())
         .merge(sessions::routes())
         .fallback(|| async { ApiError::NotFound })
         .method_not_allowed_fallback(|| async { ApiError::MethodNotAllowed })

@@ -1,11 +1,14 @@
 //! Reading requests. Problems never quote what was sent, which may be a
 //! password.
 
+use std::net::IpAddr;
+
 use axum::{
     body::Bytes,
     extract::{FromRequest, FromRequestParts, Path, Query, Request},
     http::{HeaderMap, StatusCode, header, request::Parts},
 };
+use ipnet::IpNet;
 use serde::{Deserialize, Deserializer, de::DeserializeOwned, de::Error as _};
 use ulna_auth::VlanId;
 use ulna_database::admin::IfPresent;
@@ -127,6 +130,27 @@ where
     D: Deserializer<'de>,
 {
     T::deserialize(d).map(Some)
+}
+
+/// ulna counts packets from unknown clients under a name of its own.
+pub fn client_name(name: &str) -> Result<(), ApiError> {
+    if name == "unknown" {
+        return Err(ApiError::InvalidValue("this name is reserved"));
+    }
+    Ok(())
+}
+
+pub fn network(text: &str) -> Result<String, ApiError> {
+    let network = text
+        .parse::<IpNet>()
+        .or_else(|_| text.parse::<IpAddr>().map(IpNet::from));
+    match network {
+        Ok(network) if network == network.trunc() => Ok(network.to_string()),
+        Ok(_) => Err(ApiError::InvalidValue("the address has host bits set")),
+        Err(_) => Err(ApiError::InvalidValue(
+            "address must be an IP address or a network",
+        )),
+    }
 }
 
 pub fn vlan(number: Option<i64>) -> Result<Option<VlanId>, ApiError> {

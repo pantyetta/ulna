@@ -84,6 +84,9 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
     }
 
     let mut radsec = None;
+    if raw.radsec.as_ref().is_some_and(|r| r.clients_in_database) && raw.database.is_none() {
+        problems.push("radsec.clients_in_database needs [database]".into());
+    }
     if let Some(raw) = raw.radsec {
         match raw.validate(base, &mut clients) {
             Ok(valid) => radsec = Some(valid),

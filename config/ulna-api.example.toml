@@ -12,7 +12,7 @@ listen = "127.0.0.1:8080"
 
 [database]
 # A role that may change the rows, not the one of ulna:
-#   GRANT SELECT, INSERT, UPDATE, DELETE ON ulna_users, ulna_devices, ulna_clients TO ulna_api;
+#   GRANT SELECT, INSERT, UPDATE, DELETE ON ulna_users, ulna_devices, ulna_clients, ulna_radsec_clients TO ulna_api;
 #   GRANT SELECT, UPDATE ON ulna_clients_version TO ulna_api;
 #   GRANT SELECT, DELETE ON ulna_sessions TO ulna_api;
 url = "postgres://ulna_api:password@127.0.0.1/radius"

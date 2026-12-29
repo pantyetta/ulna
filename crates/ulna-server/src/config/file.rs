@@ -83,6 +83,8 @@ pub(super) struct RawRadSec {
     pub max_connections: NonZeroUsize,
     #[serde(default)]
     pub clients: Vec<RawRadSecClient>,
+    #[serde(default)]
+    pub clients_in_database: bool,
 }
 
 #[derive(Deserialize)]

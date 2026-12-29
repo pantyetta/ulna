@@ -12,9 +12,9 @@ use std::{
 use arc_swap::ArcSwap;
 use tokio::sync::Notify;
 use ulna_auth::StoreError;
-use ulna_database::{ClientRow, Database, Keys};
+use ulna_database::{ClientRow, Database, Keys, RadSecClientRow};
 
-use super::{Client, ClientTable, parse_network};
+use super::{Client, ClientTable, RadSecClient, parse_network};
 use crate::config::{Config, SharedConfig};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
@@ -93,7 +93,7 @@ impl StoredClients {
         config: &Arc<Config>,
         seen: &mut Option<Seen>,
     ) -> Result<(), LoadError> {
-        let Some((database, keys)) = source(config) else {
+        let Some(source) = source(config) else {
             self.table.store(Arc::default());
             self.loaded.store(true, Ordering::Relaxed);
             *seen = None;
@@ -101,14 +101,21 @@ impl StoredClients {
         };
         // Before the clients: if they change in between, the next check finds
         // another version.
+        let database = source.database;
         let version = database.clients_version().await?;
         if (seen.as_ref()).is_some_and(|s| Arc::ptr_eq(&s.config, config) && s.version == version) {
             return Ok(());
         }
         let started = Instant::now();
-        let rows = database.clients().await?;
-        let keys = Arc::clone(keys);
-        let table = tokio::task::spawn_blocking(move || build(rows, &keys)).await??;
+        let mut table = ClientTable::default();
+        if let Some(keys) = source.keys {
+            let rows = database.clients().await?;
+            let keys = Arc::clone(keys);
+            table = tokio::task::spawn_blocking(move || build(rows, &keys)).await??;
+        }
+        if source.radsec {
+            add_radsec(&mut table, database.radsec_clients().await?);
+        }
         tracing::info!(
             clients = table.len(),
             version,
@@ -125,17 +132,30 @@ impl StoredClients {
     }
 }
 
-fn source(config: &Config) -> Option<(&Database, &Arc<Keys>)> {
-    Some((
-        config.directory.database.as_ref()?,
-        config.client_keys.as_ref()?,
-    ))
+/// What to read, which may be one kind of clients or both.
+struct Source<'a> {
+    database: &'a Database,
+    /// Without them, the clients that have a shared secret are left alone.
+    keys: Option<&'a Arc<Keys>>,
+    radsec: bool,
 }
+
+fn source(config: &Config) -> Option<Source<'_>> {
+    let source = Source {
+        database: config.directory.database.as_ref()?,
+        keys: config.client_keys.as_ref(),
+        radsec: (config.radsec.as_ref()).is_some_and(|r| r.clients_in_database),
+    };
+    (source.keys.is_some() || source.radsec).then_some(source)
+}
+
+/// Rows that are of no use, by the names of their clients.
+type Problems = Vec<(String, String)>;
 
 fn build(rows: Vec<ClientRow>, keys: &Keys) -> Result<ClientTable, LoadError> {
     let total = rows.len();
     let mut table = ClientTable::default();
-    let mut problems = Vec::new();
+    let mut problems = Problems::new();
     let mut short_secrets = 0;
     for row in rows {
         let name = row.name.clone();
@@ -165,12 +185,7 @@ fn build(rows: Vec<ClientRow>, keys: &Keys) -> Result<ClientTable, LoadError> {
     {
         return Err(LoadError::NothingUsable(total, first.clone()));
     }
-    for (client, problem) in problems.iter().take(MAX_LOGGED_PROBLEMS) {
-        tracing::error!(client, problem, "invalid client in the database");
-    }
-    if problems.len() > MAX_LOGGED_PROBLEMS {
-        tracing::error!(count = problems.len(), "invalid clients in the database");
-    }
+    report(&problems);
     if short_secrets > 0 {
         tracing::warn!(
             count = short_secrets,
@@ -178,6 +193,43 @@ fn build(rows: Vec<ClientRow>, keys: &Keys) -> Result<ClientTable, LoadError> {
         );
     }
     Ok(table)
+}
+
+/// Adds those that come over TLS.
+fn add_radsec(table: &mut ClientTable, rows: Vec<RadSecClientRow>) {
+    let mut problems = Problems::new();
+    for row in rows {
+        let (name, certificate_name) = (row.name.clone(), row.certificate_name.clone());
+        let problem = match radsec_client(row).map(|client| table.insert_radsec(client)) {
+            Ok(true) => continue,
+            Ok(false) => format!("{certificate_name:?} is already used by another client"),
+            Err(problem) => problem,
+        };
+        // Otherwise it might count as one of many with a `*`.
+        table.block_certificate(&certificate_name);
+        problems.push((name, problem));
+    }
+    report(&problems);
+}
+
+fn radsec_client(row: RadSecClientRow) -> Result<RadSecClient, String> {
+    let network = (row.address.as_deref()).map(parse_network).transpose()?;
+    RadSecClient::new(
+        row.name,
+        &row.certificate_name,
+        network,
+        row.mac_authentication,
+        row.status_server,
+    )
+}
+
+fn report(problems: &Problems) {
+    for (client, problem) in problems.iter().take(MAX_LOGGED_PROBLEMS) {
+        tracing::error!(client, problem, "invalid client in the database");
+    }
+    if problems.len() > MAX_LOGGED_PROBLEMS {
+        tracing::error!(count = problems.len(), "invalid clients in the database");
+    }
 }
 
 fn client(row: ClientRow, keys: &Keys) -> Result<Client, String> {
@@ -195,7 +247,7 @@ fn client(row: ClientRow, keys: &Keys) -> Result<Client, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clients::find;
+    use crate::clients::{find, find_by_certificate};
 
     fn row(keys: &Keys, name: &str, address: &str) -> ClientRow {
         ClientRow {
@@ -227,6 +279,35 @@ mod tests {
         assert!(found("192.0.2.1"));
         assert!(!found("192.0.2.7"));
         assert!(!found("192.0.2.8"));
+    }
+
+    #[test]
+    fn a_bad_radsec_row_is_not_one_of_many() {
+        let row = |name: &str, certificate_name: &str, address: Option<&str>| RadSecClientRow {
+            name: name.into(),
+            certificate_name: certificate_name.into(),
+            address: address.map(Into::into),
+            mac_authentication: false,
+            status_server: true,
+        };
+        let mut table = ClientTable::default();
+        add_radsec(
+            &mut table,
+            vec![
+                row("all", "*.example", None),
+                row("bad", "bad.example", Some("nonsense")),
+                row("twice", "twice.example", None),
+                row("again", "TWICE.example", None),
+            ],
+        );
+        let none = ClientTable::default();
+        let is_found = |name: &str| {
+            let source = "192.0.2.1".parse().unwrap();
+            find_by_certificate([&none, &table], &[name.to_owned()], source).is_ok()
+        };
+        assert!(is_found("a.example"));
+        assert!(!is_found("bad.example"));
+        assert!(!is_found("twice.example"));
     }
 
     #[test]

@@ -2,10 +2,9 @@
 
 mod model;
 
-use std::{net::IpAddr, sync::Arc};
+use std::sync::Arc;
 
 use axum::{Router, extract::State, http::StatusCode, response::Response, routing::get};
-use ipnet::IpNet;
 use ulna_database::admin::{ClientChange, ClientEntry};
 
 use self::model::{Change, Client, NewClient};
@@ -13,13 +12,11 @@ use crate::{
     actor::Actor,
     app::App,
     error::ApiError,
-    request::{Body, Key, Page, Precondition, Secret},
+    request::{Body, Key, Page, Precondition, Secret, client_name, network},
     response::{self, reply},
 };
 
 const KIND: &str = "client";
-/// ulna counts packets from unknown addresses under this name.
-const RESERVED_NAME: &str = "unknown";
 
 pub fn routes() -> Router<Arc<App>> {
     Router::new().route("/v1/clients", get(list)).route(
@@ -46,9 +43,7 @@ async fn replace(
     Precondition(if_present): Precondition,
     Body(new): Body<NewClient>,
 ) -> Result<Response, ApiError> {
-    if name == RESERVED_NAME {
-        return Err(ApiError::InvalidValue("this name is reserved"));
-    }
+    client_name(&name)?;
     let secret = encrypt(&app, &name, &new.secret)?;
     let entry = ClientEntry {
         name: name.clone(),
@@ -91,19 +86,6 @@ async fn remove(
 ) -> Result<StatusCode, ApiError> {
     let found = app.database.delete_client(&name).await?;
     response::deleted(&actor, KIND, &name, found)
-}
-
-fn network(text: &str) -> Result<String, ApiError> {
-    let network = text
-        .parse::<IpNet>()
-        .or_else(|_| text.parse::<IpAddr>().map(IpNet::from));
-    match network {
-        Ok(network) if network == network.trunc() => Ok(network.to_string()),
-        Ok(_) => Err(ApiError::InvalidValue("the address has host bits set")),
-        Err(_) => Err(ApiError::InvalidValue(
-            "address must be an IP address or a network",
-        )),
-    }
 }
 
 fn encrypt(app: &App, name: &str, Secret(secret): &Secret) -> Result<String, ApiError> {

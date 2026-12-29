@@ -37,6 +37,7 @@ require_message_authenticator = true
 # client_ca_file = "nas-ca.pem"        # who issues certificates to the clients
 # crl_files = ["nas-ca.crl"]           # refuses everyone once out of date
 # max_connections = 4096
+# clients_in_database = true           # reads ulna_radsec_clients, too
 #
 # [[radsec.clients]]
 # name = "ap-1"

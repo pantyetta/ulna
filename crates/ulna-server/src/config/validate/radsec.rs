@@ -74,6 +74,7 @@ impl RawRadSec {
             max_connections: self.max_connections,
             tls,
             private_key: private_key.to_vec().into(),
+            clients_in_database: self.clients_in_database,
             accepts_revoked: self.crl_files.is_empty(),
         })
     }

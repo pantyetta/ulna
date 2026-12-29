@@ -628,6 +628,229 @@
         }
       }
     },
+    "/v1/radsec-clients": {
+      "get": {
+        "operationId": "list_radsec_clients",
+        "summary": "List RadSec clients, in the order of name",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The `next` of the part before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadSecClientList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/DatabaseUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/radsec-clients/{name}": {
+      "parameters": [
+        {
+          "name": "name",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "get_radsec_client",
+        "summary": "Read a RadSec client",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadSecClient"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidValue"
+          },
+          "503": {
+            "$ref": "#/components/responses/DatabaseUnavailable"
+          }
+        }
+      },
+      "put": {
+        "operationId": "put_radsec_client",
+        "summary": "Create a RadSec client, or replace all of it",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRadSecClient"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replaced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadSecClient"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadSecClient"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/AlreadyExists"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidValue"
+          },
+          "503": {
+            "$ref": "#/components/responses/DatabaseUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "delete_radsec_client",
+        "summary": "Delete a RadSec client",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidValue"
+          },
+          "503": {
+            "$ref": "#/components/responses/DatabaseUnavailable"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "change_radsec_client",
+        "summary": "Change only what the body has",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RadSecClientChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadSecClient"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidValue"
+          },
+          "503": {
+            "$ref": "#/components/responses/DatabaseUnavailable"
+          }
+        }
+      }
+    },
     "/v1/sessions": {
       "get": {
         "operationId": "list_sessions",
@@ -1144,6 +1367,48 @@
           "status_server"
         ]
       },
+      "RadSecClient": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "certificate_name": {
+            "type": "string",
+            "description": "A DNS name in the certificate of the client, or `*.` and the rest of one. Kept in lower case.",
+            "examples": [
+              "ap-1.example.com",
+              "*.ap.example.com"
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An IP address or a network without host bits; the client may connect only from there. null: from anywhere.",
+            "examples": [
+              "192.0.2.0/24"
+            ]
+          },
+          "mac_authentication": {
+            "type": "boolean",
+            "description": "Whether it may vouch for devices."
+          },
+          "status_server": {
+            "type": "boolean",
+            "description": "Whether to answer its Status-Server.",
+            "default": false
+          }
+        },
+        "required": [
+          "name",
+          "certificate_name",
+          "address",
+          "mac_authentication",
+          "status_server"
+        ]
+      },
       "NewClient": {
         "type": "object",
         "properties": {
@@ -1183,6 +1448,43 @@
         ],
         "additionalProperties": false
       },
+      "NewRadSecClient": {
+        "type": "object",
+        "properties": {
+          "certificate_name": {
+            "type": "string",
+            "description": "A DNS name in the certificate of the client, or `*.` and the rest of one. Kept in lower case.",
+            "examples": [
+              "ap-1.example.com",
+              "*.ap.example.com"
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An IP address or a network without host bits; the client may connect only from there. null: from anywhere.",
+            "examples": [
+              "192.0.2.0/24"
+            ]
+          },
+          "mac_authentication": {
+            "type": "boolean",
+            "description": "Whether it may vouch for devices.",
+            "default": false
+          },
+          "status_server": {
+            "type": "boolean",
+            "description": "Whether to answer its Status-Server.",
+            "default": true
+          }
+        },
+        "required": [
+          "certificate_name"
+        ],
+        "additionalProperties": false
+      },
       "ClientChange": {
         "type": "object",
         "properties": {
@@ -1202,6 +1504,36 @@
           },
           "require_message_authenticator": {
             "type": "boolean"
+          },
+          "mac_authentication": {
+            "type": "boolean"
+          },
+          "status_server": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RadSecClientChange": {
+        "type": "object",
+        "properties": {
+          "certificate_name": {
+            "type": "string",
+            "description": "A DNS name in the certificate of the client, or `*.` and the rest of one. Kept in lower case.",
+            "examples": [
+              "ap-1.example.com",
+              "*.ap.example.com"
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An IP address or a network without host bits; the client may connect only from there. null: from anywhere.",
+            "examples": [
+              "192.0.2.0/24"
+            ]
           },
           "mac_authentication": {
             "type": "boolean"
@@ -1279,6 +1611,28 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Client"
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `after` of the next part; null at the end."
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ]
+      },
+      "RadSecClientList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RadSecClient"
             }
           },
           "next": {

@@ -35,9 +35,21 @@ certificate_name = "ap-1.example.com"  # NASの証明書のsubjectAltName(DNS)
 - 共有シークレットは規格で `radsec` に決まっていて、設定しない。守るのはTLS。`require_message_authenticator` もない。
 - すべて再読み込みで変えられる。
 
+### NASをDBに置く
+
+`[radsec] clients_in_database = true` で、ファイルのほかに `ulna_radsec_clients` も読む。5秒ほどで全サーバーに反映され、消したNASの接続も切れる。`ulna-api` の `/v1/radsec-clients` で変えられる([0015](0015-api.md))。
+
+```sql
+GRANT SELECT ON ulna_radsec_clients, ulna_clients_version TO ulna;
+```
+
+- UDPの `ulna_clients` とは別の表にする。見分け方が違い、共有シークレットもないため。だから `clients_key_file` も要らない。
+- 同じ名前をUDPの側と両方に登録できる。移している間も、履歴では同じNASになる。
+- ファイルとDBの両方が証明書の名前に合えば、ファイルを使う。
+
 ### UDPから移すとき
 
-`[[clients]]` を残したまま `[[radsec.clients]]` を足し、NASを切り替え、**`[[clients]]` から消す**。残すと、RadSecを妨害されたNASがUDPに戻る余地がある。
+`[[clients]]`(DBなら `ulna_clients`)を残したまま `[[radsec.clients]]` を足し、NASを切り替え、**`[[clients]]` から消す**。残すと、RadSecを妨害されたNASがUDPに戻る余地がある。
 
 ## 3. 証明書の確かめ方
 
@@ -45,7 +57,7 @@ certificate_name = "ap-1.example.com"  # NASの証明書のsubjectAltName(DNS)
 2. subjectAltNameのDNS名が、`[[radsec.clients]]` のどれか1つに合うこと。証明書の側のワイルドカードとCommon Nameは見ない。2つ以上のNASに合うなら断る。
 3. `address` があれば、接続元がその中にあること。
 
-接続は長く続くので、つないだときだけでは足りない。**設定が変わった後の最初のパケットと、30秒ごとに**、上のすべてを確かめ直す。証明書の期限切れ、失効、NASの削除で、つながっていても切れる。
+接続は長く続くので、つないだときだけでは足りない。**設定やNASの一覧が変わった後の最初のパケットと、30秒ごとに**、上のすべてを確かめ直す。証明書の期限切れ、失効、NASの削除で、つながっていても切れる。
 
 ### 履歴の名前
 
@@ -96,6 +108,7 @@ ulna-server  listener.rs                    UDPとTCPの待ち受け
              listener/radsec/framing.rs     パケットの区切り
              listener/radsec/tls.rs         証明書、CRL、名前
              clients/table.rs               アドレスか証明書の名前からNASを探す
+             clients/stored.rs              DBのNAS。UDPと同じ番号で変更を知る
              pipeline/origin.rs             どこから来て、どう返すか
 ```
 

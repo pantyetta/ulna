@@ -3,6 +3,7 @@
 
 mod clients;
 mod devices;
+mod radsec_clients;
 mod sessions;
 mod users;
 

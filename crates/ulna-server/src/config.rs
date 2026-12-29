@@ -79,6 +79,8 @@ pub struct RadSec {
     pub tls: Tls,
     /// The file. A secret that the clients do not know (design 0016 section 5).
     pub private_key: SecretSlice<u8>,
+    /// Whether to look for clients there, too.
+    pub clients_in_database: bool,
     accepts_revoked: bool,
 }
 
@@ -189,7 +191,10 @@ impl Config {
     #[must_use]
     pub fn warnings(&self) -> Vec<String> {
         let mut warnings = Vec::new();
-        if self.clients.is_empty() && self.client_keys.is_none() {
+        if self.clients.is_empty()
+            && self.client_keys.is_none()
+            && !self.radsec.as_ref().is_some_and(|r| r.clients_in_database)
+        {
             warnings.push("no clients are configured: every request will be discarded".into());
         }
         if self.eap.as_ref().is_some_and(|e| e.accepts_revoked) {
@@ -219,6 +224,7 @@ impl Config {
         }
         if !self.directory.devices.is_empty()
             && self.client_keys.is_none()
+            && !self.radsec.as_ref().is_some_and(|r| r.clients_in_database)
             && !self.clients.iter().any(|c| c.mac_authentication)
         {
             warnings.push("devices are of no use: no client has mac_authentication".into());

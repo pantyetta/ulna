@@ -34,6 +34,7 @@ const VERSIONS: &[Version] = &[
     version!("0003_vlan"),
     version!("0004_clients"),
     version!("0005_sessions"),
+    version!("0006_radsec_clients"),
 ];
 
 fn migrator() -> Migrator {

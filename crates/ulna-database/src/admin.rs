@@ -3,6 +3,7 @@
 
 mod clients;
 mod devices;
+mod radsec_clients;
 mod sessions;
 mod users;
 
@@ -11,6 +12,7 @@ use sqlx::error::ErrorKind;
 pub use self::{
     clients::{ClientChange, ClientEntry},
     devices::DeviceEntry,
+    radsec_clients::RadSecClientChange,
     sessions::{SessionEntry, SessionFilter, SessionOwner},
     users::{NewPassword, PasswordKind, UserChange, UserEntry},
 };
@@ -48,7 +50,8 @@ impl Database {
         self.admin(async {
             self.postgresql.probe().await?;
             self.postgresql.clients_version().await?;
-            self.postgresql.get_client("").await.map(drop)
+            self.postgresql.get_client("").await?;
+            self.postgresql.get_radsec_client("").await.map(drop)
         })
         .await
     }

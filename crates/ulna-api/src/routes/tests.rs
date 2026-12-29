@@ -209,6 +209,25 @@ async fn bad_requests_never_reach_the_database() {
             invalid,
         ),
         ("PATCH", "/v1/clients/a", r#"{"secret": ""}"#, invalid),
+        (
+            "PUT",
+            "/v1/radsec-clients/unknown",
+            r#"{"certificate_name": "a.example"}"#,
+            value,
+        ),
+        (
+            "PUT",
+            "/v1/radsec-clients/a",
+            r#"{"certificate_name": "a.example", "address": "hunter2"}"#,
+            value,
+        ),
+        ("PUT", "/v1/radsec-clients/a", "{}", invalid),
+        (
+            "PUT",
+            "/v1/radsec-clients/a",
+            r#"{"certificate_name": "a.example", "secret": "hunter2"}"#,
+            invalid,
+        ),
         ("GET", "/v1/users/a", "", (503, "database_unavailable")),
     ] {
         let result = api.code(method, path, body).await;

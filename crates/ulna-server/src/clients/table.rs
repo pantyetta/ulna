@@ -19,7 +19,8 @@ pub struct ClientTable {
     by_network: HashMap<IpNet, Option<Arc<Client>>>,
     /// Longest first.
     prefix_lengths: BTreeSet<Reverse<u8>>,
-    by_certificate: HashMap<String, RadSecClient>,
+    /// `None` for names that must not match an entry with `*` either.
+    by_certificate: HashMap<String, Option<RadSecClient>>,
 }
 
 /// Why a valid certificate is of no use.
@@ -49,10 +50,15 @@ impl ClientTable {
         match self.by_certificate.entry(client.certificate_name.clone()) {
             Entry::Occupied(_) => false,
             Entry::Vacant(entry) => {
-                entry.insert(client);
+                entry.insert(Some(client));
                 true
             }
         }
+    }
+
+    /// Serves nobody with this name, not even as one of many.
+    pub fn block_certificate(&mut self, name: &str) {
+        self.by_certificate.insert(name.to_ascii_lowercase(), None);
     }
 
     /// Lets nobody in this network ask, not even as part of a wider one.
@@ -70,7 +76,7 @@ impl ClientTable {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Arc<Client>> {
-        let radsec = self.by_certificate.values().map(|c| &c.client);
+        let radsec = self.by_certificate.values().flatten().map(|c| &c.client);
         self.by_address().chain(radsec)
     }
 
@@ -81,7 +87,7 @@ impl ClientTable {
 
     /// The names of those that can come without TLS, too.
     pub fn with_both_ways(&self) -> impl Iterator<Item = &str> {
-        let radsec: HashSet<_> = (self.by_certificate.values())
+        let radsec: HashSet<_> = (self.by_certificate.values().flatten())
             .map(|c| c.client.name.as_str())
             .collect();
         self.by_address()
@@ -91,10 +97,11 @@ impl ClientTable {
 
     /// An exact name comes before one with `*`.
     fn certificate(&self, name: &str) -> Option<&RadSecClient> {
-        self.by_certificate.get(name).or_else(|| {
+        let entry = self.by_certificate.get(name).or_else(|| {
             let (_, parent) = name.split_once('.')?;
             self.by_certificate.get(&format!("*.{parent}"))
-        })
+        });
+        entry?.as_ref()
     }
 
     /// The entry with the longest prefix, and that length.

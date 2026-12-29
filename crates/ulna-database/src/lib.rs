@@ -1,7 +1,7 @@
 //! Users, devices and clients from an SQL database (designs 0005 and 0014), and
 //! connections to it (design 0016). Each kind of database is a module below;
-//! all of them use the relations `ulna_users`, `ulna_devices`, `ulna_clients`
-//! and `ulna_sessions`.
+//! all of them use the relations `ulna_users`, `ulna_devices`, `ulna_clients`,
+//! `ulna_radsec_clients` and `ulna_sessions`.
 
 mod accounting;
 pub mod admin;
@@ -62,6 +62,16 @@ pub struct ClientRow {
     pub status_server: bool,
 }
 
+/// A row of `ulna_radsec_clients`, not checked yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RadSecClientRow {
+    pub name: String,
+    pub certificate_name: String,
+    pub address: Option<String>,
+    pub mac_authentication: bool,
+    pub status_server: bool,
+}
+
 /// A row of `ulna_users`.
 struct UserRow {
     password_hash: Option<Zeroizing<String>>,
@@ -103,6 +113,11 @@ impl Database {
     /// All of them.
     pub async fn clients(&self) -> Result<Vec<ClientRow>, StoreError> {
         within(CLIENTS_TIMEOUT, self.postgresql.clients()).await
+    }
+
+    /// All of them.
+    pub async fn radsec_clients(&self) -> Result<Vec<RadSecClientRow>, StoreError> {
+        within(CLIENTS_TIMEOUT, self.postgresql.radsec_clients()).await
     }
 
     async fn in_time<T>(

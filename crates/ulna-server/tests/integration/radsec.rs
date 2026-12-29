@@ -444,3 +444,25 @@ fn connections_are_recorded_with_the_name_inside_eap() {
     );
     assert_eq!(row, "first|alice");
 }
+
+#[test]
+#[ignore = "needs a database"]
+fn clients_can_be_in_the_database() {
+    let database = table("radius", port());
+    let mut setup = start_with("clients_in_database = true", &database);
+    let read = "read the clients in the database";
+    setup.server.wait_for(read);
+    let settings = settings(setup.dir.path(), Some("good"), &TLS13);
+    assert!(!is_served(setup.address, &settings));
+    let change = |statement: &str| sql("radius", statement);
+    change(
+        "INSERT INTO ulna_radsec_clients (name, certificate_name, address)
+         VALUES ('stored', '*.example', '127.0.0.0/8')",
+    );
+    setup.server.wait_for(read);
+    let mut stream = open(setup.address, &settings);
+    ask(&mut stream, &status(1)).unwrap();
+    change("DELETE FROM ulna_radsec_clients");
+    setup.server.wait_for(read);
+    assert!(ask(&mut stream, &status(2)).is_err());
+}
