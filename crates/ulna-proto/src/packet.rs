@@ -1,7 +1,10 @@
+//! Parsing packets and checking their integrity.
+
 use hmac::Mac;
 
 use crate::{
-    AttributeType, Attributes, HEADER_LEN, MAX_PACKET_LEN, MalformedAttributes, crypto::hmac_md5,
+    AttributeType, Attributes, HEADER_LEN, MAX_PACKET_LEN, MalformedAttributes,
+    crypto::{hmac_md5, md5},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -89,7 +92,7 @@ impl<'a> Packet<'a> {
         self.verify_with(secret, &self.authenticator)
     }
 
-    pub(crate) fn verify_with(
+    fn verify_with(
         &self,
         secret: &[u8],
         request_authenticator: &Authenticator,
@@ -122,7 +125,7 @@ impl<'a> Packet<'a> {
             .map_err(|_| IntegrityError::Mismatch)
     }
 
-    pub(crate) fn header(&self) -> [u8; 4] {
+    fn header(&self) -> [u8; 4] {
         let [high, low] = ((HEADER_LEN + self.attributes.0.len()) as u16).to_be_bytes();
         [self.code.0, self.identifier, high, low]
     }
@@ -143,4 +146,23 @@ pub enum IntegrityError {
     Repeated,
     #[error("Message-Authenticator does not match")]
     Mismatch,
+}
+
+/// The client side: checks a reply against the request it answers.
+pub fn verify_response(
+    response: &Packet<'_>,
+    request_authenticator: &Authenticator,
+    secret: &[u8],
+) -> Result<MessageAuthenticator, IntegrityError> {
+    let attributes = response.attributes()?;
+    let expected = md5(&[
+        &response.header(),
+        request_authenticator,
+        attributes.as_bytes(),
+        secret,
+    ]);
+    if expected != response.authenticator {
+        return Err(IntegrityError::Mismatch);
+    }
+    response.verify_with(secret, request_authenticator)
 }

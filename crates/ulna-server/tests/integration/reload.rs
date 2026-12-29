@@ -1,12 +1,8 @@
 //! Drives the real binary with real signals.
 
-#![allow(clippy::unwrap_used, clippy::panic)]
-
-mod common;
-
 use std::{fs, process::Command};
 
-use common::Server;
+use crate::server::Server;
 
 fn config(filter: &str, extra: &str, secret: &str) -> String {
     format!(

@@ -1,9 +1,5 @@
 //! `radclient` against the real binary.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-mod common;
-
 use std::{
     fs,
     io::Write,
@@ -11,7 +7,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-use common::Server;
+use crate::server::Server;
 
 fn pipe(command: &mut Command, input: &str) -> (bool, String) {
     let mut child = command

@@ -1,29 +1,31 @@
-//! Configuration file loading and validation.
+//! The configuration. A [`Config`] is always fully valid.
 //!
-//! A [`Config`] is always fully valid. Error messages never quote the file,
-//! because the offending line may hold a shared secret.
+//! Error messages never quote the file, because the offending line may hold a
+//! shared secret.
+
+mod error;
+mod file;
+mod validate;
 
 use std::{
-    collections::HashSet,
-    fmt, fs, io,
+    fs,
     net::{IpAddr, SocketAddr},
     num::NonZeroUsize,
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
 };
 
 use ipnet::IpNet;
-use secrecy::{ExposeSecret, SecretSlice, SecretString};
-use serde::{Deserialize, Deserializer, de::Error as _};
-use ulna_auth::{Credential, StaticStore};
-use ulna_eap::{TlsConfig, TlsFiles};
-use ulna_proto::MAX_VALUE_LEN;
+use secrecy::{ExposeSecret, SecretSlice};
+use serde::Deserialize;
+use ulna_auth::StaticStore;
 use zeroize::Zeroizing;
+
+pub use self::error::{ConfigError, Problems};
+use self::file::RawConfig;
 
 /// RFC 2865 section 3: secrets SHOULD be at least 16 octets.
 const RECOMMENDED_SECRET_LEN: usize = 16;
-/// Metric label for packets from unregistered addresses.
-const RESERVED_CLIENT_NAME: &str = "unknown";
 
 #[derive(Debug)]
 pub struct Config {
@@ -87,102 +89,8 @@ pub struct Client {
     pub require_message_authenticator: bool,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawConfig {
-    server: Server,
-    #[serde(default)]
-    telemetry: Telemetry,
-    eap: Option<RawEap>,
-    #[serde(default)]
-    clients: Vec<RawClient>,
-    #[serde(default)]
-    users: Vec<RawUser>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawClient {
-    name: String,
-    address: String,
-    secret: Option<RawSecret>,
-    secret_file: Option<PathBuf>,
-    #[serde(default = "default_true")]
-    require_message_authenticator: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawEap {
-    #[serde(default = "default_fragment_size")]
-    fragment_size: usize,
-    tls: RawTls,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawTls {
-    certificate_file: PathBuf,
-    private_key_file: PathBuf,
-    client_ca_file: PathBuf,
-    #[serde(default)]
-    crl_files: Vec<PathBuf>,
-    ocsp_response_file: Option<PathBuf>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawUser {
-    name: String,
-    password: Option<RawSecret>,
-    password_hash: Option<RawSecret>,
-}
-
-struct RawSecret(SecretString);
-
-impl<'de> Deserialize<'de> for RawSecret {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        // The default error quotes the value.
-        String::deserialize(d)
-            .map(|s| Self(s.into()))
-            .map_err(|_| D::Error::custom("expected a string"))
-    }
-}
-
 fn default_max_inflight() -> NonZeroUsize {
     const { NonZeroUsize::new(4096).unwrap() }
-}
-
-fn default_fragment_size() -> usize {
-    1024
-}
-
-fn default_true() -> bool {
-    true
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ConfigError {
-    #[error("cannot read {}: {source}", path.display())]
-    Read { path: PathBuf, source: io::Error },
-    #[error("{}:{line}: {message}", path.display())]
-    Syntax {
-        path: PathBuf,
-        line: usize,
-        message: String,
-    },
-    #[error("{}: {problems}", path.display())]
-    Invalid { path: PathBuf, problems: Problems },
-}
-
-/// Everything wrong with a file, so it can be fixed in one go.
-#[derive(Debug)]
-pub struct Problems(Vec<String>);
-
-impl fmt::Display for Problems {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0.join("; "))
-    }
 }
 
 impl Config {
@@ -199,85 +107,12 @@ impl Config {
             line: line_of(&text, e.span().map_or(0, |s| s.start)),
             message: e.message().to_owned(),
         })?;
-        Self::validate(raw, path.parent().unwrap_or(Path::new("."))).map_err(|problems| {
+        validate::validate(raw, path.parent().unwrap_or(Path::new("."))).map_err(|problems| {
             ConfigError::Invalid {
                 path: path.into(),
                 problems: Problems(problems),
             }
         })
-    }
-
-    fn validate(raw: RawConfig, base: &Path) -> Result<Self, Vec<String>> {
-        let mut problems = Vec::new();
-
-        if raw.server.listen.is_empty() {
-            problems.push("server.listen is empty".into());
-        }
-        let mut addresses = HashSet::new();
-        for address in &raw.server.listen {
-            if !addresses.insert(address) {
-                problems.push(format!("server.listen has {address} twice"));
-            }
-        }
-        if let Err(e) = ulna_telemetry::validate_log_filter(&raw.telemetry.log_filter) {
-            problems.push(format!("telemetry.log_filter: {e}"));
-        }
-
-        let mut clients = Vec::new();
-        let mut names = HashSet::new();
-        let mut networks = HashSet::new();
-        for client in raw.clients {
-            let name = client.name.clone();
-            match client.validate(base) {
-                Ok(client) => {
-                    if !networks.insert(client.network) {
-                        problems.push(format!(
-                            "client {name:?}: {} is already used by another client",
-                            client.network
-                        ));
-                    }
-                    clients.push(Arc::new(client));
-                }
-                Err(e) => problems.push(format!("client {name:?}: {e}")),
-            }
-            if !names.insert(name.clone()) {
-                problems.push(format!("client {name:?} is defined twice"));
-            }
-        }
-        clients.sort_by_key(|c| std::cmp::Reverse(c.network.prefix_len()));
-
-        let mut users = StaticStore::default();
-        for user in raw.users {
-            let name = user.name.clone();
-            match user.validate() {
-                Ok(credential) => {
-                    if !users.insert(name.as_bytes(), credential) {
-                        problems.push(format!("user {name:?} is defined twice"));
-                    }
-                }
-                Err(e) => problems.push(format!("user {name:?}: {e}")),
-            }
-        }
-
-        let mut eap = None;
-        if let Some(raw) = raw.eap {
-            match raw.validate(base) {
-                Ok(valid) => eap = Some(valid),
-                Err(e) => problems.push(format!("eap: {e}")),
-            }
-        }
-
-        if problems.is_empty() {
-            Ok(Self {
-                server: raw.server,
-                telemetry: raw.telemetry,
-                users,
-                eap,
-                clients,
-            })
-        } else {
-            Err(problems)
-        }
     }
 
     #[must_use]
@@ -313,110 +148,6 @@ impl Config {
         }
         warnings
     }
-}
-
-impl RawClient {
-    fn validate(self, base: &Path) -> Result<Client, String> {
-        if self.name.is_empty() || self.name == RESERVED_CLIENT_NAME {
-            return Err(format!(
-                "name must not be empty or {RESERVED_CLIENT_NAME:?}"
-            ));
-        }
-        let network = parse_network(&self.address)?;
-        let secret: SecretSlice<u8> = match (self.secret, self.secret_file) {
-            (Some(s), None) => s.0.expose_secret().as_bytes().to_vec().into(),
-            (None, Some(file)) => read_secret(&base.join(file))?,
-            _ => return Err("set exactly one of secret and secret_file".into()),
-        };
-        // RFC 2865 section 3: the secret MUST NOT be empty.
-        if secret.expose_secret().is_empty() {
-            return Err("the secret is empty".into());
-        }
-        Ok(Client {
-            name: self.name,
-            network,
-            secret,
-            require_message_authenticator: self.require_message_authenticator,
-        })
-    }
-}
-
-impl RawEap {
-    fn validate(self, base: &Path) -> Result<Eap, String> {
-        // The upper limit leaves room for the other attributes of a reply.
-        if !(128..=3500).contains(&self.fragment_size) {
-            return Err("fragment_size must be between 128 and 3500".into());
-        }
-        let read = |name: &str, file: &Path| {
-            let path = base.join(file);
-            fs::read(&path)
-                .map(Zeroizing::new)
-                .map_err(|e| format!("cannot read {name} {}: {e}", path.display()))
-        };
-        let certificate = read("tls.certificate_file", &self.tls.certificate_file)?;
-        let private_key = read("tls.private_key_file", &self.tls.private_key_file)?;
-        let client_ca = read("tls.client_ca_file", &self.tls.client_ca_file)?;
-        let crls = (self.tls.crl_files.iter())
-            .map(|file| read("tls.crl_files", file))
-            .collect::<Result<Vec<_>, _>>()?;
-        let ocsp_response = (self.tls.ocsp_response_file.iter())
-            .map(|file| read("tls.ocsp_response_file", file).map(|bytes| bytes.to_vec()))
-            .next()
-            .transpose()?;
-        let tls = TlsConfig::new(TlsFiles {
-            certificate: &certificate,
-            private_key: &private_key,
-            client_ca: &client_ca,
-            crls: crls.iter().map(|c| c.as_slice()).collect(),
-            ocsp_response,
-        })
-        .map_err(|e| format!("tls: {e}"))?;
-        Ok(Eap {
-            session: ulna_eap::Config {
-                tls,
-                fragment_size: self.fragment_size,
-            },
-            checks_revocation: !crls.is_empty(),
-        })
-    }
-}
-
-impl RawUser {
-    fn validate(self) -> Result<Credential, String> {
-        if self.name.is_empty() || self.name.len() > MAX_VALUE_LEN {
-            return Err(format!("name must be 1 to {MAX_VALUE_LEN} octets"));
-        }
-        match (self.password, self.password_hash) {
-            (Some(p), None) => Credential::cleartext(p.0.expose_secret().as_bytes()),
-            (None, Some(h)) => Credential::password_hash(h.0.expose_secret()),
-            _ => return Err("set exactly one of password and password_hash".into()),
-        }
-        .map_err(|e| e.to_string())
-    }
-}
-
-fn parse_network(text: &str) -> Result<IpNet, String> {
-    let network = text
-        .parse::<IpNet>()
-        .or_else(|_| text.parse::<IpAddr>().map(IpNet::from))
-        .map_err(|_| format!("address {text:?} is not an IP address or network"))?;
-    if network != network.trunc() {
-        return Err(format!(
-            "address {text} has host bits set; did you mean {}?",
-            network.trunc()
-        ));
-    }
-    Ok(network)
-}
-
-/// Reads a secret, dropping the one line ending that editors add.
-fn read_secret(path: &Path) -> Result<SecretSlice<u8>, String> {
-    let bytes = fs::read(path)
-        .map(Zeroizing::new)
-        .map_err(|e| format!("cannot read secret_file {}: {e}", path.display()))?;
-    let secret = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
-    let secret = secret.strip_suffix(b"\r").unwrap_or(secret);
-    Ok(secret.to_vec().into())
 }
 
 fn line_of(text: &str, offset: usize) -> usize {

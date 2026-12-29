@@ -1,7 +1,5 @@
 //! Runs the real binary.
 
-#![allow(clippy::unwrap_used, clippy::panic, dead_code)]
-
 use std::{
     io::{BufRead, BufReader},
     net::SocketAddr,

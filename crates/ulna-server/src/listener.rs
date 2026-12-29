@@ -1,11 +1,14 @@
 //! The set of listening sockets, which a reload may change.
 
+pub(crate) mod socket;
+
 use std::{collections::HashMap, io, net::SocketAddr, sync::Arc, time::Duration};
 
 use tokio::task::AbortHandle;
 use ulna_proto::MAX_PACKET_LEN;
 
-use crate::{pipeline::Pipeline, socket::Socket};
+use self::socket::Socket;
+use crate::pipeline::Pipeline;
 
 #[derive(Debug, thiserror::Error)]
 #[error("cannot listen on {address}: {source}")]

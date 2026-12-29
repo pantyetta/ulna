@@ -1,8 +1,10 @@
+//! Building and signing packets.
+
 use hmac::Mac;
 
 use crate::{
-    AttributeType, Authenticator, Code, HEADER_LEN, IntegrityError, MAX_PACKET_LEN, MAX_VALUE_LEN,
-    MessageAuthenticator, Packet, attribute,
+    AttributeType, Authenticator, Code, HEADER_LEN, MAX_PACKET_LEN, MAX_VALUE_LEN, Packet,
+    attribute,
     crypto::{hmac_md5, md5},
 };
 
@@ -86,25 +88,6 @@ fn overwrite(packet: &mut [u8], range: std::ops::Range<usize>, bytes: &[u8]) {
     {
         *to = *from;
     }
-}
-
-/// The client side: checks a reply against the request it answers.
-pub fn verify_response(
-    response: &Packet<'_>,
-    request_authenticator: &Authenticator,
-    secret: &[u8],
-) -> Result<MessageAuthenticator, IntegrityError> {
-    let attributes = response.attributes()?;
-    let expected = md5(&[
-        &response.header(),
-        request_authenticator,
-        attributes.as_bytes(),
-        secret,
-    ]);
-    if expected != response.authenticator {
-        return Err(IntegrityError::Mismatch);
-    }
-    response.verify_with(secret, request_authenticator)
 }
 
 /// Builds an Access-Request: the client side of [`ResponseBuilder`].

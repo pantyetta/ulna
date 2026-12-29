@@ -1,14 +1,5 @@
 //! Sends real packets to the real binary.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
-mod common;
-
 use std::{
     fs,
     net::{SocketAddr, UdpSocket},
@@ -16,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use common::Server;
+use crate::server::Server;
 use tempfile::TempDir;
 use ulna_proto::*;
 

@@ -1,0 +1,78 @@
+//! The configuration file as written, before validation.
+
+use std::path::PathBuf;
+
+use secrecy::SecretString;
+use serde::{Deserialize, Deserializer, de::Error as _};
+
+use super::{Server, Telemetry};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawConfig {
+    pub server: Server,
+    #[serde(default)]
+    pub telemetry: Telemetry,
+    pub eap: Option<RawEap>,
+    #[serde(default)]
+    pub clients: Vec<RawClient>,
+    #[serde(default)]
+    pub users: Vec<RawUser>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawClient {
+    pub name: String,
+    pub address: String,
+    pub secret: Option<RawSecret>,
+    pub secret_file: Option<PathBuf>,
+    #[serde(default = "default_true")]
+    pub require_message_authenticator: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawEap {
+    #[serde(default = "default_fragment_size")]
+    pub fragment_size: usize,
+    pub tls: RawTls,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawTls {
+    pub certificate_file: PathBuf,
+    pub private_key_file: PathBuf,
+    pub client_ca_file: PathBuf,
+    #[serde(default)]
+    pub crl_files: Vec<PathBuf>,
+    pub ocsp_response_file: Option<PathBuf>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawUser {
+    pub name: String,
+    pub password: Option<RawSecret>,
+    pub password_hash: Option<RawSecret>,
+}
+
+pub(super) struct RawSecret(pub SecretString);
+
+impl<'de> Deserialize<'de> for RawSecret {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        // The default error quotes the value.
+        String::deserialize(d)
+            .map(|s| Self(s.into()))
+            .map_err(|_| D::Error::custom("expected a string"))
+    }
+}
+
+fn default_fragment_size() -> usize {
+    1024
+}
+
+fn default_true() -> bool {
+    true
+}

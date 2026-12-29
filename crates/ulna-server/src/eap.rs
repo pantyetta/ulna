@@ -1,40 +1,26 @@
 //! EAP over RADIUS (RFC 3579): keeps conversations between requests.
 
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::{Duration, Instant},
-};
+mod sessions;
+
+use std::{sync::Arc, time::Instant};
 
 use secrecy::ExposeSecret;
 use tracing::Span;
 use ulna_auth::{Decision, Method, Outcome, Reason, ReplyAttributes};
 use ulna_eap::{FailureReason, Session, Step};
 use ulna_proto::{AttributeType, Attributes, MAX_VALUE_LEN, Packet, encrypt_msk};
-use ulna_telemetry::{metrics::Metrics, names, trace::TraceParent};
+use ulna_telemetry::{metrics::Metrics, trace::TraceParent};
 
+use self::sessions::{Sessions, State, Stored};
 use crate::config::{Client, Eap};
 
-const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
-const MAX_SESSIONS: usize = 10_000;
 /// RFC 3579 section 2.2: "Invalid EAP Packet (Ignored)".
 const INVALID_EAP_PACKET_IGNORED: u32 = 202;
 /// RFC 3579 section 2.4: the IEEE 802.1X header.
 const EAPOL_HEADER: usize = 4;
 
-type State = [u8; 16];
-
 pub struct EapHandler {
-    sessions: Mutex<HashMap<State, Stored>>,
-    metrics: Metrics,
-}
-
-struct Stored {
-    session: Session,
-    client: Arc<Client>,
-    started: Instant,
-    last_request: Instant,
-    trace: TraceParent,
+    sessions: Sessions,
 }
 
 /// The decision, and when the authentication began.
@@ -52,15 +38,13 @@ impl EapHandler {
     #[must_use]
     pub fn new(metrics: Metrics) -> Self {
         Self {
-            sessions: Mutex::default(),
-            metrics,
+            sessions: Sessions::new(metrics),
         }
     }
 
     /// The trace that a request continues, if its State is known.
     pub fn trace_of(&self, attributes: &Attributes<'_>) -> Option<TraceParent> {
-        let state = state_of(attributes)?;
-        Some(self.lock().get(&state)?.trace.clone())
+        self.sessions.trace_of(&state_of(attributes)?)
     }
 
     pub fn handle(
@@ -84,7 +68,9 @@ impl EapHandler {
 
         let (mut stored, step) = if attributes.contains(AttributeType::STATE) {
             // Removed: each State is good for one response.
-            let Some(mut stored) = self.take(attributes, client) else {
+            let Some(mut stored) =
+                state_of(attributes).and_then(|s| self.sessions.take(&s, client))
+            else {
                 return Ok((refuse(&message, Reason::UnknownSession), received));
             };
             let step = stored.session.respond(&message);
@@ -155,20 +141,13 @@ impl EapHandler {
         request: &[u8],
         invalid: bool,
     ) -> Result<Decision, EapError> {
-        let mut state = State::default();
-        getrandom::fill(&mut state).map_err(EapError::Random)?;
+        let state = self.sessions.insert(stored)?;
         let mut reply = eap_message(request);
         reply.push((AttributeType::STATE, state.to_vec()));
         if invalid {
             let cause = INVALID_EAP_PACKET_IGNORED.to_be_bytes().to_vec();
             reply.push((AttributeType::ERROR_CAUSE, cause));
         }
-        let mut sessions = self.lock();
-        if sessions.len() >= MAX_SESSIONS {
-            return Err(EapError::Full);
-        }
-        sessions.insert(state, stored);
-        self.metrics.eap_sessions(1);
         Ok(Decision {
             outcome: Outcome::Challenge(reply),
             method: Method::EapTls,
@@ -178,51 +157,9 @@ impl EapHandler {
         })
     }
 
-    /// A conversation belongs to one client and one shared secret.
-    fn take(&self, attributes: &Attributes<'_>, client: &Client) -> Option<Stored> {
-        let state = state_of(attributes)?;
-        let mut sessions = self.lock();
-        let stored = sessions.get(&state)?;
-        let same = stored.client.name == client.name
-            && stored.client.secret.expose_secret() == client.secret.expose_secret();
-        if !same {
-            return None;
-        }
-        self.metrics.eap_sessions(-1);
-        sessions.remove(&state)
-    }
-
-    /// Forgets conversations whose peer went silent, and reports them.
+    /// Forgets conversations whose peer went silent.
     pub fn sweep(&self, now: Instant) {
-        let expired: Vec<_> = self
-            .lock()
-            .extract_if(|_, s| now.saturating_duration_since(s.last_request) >= IDLE_TIMEOUT)
-            .collect();
-        for (_, stored) in expired {
-            let span = tracing::info_span!(
-                names::span::SESSION_EXPIRED,
-                radius.client = stored.client.name,
-                radius.auth.method = Method::EapTls.as_str(),
-            );
-            stored.trace.adopt(&span);
-            let _entered = span.entered();
-            tracing::info!(
-                client = stored.client.name,
-                method = Method::EapTls.as_str(),
-                "authentication abandoned: the peer stopped answering, \
-                 perhaps because it does not trust the server certificate"
-            );
-            self.metrics.eap_sessions(-1);
-            let took = stored
-                .last_request
-                .saturating_duration_since(stored.started);
-            self.metrics
-                .authentication(Method::EapTls.as_str(), "abandoned", took);
-        }
-    }
-
-    fn lock(&self) -> MutexGuard<'_, HashMap<State, Stored>> {
-        self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
+        self.sessions.sweep(now);
     }
 }
 
@@ -257,8 +194,9 @@ fn refuse(message: &[u8], reason: Reason) -> Decision {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{sessions::IDLE_TIMEOUT, *};
     use rcgen::{CertificateParams, KeyPair};
+    use std::time::Duration;
     use ulna_eap::{TlsConfig, TlsFiles};
     use ulna_proto::RequestBuilder;
 
@@ -373,9 +311,9 @@ mod tests {
             now,
         );
         handler.sweep(now + IDLE_TIMEOUT - Duration::from_millis(1));
-        assert_eq!(handler.lock().len(), 1);
+        assert_eq!(handler.sessions.len(), 1);
         handler.sweep(now + IDLE_TIMEOUT);
-        assert!(handler.lock().is_empty());
+        assert!(handler.sessions.len() == 0);
     }
 
     #[test]

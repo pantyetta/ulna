@@ -4,11 +4,14 @@ use rustls::Error;
 use x509_parser::prelude::*;
 use zeroize::Zeroizing;
 
+use super::MethodStep;
 use crate::{
     packet::TYPE_TLS,
     session::FailureReason,
-    tls::{Invalid, Received, Tls},
-    tls_config::TlsConfig,
+    tls::{
+        Tls, TlsConfig,
+        fragments::{self, Invalid, Received},
+    },
 };
 
 pub(crate) struct EapTls {
@@ -25,16 +28,6 @@ enum State {
     },
     /// An alert is on its way to the peer.
     Failing(FailureReason, String),
-}
-
-pub(crate) enum MethodStep {
-    /// Type-Data for the next request.
-    Request(Vec<u8>),
-    Success {
-        msk: Zeroizing<[u8; 64]>,
-        identity: Option<String>,
-    },
-    Failure(FailureReason, String),
 }
 
 impl EapTls {
@@ -54,7 +47,7 @@ impl EapTls {
             };
         }
         match (received, &self.state) {
-            (Received::Fragment, _) => Ok(MethodStep::Request(Tls::acknowledgement())),
+            (Received::Fragment, _) => Ok(MethodStep::Request(fragments::acknowledgement())),
             // Whatever the peer says after an alert, the outcome is the same.
             (_, State::Failing(reason, detail)) => Ok(MethodStep::Failure(*reason, detail.clone())),
             (Received::Acknowledgement, State::Established { msk, identity }) => {

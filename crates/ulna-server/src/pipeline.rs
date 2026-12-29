@@ -1,29 +1,29 @@
 //! From a received datagram to its reply (design 0002).
 
-use std::{
-    net::SocketAddr,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-    time::Instant,
-};
+mod dedup;
+mod discard;
+mod limiter;
+mod reply;
+
+use std::{net::SocketAddr, sync::Arc, time::Instant};
 
 use secrecy::ExposeSecret;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, Span, field};
 use ulna_auth::{AccessRequest, Decision, Method, Outcome, PasswordAuthenticator, Reason};
-use ulna_proto::{
-    AttributeType, Attributes, BuildError, Code, MessageAuthenticator, Packet, ResponseBuilder,
-};
+use ulna_proto::{AttributeType, Attributes, Code, MessageAuthenticator, Packet};
 use ulna_telemetry::{metrics::Metrics, names};
 
+use self::{
+    dedup::{Dedup, Key, Lookup, Ticket},
+    discard::Discard,
+    limiter::Limiter,
+};
 use crate::{
     config::{Client, Config},
-    dedup::{Dedup, Key, Lookup, Ticket},
     eap::{Answer, EapError, EapHandler},
+    listener::socket::{Peer, Socket},
     reload::SharedConfig,
-    socket::{Peer, Socket},
 };
 
 const MAX_REMEMBERED_REQUESTS: usize = 200_000;
@@ -37,42 +37,6 @@ pub struct Pipeline {
     pub(crate) eap: EapHandler,
     /// Requests being processed; waited for at shutdown.
     pub tasks: TaskTracker,
-}
-
-/// Why a packet got no reply. The value is a metric label.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Discard {
-    UnknownClient,
-    MalformedPacket,
-    UnsupportedCode,
-    MalformedAttributes,
-    MissingMessageAuthenticator,
-    InvalidMessageAuthenticator,
-    Overloaded,
-    Superseded,
-    ReplyTooLong,
-    SendFailed,
-    UserStoreFailed,
-    InternalError,
-}
-
-impl Discard {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::UnknownClient => "unknown_client",
-            Self::MalformedPacket => "malformed_packet",
-            Self::UnsupportedCode => "unsupported_code",
-            Self::MalformedAttributes => "malformed_attributes",
-            Self::MissingMessageAuthenticator => "missing_message_authenticator",
-            Self::InvalidMessageAuthenticator => "invalid_message_authenticator",
-            Self::Overloaded => "overloaded",
-            Self::Superseded => "superseded",
-            Self::ReplyTooLong => "reply_too_long",
-            Self::SendFailed => "send_failed",
-            Self::UserStoreFailed => "user_store_failed",
-            Self::InternalError => "internal_error",
-        }
-    }
 }
 
 /// A request on its way to a reply.
@@ -90,10 +54,7 @@ impl Pipeline {
     pub fn new(config: SharedConfig, metrics: Metrics) -> Self {
         Self {
             config,
-            limiter: Limiter {
-                inflight: Arc::default(),
-                metrics: metrics.clone(),
-            },
+            limiter: Limiter::new(metrics.clone()),
             eap: EapHandler::new(metrics.clone()),
             metrics,
             authenticator: PasswordAuthenticator::new(),
@@ -237,7 +198,7 @@ impl Pipeline {
         let method = decision.method.as_str();
         self.record_decision(&packet, request, &decision, started);
         let outcome = decision.outcome;
-        let (code, reply) = build_reply(&packet, outcome, request.client.secret.expose_secret())
+        let (code, reply) = reply::build(&packet, outcome, request.client.secret.expose_secret())
             .map_err(|_| Discard::ReplyTooLong)?;
         let reply: Arc<[u8]> = reply.into();
         if !ticket.answer(Arc::clone(&reply), Instant::now()) {
@@ -369,46 +330,6 @@ impl Pipeline {
     }
 }
 
-/// Limits how many requests are processed at once.
-struct Limiter {
-    inflight: Arc<AtomicUsize>,
-    metrics: Metrics,
-}
-
-impl Limiter {
-    /// Ongoing authentications may use every slot, new ones only 90% of them
-    /// (RFC 5080 section 2.2.3).
-    fn acquire(&self, max: usize, continues: bool) -> Option<Slot> {
-        let limit = if continues {
-            max
-        } else {
-            (max - max / 10).max(1)
-        };
-        self.inflight
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                (n < limit).then_some(n + 1)
-            })
-            .ok()?;
-        self.metrics.inflight(1);
-        Some(Slot {
-            inflight: Arc::clone(&self.inflight),
-            metrics: self.metrics.clone(),
-        })
-    }
-}
-
-struct Slot {
-    inflight: Arc<AtomicUsize>,
-    metrics: Metrics,
-}
-
-impl Drop for Slot {
-    fn drop(&mut self) {
-        self.inflight.fetch_sub(1, Ordering::Relaxed);
-        self.metrics.inflight(-1);
-    }
-}
-
 fn verify(
     packet: &Packet<'_>,
     attributes: &Attributes<'_>,
@@ -428,47 +349,6 @@ fn verify(
     }
 }
 
-fn build_reply(
-    request: &Packet<'_>,
-    outcome: Outcome,
-    secret: &[u8],
-) -> Result<(Code, Vec<u8>), BuildError> {
-    let (code, attributes) = match outcome {
-        Outcome::Accept(a) => (Code::ACCESS_ACCEPT, a),
-        Outcome::Reject(a) => (Code::ACCESS_REJECT, a),
-        Outcome::Challenge(a) => (Code::ACCESS_CHALLENGE, a),
-    };
-    match encode(request, code, &attributes, secret) {
-        Ok(reply) => Ok((code, reply)),
-        Err(error) => {
-            tracing::error!(%error, "cannot build the reply, rejecting instead");
-            encode(request, Code::ACCESS_REJECT, &[], secret).map(|r| (Code::ACCESS_REJECT, r))
-        }
-    }
-}
-
-fn encode(
-    request: &Packet<'_>,
-    code: Code,
-    attributes: &[(AttributeType, Vec<u8>)],
-    secret: &[u8],
-) -> Result<Vec<u8>, BuildError> {
-    let mut reply = ResponseBuilder::new(code, request);
-    for (kind, value) in attributes {
-        reply.attribute(*kind, value)?;
-    }
-    // RFC 2865 section 2: unmodified and in order. An empty one is invalid.
-    if let Ok(received) = request.attributes() {
-        for value in received
-            .all(AttributeType::PROXY_STATE)
-            .filter(|v| !v.is_empty())
-        {
-            reply.attribute(AttributeType::PROXY_STATE, value)?;
-        }
-    }
-    Ok(reply.finish(secret))
-}
-
 const fn code_name(code: Code) -> &'static str {
     match code {
         Code::ACCESS_REQUEST => "Access-Request",
@@ -479,31 +359,5 @@ const fn code_name(code: Code) -> &'static str {
         Code::ACCOUNTING_RESPONSE => "Accounting-Response",
         Code::STATUS_SERVER => "Status-Server",
         _ => "other",
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn slots_are_reserved_for_ongoing_authentications() {
-        let limiter = Limiter {
-            inflight: Arc::default(),
-            metrics: Metrics::new(),
-        };
-        let mut slots: Vec<_> = (0..9)
-            .map(|_| limiter.acquire(10, false).unwrap())
-            .collect();
-        assert!(limiter.acquire(10, false).is_none());
-        slots.push(limiter.acquire(10, true).unwrap());
-        assert!(limiter.acquire(10, true).is_none());
-        slots.truncate(8);
-        assert!(limiter.acquire(10, false).is_some());
-        drop(slots);
-        assert!(
-            limiter.acquire(1, false).is_some(),
-            "a limit of one still admits"
-        );
     }
 }

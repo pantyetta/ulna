@@ -4,17 +4,19 @@
 //! [`Attributes::verify_message_authenticator`]. Replying: [`ResponseBuilder`].
 
 pub mod attribute;
+mod builder;
 mod crypto;
 mod mppe;
 mod packet;
 mod password;
-mod response;
 
 pub use attribute::{AttributeType, Attributes, MalformedAttributes};
+pub use builder::{BuildError, RequestBuilder, ResponseBuilder};
 pub use mppe::encrypt_msk;
-pub use packet::{Authenticator, Code, IntegrityError, MessageAuthenticator, Packet, PacketError};
+pub use packet::{
+    Authenticator, Code, IntegrityError, MessageAuthenticator, Packet, PacketError, verify_response,
+};
 pub use password::{PasswordError, decrypt_user_password, encrypt_user_password};
-pub use response::{BuildError, RequestBuilder, ResponseBuilder, verify_response};
 
 /// Code, Identifier, Length and Authenticator.
 pub const HEADER_LEN: usize = 20;

@@ -1,10 +1,6 @@
 //! EAP-TLS with `eapol_test`, the wpa_supplicant test client, against the real
 //! binary.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-
-mod common;
-
 use std::{
     fs,
     net::SocketAddr,
@@ -13,7 +9,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use common::Server;
+use crate::server::Server;
 use opentelemetry_proto::tonic::{
     collector::trace::v1::{
         ExportTraceServiceRequest, ExportTraceServiceResponse,

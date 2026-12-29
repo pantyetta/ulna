@@ -3,19 +3,15 @@
 
 pub mod metrics;
 pub mod names;
+mod otlp;
 pub mod trace;
 
 use std::{io::IsTerminal, time::Duration};
 
-use opentelemetry::{KeyValue, global, trace::TracerProvider as _};
+use opentelemetry::{global, trace::TracerProvider as _};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
-use opentelemetry_otlp::{
-    ExporterBuildError, LogExporter, MetricExporter, SpanExporter, WithExportConfig,
-};
-use opentelemetry_sdk::{
-    Resource, error::OTelSdkError, logs::SdkLoggerProvider, metrics::SdkMeterProvider,
-    trace::SdkTracerProvider,
-};
+use opentelemetry_otlp::ExporterBuildError;
+use opentelemetry_sdk::error::OTelSdkError;
 use tracing_subscriber::{
     EnvFilter, Layer,
     filter::FilterExt,
@@ -26,7 +22,7 @@ use tracing_subscriber::{
     util::{SubscriberInitExt, TryInitError},
 };
 
-const EXPORT_TIMEOUT: Duration = Duration::from_secs(5);
+use otlp::{Providers, is_exporter_target};
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -71,12 +67,6 @@ pub enum FilterError {
     Parse(#[from] ParseError),
     #[error("cannot replace the log filter: {0}")]
     Replace(#[from] reload::Error),
-}
-
-struct Providers {
-    tracer: SdkTracerProvider,
-    meter: SdkMeterProvider,
-    logger: SdkLoggerProvider,
 }
 
 /// Installs the global subscriber and exporters.
@@ -128,55 +118,6 @@ pub fn init(config: &Config) -> Result<Telemetry, InitError> {
         providers,
         set_filter,
     })
-}
-
-/// Exporting the exporter's own events would create an endless loop. They
-/// still reach standard error.
-fn is_exporter_target(target: &str) -> bool {
-    let krate = target.split("::").next().unwrap_or(target);
-    krate.starts_with("opentelemetry")
-        || matches!(krate, "tonic" | "h2" | "hyper" | "hyper_util" | "tower")
-}
-
-impl Providers {
-    fn new(config: &Config, endpoint: &str) -> Result<Self, ExporterBuildError> {
-        let resource = Resource::builder()
-            .with_service_name(config.service_name.clone())
-            .with_attribute(KeyValue::new(
-                "service.version",
-                config.service_version.clone(),
-            ))
-            .build();
-        let spans = SpanExporter::builder()
-            .with_tonic()
-            .with_endpoint(endpoint)
-            .with_timeout(EXPORT_TIMEOUT)
-            .build()?;
-        let metrics = MetricExporter::builder()
-            .with_tonic()
-            .with_endpoint(endpoint)
-            .with_timeout(EXPORT_TIMEOUT)
-            .build()?;
-        let logs = LogExporter::builder()
-            .with_tonic()
-            .with_endpoint(endpoint)
-            .with_timeout(EXPORT_TIMEOUT)
-            .build()?;
-        Ok(Self {
-            tracer: SdkTracerProvider::builder()
-                .with_resource(resource.clone())
-                .with_batch_exporter(spans)
-                .build(),
-            meter: SdkMeterProvider::builder()
-                .with_resource(resource.clone())
-                .with_periodic_exporter(metrics)
-                .build(),
-            logger: SdkLoggerProvider::builder()
-                .with_resource(resource)
-                .with_batch_exporter(logs)
-                .build(),
-        })
-    }
 }
 
 impl Telemetry {

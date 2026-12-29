@@ -3,10 +3,9 @@
 use zeroize::Zeroizing;
 
 use crate::{
-    eap_tls::{EapTls, MethodStep},
+    method::{EapTls, MethodStep},
     packet::{self, Response, TYPE_IDENTITY, TYPE_NAK, TYPE_TLS},
-    tls::Tls,
-    tls_config::TlsConfig,
+    tls::{TlsConfig, fragments},
 };
 
 /// RFC 3579 section 2.2 recommends this limit.
@@ -139,7 +138,7 @@ impl Session {
         match EapTls::new(&self.config.tls, self.config.fragment_size) {
             Ok(method) => {
                 self.phase = Phase::Tls(Box::new(method));
-                self.request(TYPE_TLS, &Tls::start())
+                self.request(TYPE_TLS, &fragments::start())
             }
             Err(e) => self.fail(FailureReason::TlsFailed, &e.to_string()),
         }
