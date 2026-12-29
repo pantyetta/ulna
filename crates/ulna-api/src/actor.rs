@@ -32,6 +32,19 @@ impl Actor {
             "changed"
         );
     }
+
+    /// Records who looked at what people did (design 0017).
+    pub fn saw(&self, kind: &str, name: &str) {
+        tracing::info!(
+            target: AUDIT_TARGET,
+            token = &*self.token,
+            peer = %self.peer,
+            action = "read",
+            kind,
+            name,
+            "read"
+        );
+    }
 }
 
 impl<S: Sync> FromRequestParts<S> for Actor {

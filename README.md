@@ -4,6 +4,7 @@ Rust製のRADIUSサーバー。開発中。PAP、CHAP、MS-CHAP-V2、EAP-TLS、E
 
 ユーザーとNASは設定ファイルかPostgreSQLに置け、VLANを割り当てられる。接続の履歴(Accounting)をPostgreSQLに残せる。
 
+- 個人情報の扱い(GDPR): [設計書0017](docs/design/0017-personal-data.md)
 - 設計: [docs/design/](docs/design/)
 - 管理用のAPI `ulna-api`(ユーザー、端末、NASの変更): [設計書0015](docs/design/0015-api.md)
 - RFCへの準拠状況: [docs/compliance/](docs/compliance/)

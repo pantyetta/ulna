@@ -18,7 +18,7 @@ fn names(list: &Value) -> Vec<&str> {
 #[test]
 #[ignore = "needs a database"]
 fn connections_can_be_searched() {
-    let api = Api::start();
+    let mut api = Api::start();
     let config = api.dir.path().join("ulna.toml");
     let database = database("ulna:read-only");
     fs::write(
@@ -74,5 +74,23 @@ fn connections_can_be_searched() {
     let time = ended["stopped_at"].as_str().unwrap();
     assert!(time.len() == 20 && time.ends_with('Z'), "{time}");
     assert_eq!(api.get("/v1/sessions/0").0, 404);
-    assert_eq!(api.delete(&path), 405, "only ulna writes them");
+    assert_eq!(api.delete(&path), 405);
+
+    let erase = |query: &str| api.curl("DELETE", &format!("/v1/sessions?{query}"), "", &[]);
+    let user = "user=%E5%B1%B1%E7%94%B0";
+    assert_eq!(erase(user), (200, json!({"deleted": 2})));
+    assert_eq!(erase(user), (200, json!({"deleted": 0})));
+    let (_, left) = api.get("/v1/sessions?client=door");
+    assert_eq!(names(&left), ["bob"], "nobody else is touched");
+    assert_eq!(erase("mac=02-00-5E-00-54-02").1, json!({"deleted": 1}));
+
+    // Who looked, and who deleted.
+    for expected in [
+        "action=\"read\" kind=\"sessions\" name=\"client=door\"",
+        "name=\"user=山田 client=door\"",
+        &format!("name=\"id={}\"", ended["id"]),
+        "action=\"delete\" kind=\"sessions\" name=\"user=山田\"",
+    ] {
+        api.program.wait_for(expected);
+    }
 }

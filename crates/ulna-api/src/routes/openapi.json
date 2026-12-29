@@ -709,6 +709,53 @@
             "$ref": "#/components/responses/DatabaseUnavailable"
           }
         }
+      },
+      "delete": {
+        "operationId": "delete_sessions",
+        "summary": "Delete the connections of a user or of a device",
+        "description": "Needs exactly one of `user` and `mac`. A connection that still lasts comes back with the next report about it. After an error, some may be left: repeat the request.",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "description": "The connections of this user.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mac",
+            "in": "query",
+            "description": "The connections of this device, in any notation.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Deleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidValue"
+          },
+          "503": {
+            "$ref": "#/components/responses/DatabaseUnavailable"
+          }
+        }
       }
     },
     "/v1/sessions/{id}": {
@@ -1408,6 +1455,19 @@
         "required": [
           "items",
           "next"
+        ]
+      },
+      "Deleted": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many there were."
+          }
+        },
+        "required": [
+          "deleted"
         ]
       }
     }

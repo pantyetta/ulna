@@ -1,19 +1,21 @@
-//! `/v1/sessions`: who was connected. Only ulna writes these.
+//! `/v1/sessions`: who was connected. Only ulna writes these. They are personal
+//! data, so reading them is recorded, too.
 
 use std::sync::Arc;
 
 use axum::{
     Router,
-    extract::{Query, State},
+    extract::{Query, State, rejection::QueryRejection},
     http::StatusCode,
     response::Response,
     routing::get,
 };
 use serde::{Deserialize, Serialize};
 use ulna_auth::MacAddress;
-use ulna_database::admin::{SessionEntry, SessionFilter};
+use ulna_database::admin::{SessionEntry, SessionFilter, SessionOwner};
 
 use crate::{
+    actor::Actor,
     app::App,
     error::ApiError,
     request::{DEFAULT_LIMIT, Key, MAX_LIMIT},
@@ -80,15 +82,35 @@ struct Search {
     limit: Option<i64>,
 }
 
+/// Exactly one of them.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Owner {
+    user: Option<String>,
+    mac: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Deleted {
+    deleted: u64,
+}
+
+const KIND: &str = "sessions";
+
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
-        .route("/v1/sessions", get(list))
+        .route("/v1/sessions", get(list).delete(remove))
         .route("/v1/sessions/{id}", get(read))
+}
+
+fn mac_address(text: &str) -> Result<MacAddress, ApiError> {
+    MacAddress::parse(text.as_bytes()).ok_or(ApiError::InvalidValue("this is not a MAC address"))
 }
 
 async fn list(
     State(app): State<Arc<App>>,
-    search: Result<Query<Search>, axum::extract::rejection::QueryRejection>,
+    actor: Actor,
+    search: Result<Query<Search>, QueryRejection>,
 ) -> Result<Response, ApiError> {
     let invalid = || {
         ApiError::InvalidRequest(format!(
@@ -102,13 +124,10 @@ async fn list(
     if !(1..=MAX_LIMIT).contains(&limit) || has_nul(&search.user) || has_nul(&search.client) {
         return Err(invalid());
     }
-    let mac = search.mac.map(|mac| {
-        let mac = MacAddress::parse(mac.as_bytes());
-        mac.ok_or(ApiError::InvalidValue("this is not a MAC address"))
-    });
+    let mac = search.mac.as_deref().map(mac_address).transpose()?;
     let filter = SessionFilter {
         user: search.user,
-        mac: mac.transpose()?.map(|mac| mac.to_string()),
+        mac: mac.map(|mac| mac.to_string()),
         client: search.client,
         active: search.active,
     };
@@ -116,12 +135,61 @@ async fn list(
         let sessions = app.database.list_sessions(&filter, search.after, limit);
         sessions.await
     };
-    response::list(limit, entries, |s| s.id.to_string(), Session::from).await
+    let response = response::list(limit, entries, |s| s.id.to_string(), Session::from).await?;
+    actor.saw(KIND, &describe(&filter));
+    Ok(response)
 }
 
-async fn read(State(app): State<Arc<App>>, Key(id): Key) -> Result<Response, ApiError> {
-    let id = id.parse().map_err(|_| ApiError::NotFound)?;
+fn describe(filter: &SessionFilter) -> String {
+    let parts: Vec<_> = [
+        ("user", &filter.user),
+        ("mac", &filter.mac),
+        ("client", &filter.client),
+    ]
+    .into_iter()
+    .filter_map(|(key, value)| Some(format!("{key}={}", value.as_ref()?)))
+    .collect();
+    if parts.is_empty() {
+        "all".into()
+    } else {
+        parts.join(" ")
+    }
+}
+
+/// For a person who asks for it, or who left.
+async fn remove(
+    State(app): State<Arc<App>>,
+    actor: Actor,
+    owner: Result<Query<Owner>, QueryRejection>,
+) -> Result<Response, ApiError> {
+    let (owner, name) = match owner.map(|Query(owner)| (owner.user, owner.mac)) {
+        Ok((Some(user), None)) if !user.is_empty() && !user.contains('\0') => {
+            let name = format!("user={user}");
+            (SessionOwner::User(user), name)
+        }
+        Ok((None, Some(mac))) => {
+            let mac = mac_address(&mac)?;
+            (SessionOwner::Device(mac), format!("mac={mac}"))
+        }
+        _ => {
+            return Err(ApiError::InvalidRequest(
+                "the query must have either `user` or `mac`".into(),
+            ));
+        }
+    };
+    let deleted = app.database.delete_sessions(&owner).await?;
+    actor.did("delete", KIND, &name);
+    Ok(reply(StatusCode::OK, &Deleted { deleted }))
+}
+
+async fn read(
+    State(app): State<Arc<App>>,
+    actor: Actor,
+    Key(id): Key,
+) -> Result<Response, ApiError> {
+    let id: i64 = id.parse().map_err(|_| ApiError::NotFound)?;
     let entry = app.database.get_session(id).await?;
     let entry = entry.ok_or(ApiError::NotFound)?;
+    actor.saw(KIND, &format!("id={id}"));
     Ok(reply(StatusCode::OK, &Session::from(entry)))
 }

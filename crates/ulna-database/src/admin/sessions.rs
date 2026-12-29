@@ -1,6 +1,8 @@
 //! Reading the connections that ulna recorded (design 0016). Only ulna writes
 //! them.
 
+use ulna_auth::MacAddress;
+
 use super::AdminError;
 use crate::Database;
 
@@ -39,7 +41,26 @@ pub struct SessionFilter {
     pub active: Option<bool>,
 }
 
+/// Whose connections.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionOwner {
+    User(String),
+    Device(MacAddress),
+}
+
 impl Database {
+    /// Returns how many there were. After an error, some may be left.
+    pub async fn delete_sessions(&self, owner: &SessionOwner) -> Result<u64, AdminError> {
+        let mut total = 0;
+        loop {
+            let deleted = self.admin(self.postgresql.delete_sessions(owner)).await?;
+            if deleted == 0 {
+                return Ok(total);
+            }
+            total += deleted;
+        }
+    }
+
     /// The newest first, and only those older than the given one.
     pub async fn list_sessions(
         &self,

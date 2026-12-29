@@ -11,7 +11,7 @@ use sqlx::error::ErrorKind;
 pub use self::{
     clients::{ClientChange, ClientEntry},
     devices::DeviceEntry,
-    sessions::{SessionEntry, SessionFilter},
+    sessions::{SessionEntry, SessionFilter, SessionOwner},
     users::{NewPassword, PasswordKind, UserChange, UserEntry},
 };
 use crate::Database;

@@ -95,7 +95,11 @@ Accountingのポートの `Status-Server` には、この表に書ける状態�
 
 ## 8. APIから見る
 
-`GET /v1/sessions`(新しい順。`user`、`mac`、`client`、`active` で絞れる)と `GET /v1/sessions/{id}`。変更はできない。APIのDBユーザーには `SELECT` を足す。足さなければ、この2つだけが503になる。
+`GET /v1/sessions`(新しい順。`user`、`mac`、`client`、`active` で絞れる)と `GET /v1/sessions/{id}`。内容の変更はできない。
+
+`DELETE /v1/sessions?user=alice`(または `?mac=...`)で、その人や端末の履歴をまとめて消せる。使用中の接続は、次の知らせが来ると行が作り直されるので、先に接続を切る。
+
+APIのDBユーザーには `SELECT, DELETE` を足す。足さなければ、これらだけが503になる。
 
 ## 9. 分担
 

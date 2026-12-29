@@ -1,10 +1,10 @@
-//! The statements for `ulna_sessions` that read.
+//! The statements for `ulna_sessions` that read and delete.
 
 use sqlx::{FromRow, Row, postgres::PgRow};
 use tracing::Instrument;
 
 use super::super::{PostgreSql, span};
-use crate::admin::{SessionEntry, SessionFilter};
+use crate::admin::{SessionEntry, SessionFilter, SessionOwner};
 
 macro_rules! utc {
     ($column:literal) => {
@@ -39,6 +39,12 @@ const LIST: &str = select!(
      AND ($5::boolean IS NULL OR (stopped_at IS NULL) = $5) ORDER BY id DESC LIMIT $6"
 );
 const GET: &str = select!("WHERE id = $1");
+
+/// Only some at once, to stay within the time for one statement.
+const DELETE_USER: &str = "DELETE FROM ulna_sessions WHERE id IN \
+     (SELECT id FROM ulna_sessions WHERE user_name = $1 LIMIT 1000)";
+const DELETE_DEVICE: &str = "DELETE FROM ulna_sessions WHERE id IN \
+     (SELECT id FROM ulna_sessions WHERE calling_station = $1 LIMIT 1000)";
 
 impl FromRow<'_, PgRow> for SessionEntry {
     fn from_row(row: &PgRow) -> Result<Self, sqlx::Error> {
@@ -83,6 +89,18 @@ impl PostgreSql {
             .fetch_all(self.pool())
             .instrument(span("SELECT", "ulna_sessions"))
             .await
+    }
+
+    pub async fn delete_sessions(&self, owner: &SessionOwner) -> Result<u64, sqlx::Error> {
+        let (sql, value) = match owner {
+            SessionOwner::User(name) => (DELETE_USER, name.clone()),
+            SessionOwner::Device(mac) => (DELETE_DEVICE, mac.to_string()),
+        };
+        let statement = sqlx::query(sql).bind(value).execute(self.pool());
+        let result = statement
+            .instrument(span("DELETE", "ulna_sessions"))
+            .await?;
+        Ok(result.rows_affected())
     }
 
     pub async fn get_session(&self, id: i64) -> Result<Option<SessionEntry>, sqlx::Error> {

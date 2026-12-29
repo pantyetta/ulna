@@ -173,6 +173,16 @@ async fn bad_requests_never_reach_the_database() {
         ("GET", "/v1/sessions?after=x", "", invalid),
         ("GET", "/v1/sessions?limit=0", "", invalid),
         ("GET", "/v1/sessions?user=a%00", "", invalid),
+        ("DELETE", "/v1/sessions", "", invalid),
+        ("DELETE", "/v1/sessions?user=", "", invalid),
+        ("DELETE", "/v1/sessions?client=a", "", invalid),
+        (
+            "DELETE",
+            "/v1/sessions?user=a&mac=02005e005301",
+            "",
+            invalid,
+        ),
+        ("DELETE", "/v1/sessions?mac=printer", "", value),
         ("GET", "/v1/sessions/x", "", (404, "not_found")),
         (
             "PUT",
