@@ -1,0 +1,31 @@
+# Build from the repository root:
+#   podman build -f packaging/container/Containerfile -t ulna-admin .
+
+FROM docker.io/library/node:26-slim AS web
+WORKDIR /src
+COPY web/package.json web/package-lock.json web/.npmrc ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-fund --no-audit
+COPY web .
+RUN npx vite build
+
+FROM docker.io/library/rust:1.101-slim-trixie AS server
+WORKDIR /src
+COPY . .
+# The image already has the pinned toolchain; do not fetch extra components.
+RUN rm rust-toolchain.toml
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked && \
+    cp target/release/ulna-admin / && \
+    cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /
+
+# Same Debian release as the build stage, so the C library matches.
+FROM gcr.io/distroless/cc-debian13:nonroot
+COPY LICENSE THIRD-PARTY-LICENSES /usr/share/doc/ulna-admin/
+COPY --from=server /COPYRIGHT-library.html /usr/share/doc/ulna-admin/RUST-STANDARD-LIBRARY.html
+COPY --from=web /src/build /usr/share/ulna-admin/web
+COPY --from=server /ulna-admin /usr/local/bin/ulna-admin
+EXPOSE 3000/tcp
+ENTRYPOINT ["/usr/local/bin/ulna-admin"]
+# Arguments after the image, such as "database status", still find the file:
+# it is where the program looks by default.
