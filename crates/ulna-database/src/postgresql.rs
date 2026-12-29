@@ -1,5 +1,6 @@
 //! PostgreSQL.
 
+mod admin;
 mod clients;
 mod schema;
 

@@ -1,0 +1,31 @@
+# Example configuration of ulna-api, which changes the users, devices and
+# clients in the database that ulna reads. Whoever may use it can let anyone
+# into the network: keep it inside the management network.
+# Changes need a restart. Check with `ulna-api --check`.
+
+[server]
+listen = "127.0.0.1:8080"
+# Needed to listen on anything but this host. Then only TLS is answered.
+# certificate_file = "api.pem"         # then its intermediates
+# private_key_file = "api.key"
+# allow_plaintext = true               # only behind a proxy that does TLS
+
+[database]
+# A role that may change the rows, not the one of ulna:
+#   GRANT SELECT, INSERT, UPDATE, DELETE ON ulna_users, ulna_devices, ulna_clients TO ulna_api;
+#   GRANT SELECT, UPDATE ON ulna_clients_version TO ulna_api;
+url = "postgres://ulna_api:password@127.0.0.1/radius"
+# url_file = "secrets/database-url"    # instead of `url`; relative to this file
+clients_key_file = "secrets/clients-key"   # the same as in ulna.toml
+# max_connections = 5
+# timeout_ms = 5000
+
+# One for each program that uses the API: `ulna-api new-token`. The name is in
+# the log of every change. This one is for no token at all.
+[[tokens]]
+name = "example"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+
+[telemetry]
+log_filter = "info"                    # needed for the log of changes
+# otlp_endpoint = "http://localhost:4317"

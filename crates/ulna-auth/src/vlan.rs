@@ -24,6 +24,11 @@ impl VlanId {
         (1..=4094).contains(&number).then_some(Self(number))
     }
 
+    #[must_use]
+    pub fn number(self) -> u16 {
+        self.0
+    }
+
     /// For an Access-Accept.
     #[must_use]
     pub fn attributes(self) -> ReplyAttributes {

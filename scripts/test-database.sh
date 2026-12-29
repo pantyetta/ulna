@@ -35,15 +35,23 @@ for _ in $(seq 300); do
 done
 ready
 
-psql -c "CREATE ROLE ulna LOGIN PASSWORD 'read-only'" -c 'CREATE DATABASE radius' -c 'CREATE DATABASE legacy'
+psql -c "CREATE ROLE ulna LOGIN PASSWORD 'read-only'" -c "CREATE ROLE ulna_api LOGIN PASSWORD 'may-write'" \
+  -c 'CREATE DATABASE radius' -c 'CREATE DATABASE legacy' -c 'CREATE DATABASE api'
 
 port=$(podman port "$name" 5432/tcp)
 port=${port##*:}
-echo "postgres://postgres:admin@127.0.0.1:$port/radius?sslmode=verify-full&sslrootcert=$dir/cert.pem" >"$dir/url"
-cargo run -q --locked -p ulna-server -- database migrate --url-file "$dir/url"
-psql -d radius -c 'GRANT SELECT ON ulna_users, ulna_devices, ulna_clients, ulna_clients_version TO ulna'
+cargo build -q --locked -p ulna-server
+for database in radius api; do
+  echo "postgres://postgres:admin@127.0.0.1:$port/$database?sslmode=verify-full&sslrootcert=$dir/cert.pem" >"$dir/url"
+  target/debug/ulna database migrate --url-file "$dir/url"
+  psql -d $database -c 'GRANT SELECT ON ulna_users, ulna_devices, ulna_clients, ulna_clients_version TO ulna'
+done
+# What the design says, and no more.
+psql -d api -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON ulna_users, ulna_devices, ulna_clients TO ulna_api' \
+  -c 'GRANT SELECT, UPDATE ON ulna_clients_version TO ulna_api'
 
 export ULNA_TEST_DATABASE_CONTAINER=$name
 export ULNA_TEST_DATABASE_PORT=$port
 export ULNA_TEST_DATABASE_CA=$dir/cert.pem
-cargo test --locked -p ulna-server --test integration -- --ignored
+export ULNA_TEST_SERVER=$PWD/target/debug/ulna
+cargo test --locked -p ulna-server -p ulna-api --test integration -- --ignored

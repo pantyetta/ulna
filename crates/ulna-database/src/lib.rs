@@ -2,6 +2,7 @@
 //! is a module below; all of them read the relations `ulna_users`,
 //! `ulna_devices` and `ulna_clients`.
 
+pub mod admin;
 mod migration;
 mod postgresql;
 mod secret;

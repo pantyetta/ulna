@@ -5,6 +5,7 @@ Rust製のRADIUSサーバー。開発中。PAP、CHAP、MS-CHAP-V2、EAP-TLS、E
 ユーザーとNASは設定ファイルかPostgreSQLに置け、VLANを割り当てられる。
 
 - 設計: [docs/design/](docs/design/)
+- 管理用のAPI `ulna-api`(ユーザー、端末、NASの変更): [設計書0015](docs/design/0015-api.md)
 - RFCへの準拠状況: [docs/compliance/](docs/compliance/)
 - RFC本文: [docs/rfc/](docs/rfc/)
 
@@ -43,6 +44,17 @@ ulna --config ulna.toml           # 起動
 kill -HUP <PID>                   # 無停止で再読み込み。間違いがあれば今の設定のまま動く
 ```
 
+### 管理用のAPI
+
+`ulna-api` は、DBのユーザー、端末、NASを変えるための別のプログラム。設定例は [config/ulna-api.example.toml](config/ulna-api.example.toml)、必要なDBの権限は [設計書0015](docs/design/0015-api.md)。誰でも通せる権限を持つので、管理用のネットワークだけに置く。
+
+```bash
+ulna-api new-token   # トークンと、設定に書くハッシュを作る
+ulna-api --config ulna-api.toml
+curl -H "Authorization: Bearer $TOKEN" -X PUT http://127.0.0.1:8080/v1/users/alice -d '{"password": "...", "vlan": 10}'
+curl http://127.0.0.1:8080/v1/openapi.json   # APIの仕様
+```
+
 ## 動かす
 
 コンテナとsystemdの両方に対応する。設定は `/etc/ulna/` に置く。
@@ -63,6 +75,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now ulna
 sudo systemctl reload ulna
 ```
+
+`ulna-api` も同じように動かす。イメージは `--target api` でビルドし、systemdでは `ulna-api.service` と `ulna-api.sysusers` を使う。設定は `/etc/ulna-api/` に置く。OSのユーザーはulnaと分かれている。
 
 コンテナは非rootの別ユーザー(UID 65532)で動くので、マウントするファイルはそのユーザーが読める必要がある。
 
