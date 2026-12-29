@@ -27,6 +27,7 @@ ulna-proto = { path = "crates/ulna-proto" }
 ulna-telemetry = { path = "crates/ulna-telemetry" }
 
 arc-swap = "1.9"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 argon2 = "0.6"
 des = "0.9"
 getrandom = "0.4"

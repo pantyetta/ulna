@@ -42,7 +42,7 @@ pub fn port() -> u16 {
     setting("ULNA_TEST_DATABASE_PORT").parse().unwrap()
 }
 
-fn table(database: &str, port: u16) -> String {
+pub fn table(database: &str, port: u16) -> String {
     let ca = setting("ULNA_TEST_DATABASE_CA");
     format!(
         "[database]\nurl = \"postgres://ulna:read-only@127.0.0.1:{port}/{database}\

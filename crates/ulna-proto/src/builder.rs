@@ -90,7 +90,7 @@ fn overwrite(packet: &mut [u8], range: std::ops::Range<usize>, bytes: &[u8]) {
     }
 }
 
-/// Builds an Access-Request: the client side of [`ResponseBuilder`].
+/// Builds an Access-Request or a Status-Server: the client side of [`ResponseBuilder`].
 #[derive(Clone)]
 pub struct RequestBuilder {
     reply: ResponseBuilder,
@@ -102,6 +102,14 @@ impl RequestBuilder {
     pub fn new(identifier: u8, authenticator: Authenticator) -> Self {
         Self {
             reply: ResponseBuilder::start(Code::ACCESS_REQUEST, identifier, authenticator),
+        }
+    }
+
+    /// Asks whether the server is there (RFC 5997).
+    #[must_use]
+    pub fn status_server(identifier: u8, authenticator: Authenticator) -> Self {
+        Self {
+            reply: ResponseBuilder::start(Code::STATUS_SERVER, identifier, authenticator),
         }
     }
 

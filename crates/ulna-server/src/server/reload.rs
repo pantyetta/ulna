@@ -4,9 +4,10 @@ use std::{path::PathBuf, sync::Arc};
 
 use ulna_telemetry::{Telemetry, metrics::Metrics};
 
-use super::{log_warnings, probe_database};
+use super::log_warnings;
 use crate::{
     config::{Config, ConfigError, SharedConfig},
+    health::Health,
     listener::{BindError, Listeners},
 };
 
@@ -15,6 +16,7 @@ pub struct Reloader {
     /// What the process started with, for the settings a reload cannot change.
     initial: Arc<Config>,
     current: SharedConfig,
+    health: Arc<Health>,
     metrics: Metrics,
 }
 
@@ -23,12 +25,14 @@ impl Reloader {
         path: PathBuf,
         initial: Arc<Config>,
         current: SharedConfig,
+        health: Arc<Health>,
         metrics: Metrics,
     ) -> Self {
         Self {
             path,
             initial,
             current,
+            health,
             metrics,
         }
     }
@@ -63,9 +67,8 @@ impl Reloader {
         }
         log_warnings(&config);
         let clients = config.clients().len();
-        let config = Arc::new(config);
-        self.current.store(Arc::clone(&config));
-        probe_database(config);
+        self.current.store(Arc::new(config));
+        self.health.check_now();
         listeners.switch(prepared);
         tracing::info!(clients, "configuration reloaded");
         Ok(())
@@ -91,6 +94,9 @@ fn needs_restart(initial: &Config, new: &Config) -> Vec<&'static str> {
     }
     if initial.server.worker_threads != new.server.worker_threads {
         settings.push("server.worker_threads");
+    }
+    if initial.health != new.health {
+        settings.push("health.listen");
     }
     settings
 }

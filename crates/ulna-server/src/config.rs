@@ -36,6 +36,7 @@ pub type SharedConfig = Arc<ArcSwap<Config>>;
 pub struct Config {
     pub server: Server,
     pub telemetry: Telemetry,
+    pub health: Option<HealthEndpoint>,
     pub directory: Directory,
     /// `None` rejects every EAP request but those of devices.
     pub eap: Option<Eap>,
@@ -50,6 +51,16 @@ pub struct Server {
     #[serde(default = "default_max_inflight")]
     pub max_inflight: NonZeroUsize,
     pub worker_threads: Option<NonZeroUsize>,
+    /// Whether to answer Status-Server at all.
+    #[serde(default = "default_true")]
+    pub status_server: bool,
+}
+
+/// HTTP for load balancers and container platforms.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct HealthEndpoint {
+    pub listen: SocketAddr,
 }
 
 #[derive(Debug, Deserialize)]
@@ -85,6 +96,12 @@ pub struct Client {
     pub require_message_authenticator: bool,
     /// Whether a User-Name that is a MAC address means a device.
     pub mac_authentication: bool,
+    /// Whether to answer its Status-Server.
+    pub status_server: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn default_max_inflight() -> NonZeroUsize {
@@ -99,8 +116,10 @@ impl Config {
                 listen: Vec::new(),
                 max_inflight: default_max_inflight(),
                 worker_threads: None,
+                status_server: true,
             },
             telemetry: Telemetry::default(),
+            health: None,
             directory: Directory::default(),
             eap: Some(Eap {
                 session,

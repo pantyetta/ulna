@@ -272,6 +272,7 @@ mod tests {
             secret: secret.as_bytes().to_vec().into(),
             require_message_authenticator: true,
             mac_authentication: false,
+            status_server: true,
         })
     }
 

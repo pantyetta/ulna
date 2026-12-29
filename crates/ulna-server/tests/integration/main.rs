@@ -13,6 +13,7 @@ mod eap_peap;
 mod eap_tls;
 mod eap_ttls;
 mod eapol;
+mod health;
 mod mac_authentication;
 mod migrations;
 mod ms_chap;

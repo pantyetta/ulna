@@ -108,6 +108,7 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
         Ok(Config {
             server: raw.server,
             telemetry: raw.telemetry,
+            health: raw.health,
             directory: Directory {
                 users,
                 devices,
@@ -144,6 +145,7 @@ impl RawClient {
             secret,
             require_message_authenticator: self.require_message_authenticator,
             mac_authentication: self.mac_authentication,
+            status_server: self.status_server,
         })
     }
 }

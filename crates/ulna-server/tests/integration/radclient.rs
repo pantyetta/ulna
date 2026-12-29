@@ -26,6 +26,14 @@ pub fn pipe(command: &mut Command, input: &str) -> (bool, String) {
     )
 }
 
+/// Asks whether the server is there.
+pub fn status(address: SocketAddr) -> String {
+    let mut command = Command::new("radclient");
+    command.args(["-x", "-r", "1", "-t", "1", &address.to_string(), "status"]);
+    command.arg("0123456789abcdef");
+    pipe(&mut command, "Message-Authenticator = 0x00\n").1
+}
+
 pub fn radclient(address: SocketAddr, attributes: &str) -> String {
     let mut command = Command::new("radclient");
     command.args([

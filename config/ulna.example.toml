@@ -4,6 +4,13 @@
 listen = ["127.0.0.1:1812"]
 max_inflight = 4096
 # worker_threads = 4        # default: one per CPU. Needs a restart.
+# status_server = false     # RADIUS clients may ask whether the server is there.
+#                           # Also a setting of each client.
+
+# For load balancers and container platforms: GET /live, and /ready, which fails
+# while the database is away. Not for the public network. Needs a restart.
+# [health]
+# listen = "127.0.0.1:8080"
 
 [telemetry]
 log_filter = "info"

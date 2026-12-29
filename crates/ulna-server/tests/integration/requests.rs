@@ -149,6 +149,64 @@ fn ignores_what_cannot_be_trusted() {
     }
 }
 
+fn status_query(identifier: u8, attributes: &[(AttributeType, &[u8])]) -> Vec<u8> {
+    let mut b = RequestBuilder::status_server(identifier, [identifier; 16]);
+    for (kind, value) in attributes {
+        b.attribute(*kind, value).unwrap();
+    }
+    b.finish(SECRET.as_bytes())
+}
+
+#[test]
+fn status_replies_carry_nothing_but_a_signature() {
+    let s = start("address = \"127.0.0.1\"");
+    let socket = client(s.address);
+    let query = status_query(
+        9,
+        &[
+            (AttributeType::USER_NAME, b"nemo"),
+            (AttributeType::PROXY_STATE, b"one"),
+        ],
+    );
+    socket.send(&query).unwrap();
+    let bytes = recv(&socket);
+    let reply = Packet::parse(&bytes).unwrap();
+    assert_eq!((reply.code, reply.identifier), (Code::ACCESS_ACCEPT, 9));
+    assert_eq!(
+        verify_response(&reply, &[9; 16], SECRET.as_bytes()),
+        Ok(MessageAuthenticator::Valid)
+    );
+    assert_eq!(reply.attributes().unwrap().iter().count(), 1);
+}
+
+#[test]
+fn unsigned_status_queries_are_ignored() {
+    // Even where Access-Request needs no signature.
+    let s = start("address = \"127.0.0.1\"\nrequire_message_authenticator = false");
+    let mut missing = unsigned(1, &[]);
+    missing[0] = 12;
+    let mut malformed = unsigned(2, &[1, 1]);
+    malformed[0] = 12;
+    let mut forged = status_query(3, &[]);
+    *forged.last_mut().unwrap() ^= 1;
+    assert_ignored(s.address, &[missing, malformed, forged]);
+}
+
+#[test]
+fn status_server_can_be_turned_off() {
+    let off = "status_server = false";
+    let s = start(&format!("address = \"127.0.0.1\"\n{off}"));
+    assert_ignored(s.address, &[status_query(1, &[])]);
+    let text = config("\"127.0.0.1:0\"", "address = \"127.0.0.1\"");
+    fs::write(
+        &s.path,
+        text.replacen("[telemetry]", &format!("{off}\n[telemetry]"), 1),
+    )
+    .unwrap();
+    let mut server = Server::start(&s.path);
+    assert_ignored(server.wait_for_address(), &[status_query(1, &[])]);
+}
+
 #[test]
 fn ignores_unknown_clients() {
     let mut s = start("address = \"127.0.0.9\"");

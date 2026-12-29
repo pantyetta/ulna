@@ -8,7 +8,7 @@ use std::{
 use secrecy::SecretString;
 use serde::{Deserialize, Deserializer, de::Error as _};
 
-use super::{Server, Telemetry};
+use super::{HealthEndpoint, Server, Telemetry, default_true};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -16,6 +16,7 @@ pub(super) struct RawConfig {
     pub server: Server,
     #[serde(default)]
     pub telemetry: Telemetry,
+    pub health: Option<HealthEndpoint>,
     pub database: Option<RawDatabase>,
     pub eap: Option<RawEap>,
     #[serde(default)]
@@ -37,6 +38,8 @@ pub(super) struct RawClient {
     pub require_message_authenticator: bool,
     #[serde(default)]
     pub mac_authentication: bool,
+    #[serde(default = "default_true")]
+    pub status_server: bool,
 }
 
 #[derive(Deserialize)]
@@ -124,8 +127,4 @@ fn default_timeout_ms() -> NonZeroU64 {
 
 fn default_fragment_size() -> usize {
     1024
-}
-
-fn default_true() -> bool {
-    true
 }

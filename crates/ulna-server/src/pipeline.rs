@@ -4,6 +4,7 @@ mod dedup;
 mod discard;
 mod limiter;
 mod reply;
+mod status;
 
 use std::{net::SocketAddr, sync::Arc, time::Instant};
 
@@ -21,10 +22,12 @@ use self::{
     dedup::{Dedup, Key, Lookup, Ticket},
     discard::Discard,
     limiter::Limiter,
+    status::Status,
 };
 use crate::{
     config::{Client, Config, SharedConfig},
     eap::{Answer, EapError, EapHandler},
+    health::Health,
     listener::socket::{Peer, Socket},
 };
 
@@ -35,6 +38,7 @@ pub struct Pipeline {
     metrics: Metrics,
     dedup: Dedup,
     limiter: Limiter,
+    status: Status,
     /// Shared with EAP, so that the limit on hashing covers both.
     authenticator: Arc<PasswordAuthenticator>,
     pub(crate) eap: EapHandler,
@@ -54,11 +58,12 @@ struct Request {
 
 impl Pipeline {
     #[must_use]
-    pub fn new(config: SharedConfig, metrics: Metrics) -> Self {
+    pub fn new(config: SharedConfig, health: Arc<Health>, metrics: Metrics) -> Self {
         let authenticator = Arc::new(PasswordAuthenticator::new());
         Self {
             config,
             limiter: Limiter::new(metrics.clone()),
+            status: Status::new(health),
             eap: EapHandler::new(metrics.clone(), Arc::clone(&authenticator)),
             metrics,
             authenticator,
@@ -85,6 +90,13 @@ impl Pipeline {
             self.metrics.discard("unknown", reason);
             return;
         };
+        // No span either: they come all the time and would bury the others.
+        if let Ok(packet) = Packet::parse(datagram)
+            && packet.code == Code::STATUS_SERVER
+        {
+            self.answer_status(&packet, &config, &client, socket, peer, received);
+            return;
+        }
         // A known State continues a trace. It is not verified yet, but it cannot
         // be guessed, and nothing else is done with it here.
         let trace = Packet::parse(datagram)
@@ -122,6 +134,32 @@ impl Pipeline {
         if let Err(reason) = self.admit(request, listener, trace.is_some()) {
             self.discard(&client, reason);
         }
+    }
+
+    fn answer_status(
+        &self,
+        packet: &Packet<'_>,
+        config: &Config,
+        client: &Client,
+        socket: &Arc<Socket>,
+        peer: Peer,
+        received: Instant,
+    ) {
+        self.metrics.request(&client.name, code_name(packet.code));
+        let source = peer.address.ip();
+        let reply = match self.status.answer(packet, config, client, source, received) {
+            Ok(reply) => reply,
+            Err(reason) => return self.discard(client, reason),
+        };
+        let code = code_name(Code::ACCESS_ACCEPT);
+        let method = "status_server";
+        (self.metrics).response(&client.name, code, method, received.elapsed());
+        let socket = Arc::clone(socket);
+        self.tasks.spawn(async move {
+            if let Err(error) = socket.send(&reply, &peer).await {
+                tracing::warn!(%error, "cannot send a reply");
+            }
+        });
     }
 
     /// Verifies a request and starts processing it.

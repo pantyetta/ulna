@@ -9,6 +9,7 @@ pub mod metric {
     pub const SERVER_REQUEST_DURATION: &str = "radius.server.request.duration";
     pub const SERVER_DISCARDS: &str = "radius.server.discards";
     pub const SERVER_DUPLICATES: &str = "radius.server.duplicates";
+    pub const SERVER_READY: &str = "radius.server.ready";
     pub const SERVER_INFLIGHT: &str = "radius.server.inflight";
     pub const AUTH_DURATION: &str = "radius.auth.duration";
     pub const EAP_SESSIONS: &str = "radius.eap.sessions";

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use opentelemetry::{
     KeyValue, global,
-    metrics::{Counter, Histogram, UpDownCounter},
+    metrics::{Counter, Gauge, Histogram, UpDownCounter},
 };
 
 use crate::names::metric;
@@ -25,6 +25,7 @@ pub struct Metrics {
     discards: Counter<u64>,
     duplicates: Counter<u64>,
     inflight: UpDownCounter<i64>,
+    ready: Gauge<u64>,
     request_duration: Histogram<f64>,
     auth_duration: Histogram<f64>,
     eap_sessions: UpDownCounter<i64>,
@@ -58,6 +59,10 @@ impl Metrics {
             inflight: meter
                 .i64_up_down_counter(metric::SERVER_INFLIGHT)
                 .with_description("Requests being processed")
+                .build(),
+            ready: meter
+                .u64_gauge(metric::SERVER_READY)
+                .with_description("1 if the server can authenticate, otherwise 0")
                 .build(),
             eap_sessions: meter
                 .i64_up_down_counter(metric::EAP_SESSIONS)
@@ -124,6 +129,10 @@ impl Metrics {
 
     pub fn eap_sessions(&self, change: i64) {
         self.eap_sessions.add(change, &[]);
+    }
+
+    pub fn ready(&self, ready: bool) {
+        self.ready.record(ready.into(), &[]);
     }
 
     pub fn inflight(&self, change: i64) {

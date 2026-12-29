@@ -17,7 +17,12 @@ use self::{
     reload::Reloader,
     signals::{Signal, Signals},
 };
-use crate::{config::Config, listener::Listeners, pipeline::Pipeline};
+use crate::{
+    config::Config,
+    health::{Health, HealthListener},
+    listener::Listeners,
+    pipeline::Pipeline,
+};
 
 const REQUEST_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 const TELEMETRY_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
@@ -46,16 +51,31 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
         log_filter: config.telemetry.log_filter.clone(),
     })?;
     log_warnings(&config);
-    probe_database(Arc::clone(&config));
 
     let clients = config.clients().len();
     let current = Arc::new(ArcSwap::new(Arc::clone(&config)));
     let metrics = Metrics::new();
-    let pipeline = Arc::new(Pipeline::new(Arc::clone(&current), metrics.clone()));
+    let health = Arc::new(Health::new(&config));
+    let pipeline = Pipeline::new(Arc::clone(&current), Arc::clone(&health), metrics.clone());
+    let pipeline = Arc::new(pipeline);
     tokio::spawn(sweep(Arc::clone(&pipeline)));
     let mut listeners = Listeners::new(pipeline);
     listeners.switch(listeners.prepare(&config.server.listen)?);
-    let reloader = Reloader::new(path, config, current, metrics);
+    if let Some(endpoint) = &config.health {
+        let listener = HealthListener::bind(endpoint.listen).await.map_err(|e| {
+            format!(
+                "cannot listen on {} for health checks: {e}",
+                endpoint.listen
+            )
+        })?;
+        tokio::spawn(listener.serve(Arc::clone(&health)));
+    }
+    tokio::spawn({
+        let (health, current, metrics) =
+            (Arc::clone(&health), Arc::clone(&current), metrics.clone());
+        async move { health.watch(current, metrics).await }
+    });
+    let reloader = Reloader::new(path, config, current, Arc::clone(&health), metrics);
     tracing::info!(clients, "started");
 
     while signals.next().await == Signal::Reload {
@@ -63,6 +83,7 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
     }
 
     tracing::info!("stopping");
+    health.stop();
     listeners.shutdown(REQUEST_SHUTDOWN_TIMEOUT).await;
     stop_telemetry(telemetry).await
 }
@@ -80,22 +101,6 @@ fn log_warnings(config: &Config) {
     for warning in config.warnings() {
         tracing::warn!("{warning}");
     }
-}
-
-/// Reports a database that does not work before somebody needs it. The server
-/// runs anyway: the database may come back.
-fn probe_database(config: Arc<Config>) {
-    tokio::spawn(async move {
-        let Some(database) = &config.directory.database else {
-            return;
-        };
-        match database.probe().await {
-            Ok(()) => tracing::info!("database ready"),
-            Err(error) => {
-                tracing::error!(%error, "database not ready: users in it get no reply");
-            }
-        }
-    });
 }
 
 /// Forgets what clients never came back for.

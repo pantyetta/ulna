@@ -5,6 +5,7 @@ pub mod cli;
 mod config;
 mod directory;
 mod eap;
+mod health;
 mod listener;
 mod pipeline;
 mod server;
