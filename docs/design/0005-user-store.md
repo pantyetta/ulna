@@ -82,8 +82,8 @@ ulna-server    directory.rs       設定ファイルとDBを1つに見せる
 
 ## 7. 後で決めること
 
-- `[[clients]]` をDBに置くこと。共有シークレットが入るので別に考える
-- VLANなど、ユーザーごとに返す属性
+- `[[clients]]` をDBに置くこと → [0014](0014-clients-in-the-database.md)
+- VLAN以外の、ユーザーごとに返す属性
 - RadSec
 
 ## 8. テスト
