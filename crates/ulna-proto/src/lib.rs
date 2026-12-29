@@ -1,1 +1,22 @@
 //! RADIUS packet and attribute codec. No I/O, no async.
+//!
+//! Receiving: [`Packet::parse`], then [`Packet::attributes`], then
+//! [`Attributes::verify_message_authenticator`]. Replying: [`ResponseBuilder`].
+
+pub mod attribute;
+mod crypto;
+mod packet;
+mod password;
+mod response;
+
+pub use attribute::{AttributeType, Attributes, MalformedAttributes};
+pub use packet::{Authenticator, Code, IntegrityError, MessageAuthenticator, Packet, PacketError};
+pub use password::{PasswordError, decrypt_user_password, encrypt_user_password};
+pub use response::{BuildError, RequestBuilder, ResponseBuilder, verify_response};
+
+/// Code, Identifier, Length and Authenticator.
+pub const HEADER_LEN: usize = 20;
+/// RFC 2865 section 3.
+pub const MAX_PACKET_LEN: usize = 4096;
+/// The one-octet Length covers Type, Length and Value.
+pub const MAX_VALUE_LEN: usize = 253;
