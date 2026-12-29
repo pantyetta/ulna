@@ -2,7 +2,7 @@
 
 /// Why a packet got no reply. The value is a metric label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Discard {
+pub enum Discard {
     UnknownClient,
     MalformedPacket,
     UnsupportedCode,
@@ -24,6 +24,19 @@ pub(super) enum Discard {
 }
 
 impl Discard {
+    /// Whether the client is at fault in a way that nobody behind it can cause.
+    /// RadSec connections do not survive that (design 0018 section 4).
+    pub const fn is_violation(self) -> bool {
+        matches!(
+            self,
+            Self::MalformedPacket
+                | Self::MalformedAttributes
+                | Self::MissingMessageAuthenticator
+                | Self::InvalidMessageAuthenticator
+                | Self::InvalidRequestAuthenticator
+        )
+    }
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::UnknownClient => "unknown_client",

@@ -20,6 +20,7 @@ pub(super) struct RawConfig {
     pub health: Option<HealthEndpoint>,
     pub database: Option<RawDatabase>,
     pub accounting: Option<RawAccounting>,
+    pub radsec: Option<RawRadSec>,
     pub eap: Option<RawEap>,
     #[serde(default)]
     pub clients: Vec<RawClient>,
@@ -59,6 +60,7 @@ pub(super) struct RawDatabase {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawAccounting {
+    #[serde(default)]
     pub listen: Vec<SocketAddr>,
     pub keep_days: i32,
     pub interim_interval: Option<u32>,
@@ -66,6 +68,33 @@ pub(super) struct RawAccounting {
     pub max_inflight: NonZeroUsize,
     #[serde(default = "default_accounting_connections")]
     pub max_connections: NonZeroU32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawRadSec {
+    pub listen: Vec<SocketAddr>,
+    pub certificate_file: PathBuf,
+    pub private_key_file: PathBuf,
+    pub client_ca_file: PathBuf,
+    #[serde(default)]
+    pub crl_files: Vec<PathBuf>,
+    #[serde(default = "default_radsec_connections")]
+    pub max_connections: NonZeroUsize,
+    #[serde(default)]
+    pub clients: Vec<RawRadSecClient>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawRadSecClient {
+    pub name: String,
+    pub certificate_name: String,
+    pub address: Option<String>,
+    #[serde(default)]
+    pub mac_authentication: bool,
+    #[serde(default = "default_true")]
+    pub status_server: bool,
 }
 
 #[derive(Deserialize)]
@@ -143,6 +172,10 @@ fn default_accounting_connections() -> NonZeroU32 {
 
 fn default_accounting_inflight() -> NonZeroUsize {
     const { NonZeroUsize::new(1024).unwrap() }
+}
+
+fn default_radsec_connections() -> NonZeroUsize {
+    const { NonZeroUsize::new(4096).unwrap() }
 }
 
 /// Clients commonly wait for 3 to 5 seconds.

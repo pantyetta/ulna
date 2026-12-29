@@ -33,6 +33,11 @@ description = "Test ulna and ulna-api with PostgreSQL in a container"
 depends = ["toolchain"]
 run = "scripts/test-database.sh"
 
+[tasks.test-radsecproxy]
+description = "Test RadSec with another implementation in a container"
+depends = ["toolchain"]
+run = "scripts/test-radsecproxy.sh"
+
 [tasks.deny]
 description = "Check dependency licenses, advisories and sources"
 depends = ["toolchain"]

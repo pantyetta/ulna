@@ -2,7 +2,7 @@
 
 Rust製のRADIUSサーバー。開発中。PAP、CHAP、MS-CHAP-V2、EAP-TLS、EAP-TTLS、PEAP(TLSは1.2と1.3)、EAP-MD5と、スイッチからのMAC認証ができる。
 
-ユーザーとNASは設定ファイルかPostgreSQLに置け、VLANを割り当てられる。接続の履歴(Accounting)をPostgreSQLに残せる。
+ユーザーとNASは設定ファイルかPostgreSQLに置け、VLANを割り当てられる。接続の履歴(Accounting)をPostgreSQLに残せる。RADIUSの通信はTLSで暗号化できる(RadSec)。
 
 - 個人情報の扱い(GDPR): [設計書0017](docs/design/0017-personal-data.md)
 - 設計: [docs/design/](docs/design/)
@@ -24,6 +24,7 @@ mise bootstrap packages apply   # rustup、radclientなど。hostにaptで入る
 mise install
 mise run check   # ふだんの確認
 mise run test-database    # DBを使うテスト。podmanが必要
+mise run test-radsecproxy # RadSecを別の実装と試す。同上
 mise run test-packaging   # コンテナとsystemdのテスト。同上
 mise run run     # サーバーの起動
 ```
@@ -50,6 +51,10 @@ ulna --config ulna.toml --check   # 設定の確認だけ
 ulna --config ulna.toml           # 起動
 kill -HUP <PID>                   # 無停止で再読み込み。間違いがあれば今の設定のまま動く
 ```
+
+### RadSec
+
+管理用のVLANの外にあるNASや、IPアドレスの変わるNASには、TLSを使うRadSecを勧める。NASは証明書の名前で見分ける。設定と、UDPから移す手順は [設計書0018](docs/design/0018-radsec.md)。証明書とCRLを新しくしたら、再読み込みする。
 
 ### 管理用のAPI
 

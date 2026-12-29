@@ -47,6 +47,10 @@ certificate_name = "ap-1.example.com"  # NASの証明書のsubjectAltName(DNS)
 
 接続は長く続くので、つないだときだけでは足りない。**設定が変わった後の最初のパケットと、30秒ごとに**、上のすべてを確かめ直す。証明書の期限切れ、失効、NASの削除で、つながっていても切れる。
 
+### 履歴の名前
+
+EAPの中の名前は、暗号化してNASに預ける([0016](0016-accounting.md) §5)。その鍵を `private_key_file` から作るので、Accountingを受けるサーバーが認証したサーバーと違うなら、**同じ秘密鍵を使う**。証明書を更新しても秘密鍵を替えなければ続けて読める。読めないときは、履歴にある名前を残し、なければNASの送る名前を書く。
+
 ## 4. 接続の扱い
 
 | 起きたこと | 動作 |
@@ -78,6 +82,8 @@ certificate_name = "ap-1.example.com"  # NASの証明書のsubjectAltName(DNS)
 
 - **RADIUS/DTLS。** 使っているTLSの実装(rustls)が対応していない。後継の草案はサーバーに両方を求めるので、草案には完全には準拠しない。
 - **TLS-PSK。** 同じ理由。RFC 6614では任意、草案では必須。
+- 1台のNASが開く接続の数の制限。上限は全体で数える。
+- 断るときのTLSの警告 `access_denied`。TLSの接続を閉じるだけ。理由はサーバーのログに出る。
 - 証明書のフィンガープリントでの許可、サーバーの自動発見(RFC 7585)、RADIUS/1.1(RFC 9765)、他のサーバーへの中継。
 - 証明書の発行と配布。管理用サービスなど、別の仕組みで行う。
 
@@ -95,4 +101,4 @@ ulna-server  listener.rs                    UDPとTCPの待ち受け
 
 ## 9. テスト
 
-本物のulnaに、TLSの上で直接パケットを送る。途中で切れた、またはつながったパケット、壊れたパケット、認められない証明書、再読み込みでの失効。既存の実装との確認には [radsecproxy](https://radsecproxy.github.io/) を使い、`radclient` と `eapol_test` を中継させる。
+本物のulnaに、TLSの上で直接パケットを送る。途中で切れた、またはつながったパケット、壊れたパケット、認められない証明書、再読み込みでの失効。既存の実装との確認には [radsecproxy](https://radsecproxy.github.io/) を使い、`radclient` と `eapol_test` を中継させる(`mise run test-radsecproxy`)。

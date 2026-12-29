@@ -2783,12 +2783,14 @@ dependencies = [
  "opentelemetry-proto",
  "rcgen",
  "rpassword",
+ "rustls",
  "secrecy",
  "serde",
  "socket2",
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-rustls",
  "tokio-stream",
  "tokio-util",
  "toml",
@@ -2799,6 +2801,7 @@ dependencies = [
  "ulna-eap",
  "ulna-proto",
  "ulna-telemetry",
+ "x509-parser",
  "zeroize",
 ]
 

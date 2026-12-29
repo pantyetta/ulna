@@ -1,5 +1,7 @@
 //! From the file to a usable configuration, reading the files it names.
 
+mod radsec;
+
 use std::{
     collections::HashSet,
     fs,
@@ -8,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
 use ulna_auth::{Credential, Device, Devices, MacAddress, StaticStore, User, VlanId};
 use ulna_database::{Database, Keys, Options, UrlError};
@@ -31,7 +34,8 @@ use crate::{
 pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String>> {
     let mut problems = Vec::new();
 
-    if raw.server.listen.is_empty() {
+    // RadSec takes everything on one port.
+    if raw.server.listen.is_empty() && raw.radsec.is_none() {
         problems.push("server.listen is empty".into());
     }
     let mut addresses = HashSet::new();
@@ -42,7 +46,7 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
         }
     }
     if let Some(accounting) = &raw.accounting {
-        if accounting.listen.is_empty() {
+        if accounting.listen.is_empty() && raw.radsec.is_none() {
             problems.push("accounting.listen is empty".into());
         }
         if raw.database.is_none() {
@@ -65,9 +69,8 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
     for client in raw.clients {
         let name = client.name.clone();
         match client.validate(base) {
-            Ok(client) => {
-                let network = client.network;
-                if !clients.insert(client) {
+            Ok((network, client)) => {
+                if !clients.insert(network, client) {
                     problems.push(format!(
                         "client {name:?}: {network} is already used by another client"
                     ));
@@ -77,6 +80,14 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
         }
         if !names.insert(name.clone()) {
             problems.push(format!("client {name:?} is defined twice"));
+        }
+    }
+
+    let mut radsec = None;
+    if let Some(raw) = raw.radsec {
+        match raw.validate(base, &mut clients) {
+            Ok(valid) => radsec = Some(valid),
+            Err(found) => problems.extend(found.into_iter().map(|e| format!("radsec: {e}"))),
         }
     }
 
@@ -139,6 +150,7 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
                 database,
             },
             accounting,
+            radsec,
             eap,
             clients,
             client_keys,
@@ -149,22 +161,21 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
 }
 
 impl RawClient {
-    fn validate(self, base: &Path) -> Result<Client, String> {
+    fn validate(self, base: &Path) -> Result<(IpNet, Client), String> {
         let network = parse_network(&self.address)?;
         let secret: SecretSlice<u8> = match (self.secret, self.secret_file) {
             (Some(s), None) => s.0.expose_secret().as_bytes().to_vec().into(),
             (None, Some(file)) => read_secret("secret_file", &base.join(file))?,
             _ => return Err("set exactly one of secret and secret_file".into()),
         };
-        Client {
+        let client = Client {
             name: self.name,
-            network,
             secret,
             require_message_authenticator: self.require_message_authenticator,
             mac_authentication: self.mac_authentication,
             status_server: self.status_server,
-        }
-        .validate()
+        };
+        Ok((network, client.validate()?))
     }
 }
 
@@ -235,14 +246,14 @@ impl RawEap {
         }
         let needs_certificate = self.methods.iter().any(|m| *m != RawMethod::Md5);
         let read_pem = |name: &str, file: &Option<PathBuf>| match file {
-            Some(file) => read_eap_file(base, name, file),
+            Some(file) => read_pem_file(base, name, file),
             None if needs_certificate => Err(format!("{name} is missing")),
             None => Ok(Zeroizing::default()),
         };
         let certificate = read_pem("certificate_file", &self.certificate_file)?;
         let private_key = read_pem("private_key_file", &self.private_key_file)?;
         let ocsp_response = (self.ocsp_response_file.iter())
-            .map(|file| read_eap_file(base, "ocsp_response_file", file))
+            .map(|file| read_pem_file(base, "ocsp_response_file", file))
             .next()
             .transpose()?;
         let server = ServerFiles {
@@ -283,9 +294,9 @@ impl RawEap {
 
 impl RawTls {
     fn validate(&self, base: &Path, server: &ServerFiles<'_>) -> Result<MethodConfig, String> {
-        let ca = read_eap_file(base, "tls.client_ca_file", &self.client_ca_file)?;
+        let ca = read_pem_file(base, "tls.client_ca_file", &self.client_ca_file)?;
         let crls = (self.crl_files.iter())
-            .map(|file| read_eap_file(base, "tls.crl_files", file))
+            .map(|file| read_pem_file(base, "tls.crl_files", file))
             .collect::<Result<Vec<_>, _>>()?;
         let crls: Vec<_> = crls.iter().map(|c| c.as_slice()).collect();
         let client = ClientFiles {
@@ -328,7 +339,7 @@ fn parse_vlan(number: Option<i64>) -> Result<Option<VlanId>, String> {
 }
 
 /// May hold a private key.
-fn read_eap_file(base: &Path, name: &str, file: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
+fn read_pem_file(base: &Path, name: &str, file: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
     let path = base.join(file);
     fs::read(&path)
         .map(Zeroizing::new)

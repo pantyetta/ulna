@@ -18,6 +18,11 @@ impl Code {
     pub const ACCOUNTING_RESPONSE: Self = Self(5);
     pub const ACCESS_CHALLENGE: Self = Self(11);
     pub const STATUS_SERVER: Self = Self(12);
+    /// RFC 5176
+    pub const DISCONNECT_REQUEST: Self = Self(40);
+    pub const COA_REQUEST: Self = Self(43);
+    /// RFC 7930
+    pub const PROTOCOL_ERROR: Self = Self(52);
 }
 
 pub type Authenticator = [u8; 16];

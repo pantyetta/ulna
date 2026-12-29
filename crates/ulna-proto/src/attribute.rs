@@ -46,6 +46,8 @@ impl AttributeType {
     /// RFC 3576.
     pub const ERROR_CAUSE: Self = Self(101);
     pub const NAS_IPV6_ADDRESS: Self = Self(95);
+    /// RFC 6929. The value begins with an extended type.
+    pub const EXTENDED_1: Self = Self(241);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

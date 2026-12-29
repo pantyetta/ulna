@@ -34,6 +34,8 @@ pub struct Metrics {
     eap_sessions: UpDownCounter<i64>,
     accounting_records: Counter<u64>,
     accounting_ready: Gauge<u64>,
+    radsec_connections: UpDownCounter<i64>,
+    radsec_handshakes: Counter<u64>,
 }
 
 impl Metrics {
@@ -80,6 +82,14 @@ impl Metrics {
             accounting_ready: meter
                 .u64_gauge(metric::ACCOUNTING_READY)
                 .with_description("1 if the server can store reports, otherwise 0")
+                .build(),
+            radsec_connections: meter
+                .i64_up_down_counter(metric::RADSEC_CONNECTIONS)
+                .with_description("Open RadSec connections")
+                .build(),
+            radsec_handshakes: meter
+                .u64_counter(metric::RADSEC_HANDSHAKES)
+                .with_description("Attempts to open a RadSec connection")
                 .build(),
             auth_duration: meter
                 .f64_histogram(metric::AUTH_DURATION)
@@ -153,6 +163,15 @@ impl Metrics {
 
     pub fn accounting_ready(&self, ready: bool) {
         self.accounting_ready.record(ready.into(), &[]);
+    }
+
+    pub fn radsec_connections(&self, change: i64) {
+        self.radsec_connections.add(change, &[]);
+    }
+
+    pub fn radsec_handshake(&self, result: &'static str) {
+        self.radsec_handshakes
+            .add(1, &[KeyValue::new("result", result)]);
     }
 
     pub fn ready(&self, ready: bool) {

@@ -2,21 +2,20 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    net::SocketAddr,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
 use ulna_proto::Authenticator;
 
+use super::origin::Path;
+
 /// RFC 5080: no less than 5 seconds and no more than 30.
 const KEEP_REPLIES: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Key {
-    /// The receiving socket.
-    pub listener: SocketAddr,
-    pub peer: SocketAddr,
+    pub path: Path,
     pub identifier: u8,
 }
 
@@ -154,10 +153,12 @@ mod tests {
     use super::*;
 
     fn key(identifier: u8) -> Key {
-        let address = "127.0.0.1:1".parse().unwrap();
+        let address: std::net::SocketAddr = "127.0.0.1:1".parse().unwrap();
         Key {
-            listener: address,
-            peer: address,
+            path: Path::Udp {
+                listener: address,
+                peer: address,
+            },
             identifier,
         }
     }

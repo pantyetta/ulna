@@ -27,3 +27,10 @@ jobs:
       - uses: jdx/mise-action@v3
       - run: mise bootstrap packages apply --yes   # radclient, podman
       - run: mise run test-packaging
+  radsecproxy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v3
+      - run: mise bootstrap packages apply --yes   # radclient, eapol_test, podman
+      - run: mise run test-radsecproxy

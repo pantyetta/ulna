@@ -1,50 +1,90 @@
 //! The set of listening sockets, which a reload may change.
 
+pub(crate) mod radsec;
 pub(crate) mod socket;
 
 use std::{collections::HashMap, io, net::SocketAddr, sync::Arc, time::Duration};
 
-use tokio::task::AbortHandle;
+use tokio::{net::TcpListener, task::AbortHandle};
 use ulna_proto::MAX_PACKET_LEN;
+use ulna_telemetry::metrics::Metrics;
 
 use self::socket::Socket;
-use crate::pipeline::Pipeline;
+use crate::{clients::StoredClients, config::SharedConfig, pipeline::Pipeline};
+
+/// Where to wait for clients.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Endpoint {
+    Udp(SocketAddr),
+    RadSec(SocketAddr),
+}
+
+impl std::fmt::Display for Endpoint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Udp(address) => write!(f, "{address}"),
+            Self::RadSec(address) => write!(f, "{address} for RadSec"),
+        }
+    }
+}
+
+enum Open {
+    Udp(SocketAddr, Socket),
+    RadSec(SocketAddr, TcpListener),
+}
+
+impl Open {
+    fn new(endpoint: Endpoint) -> io::Result<Self> {
+        Ok(match endpoint {
+            Endpoint::Udp(address) => Self::Udp(address, Socket::bind(address)?),
+            Endpoint::RadSec(address) => Self::RadSec(address, radsec::bind(address)?),
+        })
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
-#[error("cannot listen on {address}: {source}")]
+#[error("cannot listen on {endpoint}: {source}")]
 pub struct BindError {
-    address: SocketAddr,
+    endpoint: Endpoint,
     source: io::Error,
 }
 
 pub struct Listeners {
     pipeline: Arc<Pipeline>,
-    running: HashMap<SocketAddr, AbortHandle>,
+    radsec: Arc<radsec::Shared>,
+    running: HashMap<Endpoint, AbortHandle>,
 }
 
 /// Sockets that are open but not read yet.
 pub struct Prepared {
-    wanted: Vec<SocketAddr>,
-    opened: Vec<(SocketAddr, Socket)>,
+    wanted: Vec<Endpoint>,
+    opened: Vec<(Endpoint, Open)>,
 }
 
 impl Listeners {
     #[must_use]
-    pub fn new(pipeline: Arc<Pipeline>) -> Self {
+    pub fn new(
+        pipeline: Arc<Pipeline>,
+        config: SharedConfig,
+        stored_clients: Arc<StoredClients>,
+        metrics: Metrics,
+    ) -> Self {
+        let radsec = radsec::Shared::new(Arc::clone(&pipeline), config, stored_clients, metrics);
         Self {
             pipeline,
+            radsec: Arc::new(radsec),
             running: HashMap::new(),
         }
     }
 
     /// Opens the sockets that are missing. Changes nothing on failure.
-    pub fn prepare(&self, wanted: &[SocketAddr]) -> Result<Prepared, BindError> {
+    pub fn prepare(&self, wanted: &[Endpoint]) -> Result<Prepared, BindError> {
         let opened = wanted
             .iter()
             .filter(|a| !self.running.contains_key(a))
-            .map(|&address| match Socket::bind(address) {
-                Ok(socket) => Ok((address, socket)),
-                Err(source) => Err(BindError { address, source }),
+            .map(|&endpoint| match Open::new(endpoint) {
+                Ok(open) => Ok((endpoint, open)),
+                Err(source) => Err(BindError { endpoint, source }),
             })
             .collect::<Result<_, _>>()?;
         Ok(Prepared {
@@ -55,19 +95,30 @@ impl Listeners {
 
     /// Starts reading the new sockets and closes those no longer wanted.
     pub fn switch(&mut self, prepared: Prepared) {
-        for (address, socket) in prepared.opened {
-            if let Ok(bound) = socket.local_addr() {
-                tracing::info!(address = %bound, "listening");
-            }
-            let task = tokio::spawn(read(Arc::clone(&self.pipeline), address, Arc::new(socket)));
-            self.running.insert(address, task.abort_handle());
+        for (endpoint, open) in prepared.opened {
+            let task = match open {
+                Open::Udp(address, socket) => {
+                    if let Ok(bound) = socket.local_addr() {
+                        tracing::info!(address = %bound, "listening");
+                    }
+                    tokio::spawn(read(Arc::clone(&self.pipeline), address, Arc::new(socket)))
+                }
+                Open::RadSec(address, listener) => {
+                    if let Ok(bound) = listener.local_addr() {
+                        tracing::info!(address = %bound, "listening for RadSec");
+                    }
+                    tokio::spawn(radsec::accept(Arc::clone(&self.radsec), address, listener))
+                }
+            };
+            self.running.insert(endpoint, task.abort_handle());
         }
-        self.running.retain(|address, task| {
-            let keep = prepared.wanted.contains(address);
+        self.running.retain(|endpoint, task| {
+            let keep = prepared.wanted.contains(endpoint);
             if !keep {
-                // Requests already accepted keep the socket until answered.
+                // Requests already accepted keep the socket until answered, and
+                // connections stay open.
                 task.abort();
-                tracing::info!(%address, "no longer listening");
+                tracing::info!(address = %endpoint, "no longer listening");
             }
             keep
         });
@@ -78,6 +129,7 @@ impl Listeners {
         for task in self.running.values() {
             task.abort();
         }
+        self.radsec.stop.cancel();
         self.pipeline.tasks.close();
         if tokio::time::timeout(timeout, self.pipeline.tasks.wait())
             .await
@@ -96,7 +148,7 @@ async fn read(pipeline: Arc<Pipeline>, address: SocketAddr, socket: Arc<Socket>)
         match socket.recv(&mut buffer).await {
             Ok((len, peer)) => {
                 if let Some(datagram) = buffer.get(..len) {
-                    pipeline.receive(&socket, address, datagram, peer);
+                    pipeline.receive_datagram(&socket, address, datagram, peer);
                 }
             }
             Err(error) => {

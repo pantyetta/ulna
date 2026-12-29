@@ -14,6 +14,8 @@ pub mod metric {
     pub const AUTH_DURATION: &str = "radius.auth.duration";
     pub const ACCOUNTING_RECORDS: &str = "radius.accounting.records";
     pub const ACCOUNTING_READY: &str = "radius.accounting.ready";
+    pub const RADSEC_CONNECTIONS: &str = "radius.radsec.connections";
+    pub const RADSEC_HANDSHAKES: &str = "radius.radsec.handshakes";
     pub const EAP_SESSIONS: &str = "radius.eap.sessions";
     /// From the semantic conventions of OpenTelemetry.
     pub const HTTP_REQUEST_DURATION: &str = "http.server.request.duration";

@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    net::IpAddr,
+    net::SocketAddr,
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
@@ -25,7 +25,7 @@ pub(super) struct Status {
 /// are configured clients and nobody can use up the share of another.
 struct Recent {
     since: Instant,
-    queries: HashMap<IpAddr, u32>,
+    queries: HashMap<SocketAddr, u32>,
 }
 
 impl Status {
@@ -46,7 +46,7 @@ impl Status {
         code: Code,
         config: &Config,
         client: &Client,
-        source: IpAddr,
+        source: SocketAddr,
         now: Instant,
     ) -> Result<Vec<u8>, Discard> {
         if !(config.server.status_server && client.status_server) {
@@ -75,7 +75,7 @@ impl Status {
         Ok(ResponseBuilder::new(code, packet).finish(secret))
     }
 
-    fn admit(&self, source: IpAddr, now: Instant) -> bool {
+    fn admit(&self, source: SocketAddr, now: Instant) -> bool {
         let mut recent = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
         if now.saturating_duration_since(recent.since) >= WINDOW {
             recent.since = now;
@@ -95,7 +95,7 @@ mod tests {
     fn only_so_many_queries_are_answered() {
         let status = Status::new(Arc::default());
         let start = Instant::now() + WINDOW;
-        let [one, other] = [1, 2].map(|n| IpAddr::from([192, 0, 2, n]));
+        let [one, other] = [1, 2].map(|n| SocketAddr::from(([192, 0, 2, n], 0)));
         for _ in 0..MAX_PER_WINDOW {
             assert!(status.admit(one, start));
         }

@@ -146,10 +146,10 @@ fn build(rows: Vec<ClientRow>, keys: &Keys) -> Result<ClientTable, LoadError> {
                 continue;
             }
         };
-        let problem = match client(row, network, keys) {
+        let problem = match client(row, keys) {
             Ok(client) => {
                 short_secrets += usize::from(client.has_short_secret());
-                if table.insert(client) {
+                if table.insert(network, client) {
                     continue;
                 }
                 format!("{network} is already used by another client")
@@ -180,11 +180,10 @@ fn build(rows: Vec<ClientRow>, keys: &Keys) -> Result<ClientTable, LoadError> {
     Ok(table)
 }
 
-fn client(row: ClientRow, network: ipnet::IpNet, keys: &Keys) -> Result<Client, String> {
+fn client(row: ClientRow, keys: &Keys) -> Result<Client, String> {
     let secret = keys.decrypt(&row.name, &row.secret)?;
     Client {
         name: row.name,
-        network,
         secret,
         require_message_authenticator: row.require_message_authenticator,
         mac_authentication: row.mac_authentication,

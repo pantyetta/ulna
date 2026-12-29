@@ -2,41 +2,15 @@
 
 use std::{fs, net::SocketAddr, path::Path, process::Command};
 
-use rcgen::*;
 use tempfile::TempDir;
 
-use crate::server::Server;
+use crate::{
+    certificates::{ca, crl, leaf},
+    server::Server,
+};
 
 const SECRET: &str = "0123456789abcdef";
 pub const DEVICE: &str = "02:00:5e:00:53:01";
-
-struct Ca(Certificate, Issuer<'static, KeyPair>);
-
-fn ca(dir: &Path, name: &str) -> Ca {
-    let mut p = CertificateParams::default();
-    p.distinguished_name.push(DnType::CommonName, name);
-    p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-    p.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    let key = KeyPair::generate().unwrap();
-    let certificate = p.self_signed(&key).unwrap();
-    fs::write(dir.join(format!("{name}.pem")), certificate.pem()).unwrap();
-    Ca(certificate, Issuer::new(p, key))
-}
-
-fn leaf(dir: &Path, ca: &Ca, name: &str, serial: u64) {
-    let mut p = CertificateParams::new(vec![format!("{name}.example")]).unwrap();
-    p.distinguished_name.push(DnType::CommonName, name);
-    p.extended_key_usages = vec![
-        ExtendedKeyUsagePurpose::ServerAuth,
-        ExtendedKeyUsagePurpose::ClientAuth,
-    ];
-    p.serial_number = Some(serial.into());
-    let key = KeyPair::generate().unwrap();
-    // The CA is included so that messages need several fragments.
-    let chain = p.signed_by(&key, &ca.1).unwrap().pem() + &ca.0.pem();
-    fs::write(dir.join(format!("{name}.pem")), chain).unwrap();
-    fs::write(dir.join(format!("{name}.key")), key.serialize_pem()).unwrap();
-}
 
 /// Certificates in a directory: good, revoked and stranger (another CA).
 pub fn setup(telemetry: &str) -> (TempDir, Server, SocketAddr) {
@@ -47,24 +21,7 @@ pub fn setup(telemetry: &str) -> (TempDir, Server, SocketAddr) {
     leaf(d, &own, "good", 2);
     leaf(d, &own, "revoked", 3);
     leaf(d, &other, "stranger", 4);
-    let crl = CertificateRevocationListParams {
-        this_update: date_time_ymd(2020, 1, 1),
-        next_update: date_time_ymd(2100, 1, 1),
-        crl_number: 1.into(),
-        issuing_distribution_point: None,
-        revoked_certs: vec![RevokedCertParams {
-            serial_number: 3.into(),
-            revocation_time: date_time_ymd(2020, 1, 1),
-            reason_code: None,
-            invalidity_date: None,
-        }],
-        key_identifier_method: KeyIdMethod::Sha256,
-    };
-    fs::write(
-        d.join("ca.crl"),
-        crl.signed_by(&own.1).unwrap().pem().unwrap(),
-    )
-    .unwrap();
+    crl(d, &own, &[3]);
     let hash = ulna_auth::hash_password(b"wonderland").unwrap();
     let nt = ulna_auth::nt_hash("wonderland").unwrap();
     let config = format!(

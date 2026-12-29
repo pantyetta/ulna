@@ -9,6 +9,7 @@
 
 mod accounting;
 mod authentication;
+mod certificates;
 mod clients;
 mod database;
 mod eap_peap;
@@ -20,6 +21,7 @@ mod mac_authentication;
 mod migrations;
 mod ms_chap;
 mod radclient;
+mod radsec;
 mod reload;
 mod requests;
 mod server;

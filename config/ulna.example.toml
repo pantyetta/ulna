@@ -28,6 +28,23 @@ secret = "example-only-do-not-use"
 require_message_authenticator = true
 # mac_authentication = true   # for switches; see `devices` below
 
+# RADIUS inside TLS (RFC 6614). Hides user names and everything else, and knows
+# a client by its certificate, wherever it is. With it, server.listen may be [].
+# [radsec]
+# listen = ["0.0.0.0:2083"]            # TCP; takes accounting, too
+# certificate_file = "radsec.pem"      # then its intermediates
+# private_key_file = "radsec.key"
+# client_ca_file = "nas-ca.pem"        # who issues certificates to the clients
+# crl_files = ["nas-ca.crl"]           # refuses everyone once out of date
+# max_connections = 4096
+#
+# [[radsec.clients]]
+# name = "ap-1"
+# certificate_name = "ap-1.example.com"   # a DNS name in its certificate, or
+#                                      # "*.example.com" for all of them
+# address = "192.0.2.0/24"             # optional: only from here
+# mac_authentication = true
+
 # Users and devices in PostgreSQL, in tables made by `ulna database migrate`.
 # Read for each authentication, so changes need no reload. Those in this file come first.
 # [database]

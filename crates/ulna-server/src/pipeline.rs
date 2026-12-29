@@ -1,15 +1,17 @@
-//! From a received datagram to its reply (design 0002).
+//! From a received packet to its reply (design 0002).
 
 mod accounting;
 mod authentication;
 mod dedup;
 mod discard;
 mod limiter;
+mod origin;
 mod reply;
 mod status;
 
 use std::{net::SocketAddr, sync::Arc, time::Instant};
 
+use secrecy::ExposeSecret;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, Span, field};
 use ulna_auth::PasswordAuthenticator;
@@ -18,10 +20,11 @@ use ulna_telemetry::{metrics::Metrics, names};
 
 use self::{
     dedup::{Dedup, Key, Lookup, Ticket},
-    discard::Discard,
     limiter::Limiter,
+    origin::Service,
     status::Status,
 };
+pub use self::{discard::Discard, origin::Origin};
 use crate::{
     clients::{Client, StoredClients, find},
     config::{Config, SharedConfig},
@@ -64,12 +67,22 @@ impl Lane {
 
 /// A request on its way to a reply.
 struct Request {
-    datagram: Vec<u8>,
+    packet: Vec<u8>,
     received: Instant,
     config: Arc<Config>,
     client: Arc<Client>,
-    socket: Arc<Socket>,
-    peer: Peer,
+    origin: Origin,
+}
+
+impl Request {
+    /// What the key of the Class attribute comes from: something that others do
+    /// not know, unlike the shared secret of RadSec.
+    fn class_secret(&self) -> &[u8] {
+        match &self.config.radsec {
+            Some(radsec) if self.origin.is_radsec() => radsec.private_key.expose_secret(),
+            _ => self.client.secret.expose_secret(),
+        }
+    }
 }
 
 impl Pipeline {
@@ -95,14 +108,13 @@ impl Pipeline {
     }
 
     /// Handles one datagram. Never waits: authentication runs in its own task.
-    pub fn receive(
+    pub fn receive_datagram(
         self: &Arc<Self>,
         socket: &Arc<Socket>,
         listener: SocketAddr,
         datagram: &[u8],
         peer: Peer,
     ) {
-        let received = Instant::now();
         // One snapshot for the whole request, whatever is reloaded meanwhile.
         let config = self.config.load_full();
         let tables = [&config.clients, &*self.stored_clients.table()];
@@ -113,38 +125,62 @@ impl Pipeline {
             self.metrics.discard("unknown", reason);
             return;
         };
-        let request = Request {
-            datagram: datagram.to_vec(),
-            received,
-            config,
-            client: Arc::clone(&client),
+        let origin = Origin::Udp {
             socket: Arc::clone(socket),
+            listener,
             peer,
         };
+        // Whatever is wrong with it, the next datagram is not affected.
+        let _ = self.receive(datagram.to_vec(), config, client, origin);
+    }
+
+    /// Handles one packet of a known client. Never waits either. An error means
+    /// that there will be no reply, and is recorded already.
+    pub fn receive(
+        self: &Arc<Self>,
+        packet: Vec<u8>,
+        config: Arc<Config>,
+        client: Arc<Client>,
+        origin: Origin,
+    ) -> Result<(), Discard> {
+        let request = Request {
+            packet,
+            received: Instant::now(),
+            config,
+            client: Arc::clone(&client),
+            origin,
+        };
+        let result = self.handle(request);
+        if let Err(reason) = result {
+            self.metrics.discard(&client.name, reason.as_str());
+        }
+        result
+    }
+
+    fn handle(self: &Arc<Self>, request: Request) -> Result<(), Discard> {
         // No span either: they come all the time and would bury the others.
-        if let Ok(packet) = Packet::parse(datagram)
+        if let Ok(packet) = Packet::parse(&request.packet)
             && packet.code == Code::STATUS_SERVER
         {
-            let code = match request.config.accounting_on(listener) {
-                Some(_) => Code::ACCOUNTING_RESPONSE,
-                None => Code::ACCESS_ACCEPT,
-            };
-            self.answer_status(&packet, code, &request);
-            return;
+            let reply = self.answer_status(&packet, &request)?;
+            self.send_later(request, reply);
+            return Ok(());
         }
         // A known State continues a trace. It is not verified yet, but it cannot
         // be guessed, and nothing else is done with it here.
-        let trace = Packet::parse(datagram)
+        let trace = Packet::parse(&request.packet)
             .ok()
             .and_then(|p| p.attributes().ok())
             .and_then(|a| self.eap.trace_of(&a));
+        let peer = request.origin.peer();
         let span = tracing::info_span!(
             names::span::REQUEST,
             otel.kind = "server",
-            radius.client = client.name,
-            network.peer.address = %peer.address.ip(),
+            radius.client = request.client.name,
+            network.peer.address = %peer.ip(),
             // Signed, because unsigned numbers arrive as text.
-            network.peer.port = i64::from(peer.address.port()),
+            network.peer.port = i64::from(peer.port()),
+            network.transport = request.origin.transport(),
             radius.request.code = field::Empty,
             radius.response.code = field::Empty,
             radius.discard.reason = field::Empty,
@@ -162,81 +198,111 @@ impl Pipeline {
             trace.adopt(&span);
         }
         let _entered = span.entered();
-        if let Err(reason) = self.admit(request, listener, trace.is_some()) {
-            self.discard(&client, reason);
+        let result = self.admit(request, trace.is_some());
+        if let Err(reason) = result {
+            note_discard(reason);
         }
+        result
     }
 
-    fn answer_status(&self, packet: &Packet<'_>, code: Code, request: &Request) {
-        let (client, received) = (&request.client, request.received);
+    fn answer_status(&self, packet: &Packet<'_>, request: &Request) -> Result<Arc<[u8]>, Discard> {
+        let client = &request.client;
         self.metrics.request(&client.name, code_name(packet.code));
-        let source = request.peer.address.ip();
-        let answer = (self.status).answer(packet, code, &request.config, client, source, received);
-        let reply = match answer {
-            Ok(reply) => reply,
-            Err(reason) => return self.discard(client, reason),
-        };
-        let method = "status_server";
-        (self.metrics).response(&client.name, code_name(code), method, received.elapsed());
-        let (socket, peer) = (Arc::clone(&request.socket), request.peer);
+        let code = request.origin.status_code(&request.config);
+        let reply = self
+            .status
+            .answer(
+                packet,
+                code,
+                &request.config,
+                client,
+                request.origin.asker(),
+                request.received,
+            )
+            .inspect_err(|reason| tracing::debug!(reason = reason.as_str(), "discarded"))?;
+        let took = request.received.elapsed();
+        (self.metrics).response(&client.name, code_name(code), "status_server", took);
+        Ok(reply.into())
+    }
+
+    /// For replies that are ready at once.
+    fn send_later(&self, request: Request, reply: Arc<[u8]>) {
         self.tasks.spawn(async move {
-            if let Err(error) = socket.send(&reply, &peer).await {
+            if let Err(error) = request.origin.send(reply).await {
                 tracing::warn!(%error, "cannot send a reply");
             }
         });
     }
 
     /// Verifies a request and starts processing it.
-    fn admit(
-        self: &Arc<Self>,
-        request: Request,
-        listener: SocketAddr,
-        continues: bool,
-    ) -> Result<(), Discard> {
+    fn admit(self: &Arc<Self>, request: Request, continues: bool) -> Result<(), Discard> {
         let client = &request.client;
-        let packet = Packet::parse(&request.datagram).map_err(|_| Discard::MalformedPacket)?;
+        let packet = Packet::parse(&request.packet).map_err(|_| Discard::MalformedPacket)?;
         let code = code_name(packet.code);
         Span::current().record("radius.request.code", code);
         self.metrics.request(&client.name, code);
-        if let Some(settings) = request.config.accounting_on(listener) {
-            if packet.code != Code::ACCOUNTING_REQUEST {
-                return Err(Discard::UnsupportedCode);
+        match request.origin.service(&request.config, packet.code) {
+            Ok(Service::Authentication) => {
+                match packet.attributes() {
+                    Ok(attributes) => authentication::verify(&packet, &attributes, client)?,
+                    // RFC 2865 section 5 asks for a reject. That would answer
+                    // forged packets, so only clients without integrity
+                    // protection get one.
+                    Err(_)
+                        if client.require_message_authenticator || request.origin.is_radsec() =>
+                    {
+                        return Err(Discard::MalformedAttributes);
+                    }
+                    Err(_) => {}
+                }
+                let max = request.config.server.max_inflight.get();
+                self.start(request, Service::Authentication, max, continues)
             }
-            accounting::verify(&packet, client)?;
-            let max = settings.max_inflight.get();
-            return self.start(request, listener, &self.accounting, max, false);
-        }
-        if packet.code != Code::ACCESS_REQUEST {
-            return Err(Discard::UnsupportedCode);
-        }
-        match packet.attributes() {
-            Ok(attributes) => authentication::verify(&packet, &attributes, client)?,
-            // RFC 2865 section 5 asks for a reject. That would answer forged
-            // packets, so only clients without integrity protection get one.
-            Err(_) if client.require_message_authenticator => {
-                return Err(Discard::MalformedAttributes);
+            Ok(Service::Accounting) => {
+                accounting::verify(&packet, client)?;
+                let max = (request.config.accounting.as_ref()).map_or(0, |a| a.max_inflight.get());
+                self.start(request, Service::Accounting, max, false)
             }
-            Err(_) => {}
+            Err(_) if request.origin.is_radsec() && reply::is_request(packet.code) => {
+                self.refuse(request)
+            }
+            Err(reason) => Err(reason),
         }
-        let max = request.config.server.max_inflight.get();
-        self.start(request, listener, &self.authentication, max, continues)
+    }
+
+    /// Says that this server does not do what a request asks for. Otherwise the
+    /// client would wait for each of them.
+    fn refuse(&self, request: Request) -> Result<(), Discard> {
+        let packet = Packet::parse(&request.packet).map_err(|_| Discard::MalformedPacket)?;
+        packet
+            .attributes()
+            .map_err(|_| Discard::MalformedAttributes)?;
+        let secret = request.client.secret.expose_secret();
+        let reply = reply::unsupported(&packet, secret).map_err(|_| Discard::ReplyTooLong)?;
+        let code = code_name(Code::PROTOCOL_ERROR);
+        Span::current().record("radius.response.code", code);
+        let took = request.received.elapsed();
+        (self.metrics).response(&request.client.name, code, "none", took);
+        self.send_later(request, reply.into());
+        Ok(())
     }
 
     /// Starts processing a verified request, unless that was done before.
     fn start(
         self: &Arc<Self>,
         request: Request,
-        listener: SocketAddr,
-        lane: &Lane,
+        service: Service,
         max: usize,
         continues: bool,
     ) -> Result<(), Discard> {
         let client = &request.client;
-        let packet = Packet::parse(&request.datagram).map_err(|_| Discard::MalformedPacket)?;
-        let is_accounting = packet.code == Code::ACCOUNTING_REQUEST;
+        let packet = Packet::parse(&request.packet).map_err(|_| Discard::MalformedPacket)?;
+        let lane = match service {
+            Service::Authentication => &self.authentication,
+            Service::Accounting => &self.accounting,
+        };
         let key = Key {
-            listener,
-            peer: request.peer.address,
+            path: request.origin.path(),
             identifier: packet.identifier,
         };
         let ticket = match lane
@@ -250,11 +316,7 @@ impl Pipeline {
             }
             Lookup::Answered(reply) => {
                 self.duplicate(client, "resent");
-                self.tasks.spawn(async move {
-                    if let Err(error) = request.socket.send(&reply, &request.peer).await {
-                        tracing::warn!(%error, "cannot resend a reply");
-                    }
-                });
+                self.send_later(request, reply);
                 return Ok(());
             }
             Lookup::Full => return Err(Discard::Overloaded),
@@ -267,13 +329,15 @@ impl Pipeline {
         let pipeline = Arc::clone(self);
         self.tasks.spawn(
             async move {
-                let result = if is_accounting {
-                    pipeline.record_and_reply(&request, ticket).await
-                } else {
-                    pipeline.authenticate_and_reply(&request, ticket).await
+                let result = match service {
+                    Service::Accounting => pipeline.record_and_reply(&request, ticket).await,
+                    Service::Authentication => {
+                        pipeline.authenticate_and_reply(&request, ticket).await
+                    }
                 };
                 if let Err(reason) = result {
-                    pipeline.discard(&request.client, reason);
+                    note_discard(reason);
+                    (pipeline.metrics).discard(&request.client.name, reason.as_str());
                 }
                 drop(slot);
             }
@@ -295,14 +359,10 @@ impl Pipeline {
         if !ticket.answer(Arc::clone(&reply), Instant::now()) {
             return Err(Discard::Superseded);
         }
-        request
-            .socket
-            .send(&reply, &request.peer)
-            .await
-            .map_err(|error| {
-                tracing::warn!(%error, "cannot send a reply");
-                Discard::SendFailed
-            })?;
+        request.origin.send(reply).await.map_err(|error| {
+            tracing::warn!(%error, "cannot send a reply");
+            Discard::SendFailed
+        })?;
         let code = code_name(code);
         Span::current().record("radius.response.code", code);
         self.metrics.response(
@@ -314,17 +374,16 @@ impl Pipeline {
         Ok(())
     }
 
-    fn discard(&self, client: &Client, reason: Discard) {
-        let reason = reason.as_str();
-        Span::current().record("radius.discard.reason", reason);
-        tracing::debug!(reason, "discarded");
-        self.metrics.discard(&client.name, reason);
-    }
-
     fn duplicate(&self, client: &Client, action: &'static str) {
         Span::current().record("radius.duplicate", action);
         self.metrics.duplicate(&client.name, action);
     }
+}
+
+fn note_discard(reason: Discard) {
+    let reason = reason.as_str();
+    Span::current().record("radius.discard.reason", reason);
+    tracing::debug!(reason, "discarded");
 }
 
 const fn code_name(code: Code) -> &'static str {
@@ -336,6 +395,9 @@ const fn code_name(code: Code) -> &'static str {
         Code::ACCOUNTING_REQUEST => "Accounting-Request",
         Code::ACCOUNTING_RESPONSE => "Accounting-Response",
         Code::STATUS_SERVER => "Status-Server",
+        Code::DISCONNECT_REQUEST => "Disconnect-Request",
+        Code::COA_REQUEST => "CoA-Request",
+        Code::PROTOCOL_ERROR => "Protocol-Error",
         _ => "other",
     }
 }

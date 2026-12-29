@@ -8,6 +8,31 @@ pub(super) fn accounting(request: &Packet<'_>, secret: &[u8]) -> Result<Vec<u8>,
     encode(request, Code::ACCOUNTING_RESPONSE, &[], secret)
 }
 
+/// Whether a client may expect an answer to it.
+pub(super) fn is_request(code: Code) -> bool {
+    [
+        Code::ACCOUNTING_REQUEST,
+        Code::DISCONNECT_REQUEST,
+        Code::COA_REQUEST,
+    ]
+    .contains(&code)
+}
+
+/// A Protocol-Error (RFC 7930 section 4) for a request of an unwanted kind.
+pub(super) fn unsupported(request: &Packet<'_>, secret: &[u8]) -> Result<Vec<u8>, BuildError> {
+    /// "Unsupported Extension" (RFC 5176 section 3.5).
+    const UNSUPPORTED: u32 = 406;
+    let attributes = [
+        (
+            AttributeType::ERROR_CAUSE,
+            UNSUPPORTED.to_be_bytes().to_vec(),
+        ),
+        // Original-Packet-Code: 241.4, a number of 4 octets.
+        (AttributeType::EXTENDED_1, vec![4, 0, 0, 0, request.code.0]),
+    ];
+    encode(request, Code::PROTOCOL_ERROR, &attributes, secret)
+}
+
 pub(super) fn build(
     request: &Packet<'_>,
     outcome: Outcome,

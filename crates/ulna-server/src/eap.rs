@@ -274,7 +274,6 @@ mod tests {
     fn client(name: &str, secret: &str) -> Arc<Client> {
         Arc::new(Client {
             name: name.into(),
-            network: "127.0.0.1/32".parse().unwrap(),
             secret: secret.as_bytes().to_vec().into(),
             require_message_authenticator: true,
             mac_authentication: false,

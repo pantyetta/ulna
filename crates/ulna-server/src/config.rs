@@ -10,6 +10,7 @@ mod validate;
 use std::{fs, net::SocketAddr, num::NonZeroUsize, path::Path, sync::Arc};
 
 use arc_swap::ArcSwap;
+use secrecy::SecretSlice;
 use serde::Deserialize;
 use ulna_database::{Database, Keys};
 use zeroize::Zeroizing;
@@ -19,6 +20,7 @@ use self::file::RawConfig;
 use crate::{
     clients::{ClientTable, RECOMMENDED_SECRET_LEN},
     directory::Directory,
+    listener::{Endpoint, radsec::tls::Tls},
 };
 
 /// The configuration in use. Take one snapshot with `load_full` per packet and
@@ -33,6 +35,8 @@ pub struct Config {
     pub directory: Directory,
     /// `None` listens to no reports about connections.
     pub accounting: Option<Accounting>,
+    /// `None` accepts no RadSec connections.
+    pub radsec: Option<RadSec>,
     /// `None` rejects every EAP request but those of devices.
     pub eap: Option<Eap>,
     pub clients: ClientTable,
@@ -65,6 +69,17 @@ pub struct Accounting {
     /// The one of the directory, but with connections of its own, so that
     /// authentication never waits for accounting.
     pub database: Database,
+}
+
+/// RADIUS over TLS (design 0018).
+#[derive(Debug)]
+pub struct RadSec {
+    pub listen: Vec<SocketAddr>,
+    pub max_connections: NonZeroUsize,
+    pub tls: Tls,
+    /// The file. A secret that the clients do not know (design 0016 section 5).
+    pub private_key: SecretSlice<u8>,
+    accepts_revoked: bool,
 }
 
 /// HTTP for load balancers and container platforms.
@@ -121,6 +136,7 @@ impl Config {
             health: None,
             directory: Directory::default(),
             accounting: None,
+            radsec: None,
             eap: Some(Eap {
                 session,
                 accepts_revoked: false,
@@ -152,15 +168,14 @@ impl Config {
         })
     }
 
-    /// Every address to receive packets on.
+    /// Everywhere to wait for clients.
     #[must_use]
-    pub fn listen(&self) -> Vec<SocketAddr> {
+    pub fn listen(&self) -> Vec<Endpoint> {
         let accounting = self.accounting.iter().flat_map(|a| &a.listen);
-        self.server
-            .listen
-            .iter()
-            .chain(accounting)
-            .copied()
+        let radsec = self.radsec.iter().flat_map(|r| &r.listen);
+        let udp = self.server.listen.iter().chain(accounting);
+        udp.map(|a| Endpoint::Udp(*a))
+            .chain(radsec.map(|a| Endpoint::RadSec(*a)))
             .collect()
     }
 
@@ -180,6 +195,16 @@ impl Config {
         if self.eap.as_ref().is_some_and(|e| e.accepts_revoked) {
             warnings.push("eap.tls.crl_files is empty: revoked certificates are accepted".into());
         }
+        if self.radsec.as_ref().is_some_and(|r| r.accepts_revoked) {
+            warnings.push(
+                "radsec.crl_files is empty: clients with revoked certificates may connect".into(),
+            );
+        }
+        for name in self.clients.with_both_ways() {
+            warnings.push(format!(
+                "client {name:?} may also use UDP: remove it from [[clients]] once it uses RadSec"
+            ));
+        }
         if self.eap.as_ref().is_some_and(|e| e.offers_md5) {
             warnings.push(
                 "eap.methods has \"md5\": it does not protect passwords; use it on wires only"
@@ -198,7 +223,7 @@ impl Config {
         {
             warnings.push("devices are of no use: no client has mac_authentication".into());
         }
-        for client in self.clients.iter().filter(|c| c.has_short_secret()) {
+        for client in self.clients.by_address().filter(|c| c.has_short_secret()) {
             warnings.push(format!(
                 "client {:?}: the secret is shorter than {RECOMMENDED_SECRET_LEN} octets",
                 client.name
@@ -300,6 +325,66 @@ mod tests {
             "exactly one of",
             "cannot read secret_file",
         ] {
+            assert!(e.contains(expected), "missing {expected:?} in {e}");
+        }
+    }
+
+    #[test]
+    fn radsec_problems_are_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ulna.toml");
+        let key = rcgen::KeyPair::generate().unwrap();
+        let certificate = (rcgen::CertificateParams::new(["a.example".to_owned()]).unwrap())
+            .self_signed(&key)
+            .unwrap();
+        fs::write(dir.path().join("cert"), certificate.pem()).unwrap();
+        fs::write(dir.path().join("key"), key.serialize_pem()).unwrap();
+        let load = |listen: &str, key: &str, rest: &str| {
+            let text = format!(
+                "[server]\nlisten = []\n[radsec]\nlisten = [{listen}]\n\
+                 certificate_file = \"cert\"\nprivate_key_file = \"{key}\"\n\
+                 client_ca_file = \"cert\"\n{rest}"
+            );
+            fs::write(&path, text).unwrap();
+            Config::load(&path)
+        };
+        let client = |name: &str, certificate: &str| {
+            format!("[[radsec.clients]]\nname = \"{name}\"\ncertificate_name = \"{certificate}\"\n")
+        };
+        let listen = "\"127.0.0.1:2083\"";
+        let both = client("a", "a.example") + &self::client("a", "192.0.2.1");
+        let config = load(listen, "key", &both).unwrap();
+        let warnings = config.warnings().join("\n");
+        assert!(warnings.contains("radsec.crl_files is empty"), "{warnings}");
+        assert!(warnings.contains("may also use UDP"), "{warnings}");
+        assert!(!warnings.contains("shorter than"), "{warnings}");
+        assert!(!format!("{config:?}").contains("PRIVATE"));
+
+        let clients = [
+            client("a", "a.example"),
+            client("a", "A.example"),
+            client("b", "*"),
+            client("unknown", "b.example"),
+            client("c", "c.example") + "address = \"x\"\n",
+        ]
+        .concat();
+        for (listen, key, rest, expected) in [
+            ("", "key", "", "radsec: listen is empty"),
+            (listen, "cert", "", "private_key_file holds no valid PEM"),
+            (listen, "missing", "", "cannot read private_key_file"),
+            (
+                listen,
+                "key",
+                "crl_files = [\"cert\"]",
+                "crl_files holds no",
+            ),
+            (listen, "key", &clients, "is already used"),
+            (listen, "key", &clients, "\"a\" is defined twice"),
+            (listen, "key", &clients, "not a DNS name"),
+            (listen, "key", &clients, "must not be empty or"),
+            (listen, "key", &clients, "\"x\" is not an IP address"),
+        ] {
+            let e = load(listen, key, rest).unwrap_err().to_string();
             assert!(e.contains(expected), "missing {expected:?} in {e}");
         }
     }

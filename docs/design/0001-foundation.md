@@ -21,7 +21,7 @@
 ### 決めないこと
 - ユーザー情報の取得元(次の設計書)。ここではインターフェースだけ決める
 - 管理API(作るならリロードと状態確認から。管理画面は作らない)
-- Accounting([0016](0016-accounting.md))、VLAN割り当て、RadSec、プロキシ
+- Accounting([0016](0016-accounting.md))、VLAN割り当て、RadSec([0018](0018-radsec.md))、プロキシ
 
 ## 2. クレート構成
 
@@ -31,7 +31,7 @@
 | `ulna-auth` | 認証の枠組み、PAP/CHAP、ユーザー取得元のtrait | `proto` |
 | `ulna-eap` | EAPの状態機械と各方式。I/Oなし | `proto`, `auth` |
 | `ulna-telemetry` | OTelの初期化と終了、属性名・メトリクス名の定義 | なし |
-| `ulna-server` | UDP、設定、リロード、重複排除、起動 | すべて |
+| `ulna-server` | UDPとTLS、設定、リロード、重複排除、起動 | すべて |
 
 - 実行ファイル名は `ulna`。
 - クレートの中は、行数ではなく責務でファイルとディレクトリを分ける。似ているだけのコードは共通化しない。子を持つモジュールは `foo.rs` と `foo/` に置き、`mod.rs` は使わない。

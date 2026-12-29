@@ -23,7 +23,7 @@ impl Pipeline {
         request: &Request,
         ticket: Ticket,
     ) -> Result<(), Discard> {
-        let packet = Packet::parse(&request.datagram).map_err(|_| Discard::MalformedPacket)?;
+        let packet = Packet::parse(&request.packet).map_err(|_| Discard::MalformedPacket)?;
         let (decision, started) = self
             .authenticate(&packet, request, &Span::current())
             .instrument(tracing::info_span!("authenticate"))
@@ -36,7 +36,7 @@ impl Pipeline {
                 attributes.extend(vlan.attributes());
             }
             if let Some(accounting) = &request.config.accounting {
-                let secret = request.client.secret.expose_secret();
+                let secret = request.class_secret();
                 // The client knows User-Name, but not what was inside EAP.
                 let class = (decision.identity.as_deref()).and_then(|i| class::seal(secret, i));
                 attributes.extend(class.map(|class| (AttributeType::CLASS, class)));

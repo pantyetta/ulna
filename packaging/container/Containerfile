@@ -26,6 +26,6 @@ CMD ["--config", "/etc/ulna-api/ulna-api.toml"]
 # The last one is the default.
 FROM base AS server
 COPY --from=build /ulna /usr/local/bin/ulna
-EXPOSE 1812/udp 1813/udp
+EXPOSE 1812/udp 1813/udp 2083/tcp
 ENTRYPOINT ["/usr/local/bin/ulna"]
 CMD ["--config", "/etc/ulna/ulna.toml"]

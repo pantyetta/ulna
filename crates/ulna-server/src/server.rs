@@ -67,7 +67,12 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
     );
     let pipeline = Arc::new(pipeline);
     tokio::spawn(sweep(Arc::clone(&pipeline)));
-    let mut listeners = Listeners::new(pipeline);
+    let mut listeners = Listeners::new(
+        pipeline,
+        Arc::clone(&current),
+        Arc::clone(&stored),
+        metrics.clone(),
+    );
     listeners.switch(listeners.prepare(&config.listen())?);
     if let Some(endpoint) = &config.health {
         let listener = HealthListener::bind(endpoint.listen).await.map_err(|e| {

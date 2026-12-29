@@ -15,7 +15,7 @@ impl Pipeline {
         request: &Request,
         ticket: Ticket,
     ) -> Result<(), Discard> {
-        let packet = Packet::parse(&request.datagram).map_err(|_| Discard::MalformedPacket)?;
+        let packet = Packet::parse(&request.packet).map_err(|_| Discard::MalformedPacket)?;
         let attributes = (packet.attributes()).map_err(|_| Discard::MalformedAttributes)?;
         let secret = request.client.secret.expose_secret();
         let mut record = AccountingRecord::parse(&attributes).map_err(|error| match error {
@@ -26,7 +26,7 @@ impl Pipeline {
         span.record("radius.accounting.status", record.status());
         if let Report::Session(session) = &mut record.report {
             let mut classes = attributes.all(AttributeType::CLASS);
-            if let Some(user) = classes.find_map(|c| class::open(secret, c)) {
+            if let Some(user) = classes.find_map(|c| class::open(request.class_secret(), c)) {
                 session.user_name = Some(user);
             }
             if request.config.telemetry.include_user_name {
