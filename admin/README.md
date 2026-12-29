@@ -12,6 +12,16 @@ RADIUSサーバー ulna の管理サービス。開発中。ユーザー、端�
 - **使い方: [docs/guide/](docs/guide/README.md)**
 - 設計: [docs/design/](docs/design/)
 
+## 動きを見る
+
+```bash
+scripts/demo.sh start                    # DB、ulna、ulna-api、ulna-adminをこのPCの中だけで動かす
+scripts/demo.sh login alice wonderland   # スイッチの代わりに認証を頼む。radclientが要る
+scripts/demo.sh stop                     # データごと消える
+```
+
+先に、このリポジトリとulnaのリポジトリで `mise run image`。
+
 ## 開発
 
 必要なのは、rustup、podman、[mise](https://mise.jdx.dev/)。Node.jsは画面を作るときにだけ使い、できあがったサービスには入らない。
