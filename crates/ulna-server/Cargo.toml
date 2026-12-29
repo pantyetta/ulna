@@ -1,0 +1,20 @@
+[package]
+name = "ulna-server"
+description = "RADIUS server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ulna"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+ulna-telemetry.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
+tracing.workspace = true
