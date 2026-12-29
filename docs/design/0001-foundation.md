@@ -69,7 +69,7 @@ EAPは1回の認証が複数パケットになる。最初のパケットのspan
 | `radius.server.discards` | Counter | client, reason |
 | `radius.server.duplicates` | Counter | client, action |
 | `radius.server.inflight` | UpDownCounter | - |
-| `radius.eap.sessions` | UpDownCounter | method |
+| `radius.eap.sessions` | UpDownCounter | - |
 | `radius.config.reloads` | Counter | result |
 
 `client` は設定ファイル上の機器名。未登録の送信元は `unknown` にまとめ、IPアドレスはラベルにしない。
@@ -232,7 +232,7 @@ systemdやKubernetesに固有のAPIは、アプリから呼ばない。
 5. (設計書0003)PAP、CHAP
 6. (設計書0004)コンテナイメージとsystemdユニット。両方を同じ結合テストで確認する
 7. (設計書0005)ユーザー情報の取得元
-8. (設計書0006)EAPの土台、以降の各方式
+8. (設計書0006)EAPの土台とEAP-TLS、以降の各方式
 
 ## 12. レビューで決めたこと
 
