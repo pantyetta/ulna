@@ -5,6 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use rustls::version::TLS13;
 use tokio::task::JoinSet;
 
 use crate::{
@@ -38,7 +39,7 @@ pub async fn run(
 ) -> Result<Outcome> {
     let server = options.server(scenario.server)?;
     let mut switches = Vec::new();
-    let tls = Arc::new(client_config(&options.certificates, true)?);
+    let tls = Arc::new(client_config(&options.certificates, true, &TLS13)?);
     for _ in 0..concurrency {
         switches.push(if options.radsec {
             Nas::new(Transport::radsec(server.radsec, &tls).await?, RADSEC_SECRET)

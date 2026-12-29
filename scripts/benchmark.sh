@@ -4,6 +4,8 @@
 #        scripts/benchmark.sh all [arguments of ulna-bench] about six: 1, 2
 #                                             and 4 cores, with UDP and RadSec
 #
+# Certificates have ECDSA keys, or RSA with ULNA_KEY=rsa.
+#
 # ulna gets two cores (or ULNA_CORES), the load and the database share the
 # others. They need many more, or they would be measured instead of ulna.
 set -euo pipefail
@@ -38,12 +40,14 @@ ulna=$PWD/target/release/ulna
 cpus() { lscpu -p=CPU,CORE | awk -F, "!/^#/ && \$2 $1 $2 { print \$1 }" | paste -sd,; }
 free_port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
 
+key=(-newkey ec -pkeyopt ec_paramgen_curve:P-256)
+if [ "${ULNA_KEY:-}" = rsa ]; then key=(-newkey rsa:2048); fi
 certificate() { # file, name, usage
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj "/CN=$2" \
+  openssl req -x509 "${key[@]}" -nodes -days 2 -subj "/CN=$2" \
     -addext "subjectAltName=DNS:$2" -addext basicConstraints=critical,CA:FALSE -addext "extendedKeyUsage=$3" \
     -CA "$dir/ca.pem" -CAkey "$dir/ca.key" -keyout "$dir/$1.key" -out "$dir/$1.pem" 2>/dev/null
 }
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=benchmark \
+openssl req -x509 "${key[@]}" -nodes -days 2 -subj /CN=benchmark \
   -addext keyUsage=critical,keyCertSign -keyout "$dir/ca.key" -out "$dir/ca.pem" 2>/dev/null
 certificate server radius.example.com serverAuth
 certificate client device.example.com clientAuth
@@ -75,10 +79,11 @@ SQL
 start_servers() { # CPUs
   servers=()
   arguments=()
-  for method in md5 peap tls ttls; do
+  for server_name in md5 peap tls ttls-mschapv2 ttls-pap; do
+    method=${server_name%-*}
     port=$(free_port)
     radsec_port=$(free_port)
-    local file=$dir/$method
+    local file=$dir/$server_name
     {
       printf '[server]\nlisten = ["127.0.0.1:%s"]\n' "$port"
       printf '[[clients]]\nname = "bench"\naddress = "127.0.0.1"\nsecret = "%s"\n' "$secret"
@@ -91,7 +96,7 @@ start_servers() { # CPUs
     } >"$file.toml"
     taskset -c "$1" "$ulna" --config "$file.toml" 2>"$file.log" &
     servers+=($!)
-    arguments+=(--server "$method,127.0.0.1:$port,127.0.0.1:$radsec_port,$!")
+    arguments+=(--server "$server_name,127.0.0.1:$port,127.0.0.1:$radsec_port,$!")
     for _ in $(seq 100); do if grep -q 'database ready' "$file.log"; then break; fi; sleep 0.1; done
     grep -q 'database ready' "$file.log"
   done

@@ -2,7 +2,7 @@
 
 use std::{path::Path, sync::Arc};
 
-use rustls::ClientConfig;
+use rustls::{ClientConfig, SupportedProtocolVersion};
 
 use crate::{
     Result,
@@ -30,9 +30,12 @@ enum Login {
 }
 
 impl Scenario {
-    pub fn all(certificates: &Path) -> Result<Vec<Self>> {
-        let without = Arc::new(client_config(certificates, false)?);
-        let with = Arc::new(client_config(certificates, true)?);
+    pub fn all(
+        certificates: &Path,
+        version: &'static SupportedProtocolVersion,
+    ) -> Result<Vec<Self>> {
+        let without = Arc::new(client_config(certificates, false, version)?);
+        let with = Arc::new(client_config(certificates, true, version)?);
         let tunnel = |tunnel| Login::Tunnel(tunnel, Arc::clone(&without));
         Ok([
             ("EAP-MD5", "cleartext", "clear", "md5", Login::Md5),
@@ -45,10 +48,17 @@ impl Scenario {
             ),
             ("EAP-TLS", "not used", "device", "tls", Login::Tls(with)),
             (
+                "EAP-TTLS/MS-CHAP-V2",
+                "NT hash",
+                "nt",
+                "ttls-mschapv2",
+                tunnel(Tunnel::TtlsMsChapV2),
+            ),
+            (
                 "EAP-TTLS/PAP",
                 "Argon2",
                 "argon2",
-                "ttls",
+                "ttls-pap",
                 tunnel(Tunnel::TtlsPap),
             ),
         ]

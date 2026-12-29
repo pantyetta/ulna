@@ -29,7 +29,7 @@ struct Measured {
 }
 
 pub async fn measure_all(options: &Options) -> Result<()> {
-    let scenarios = Scenario::all(&options.certificates)?;
+    let scenarios = Scenario::all(&options.certificates, options.tls)?;
     let mut results: Vec<_> = scenarios
         .into_iter()
         .map(|s| (Arc::new(s), Measured::default()))
@@ -74,8 +74,9 @@ async fn measure(
 
 fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) -> Result<()> {
     println!(
-        "{}, {} logins at a time, {} rounds of {} s, {} users of each kind\n",
+        "{}, devices use {:?}, {} logins at a time, {} rounds of {} s, {} users of each kind\n",
         if options.radsec { "RadSec" } else { "UDP" },
+        options.tls.version,
         options.concurrency,
         options.rounds,
         options.duration.as_secs_f64(),

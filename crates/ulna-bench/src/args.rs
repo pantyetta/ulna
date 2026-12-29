@@ -1,6 +1,11 @@
-//! Reading the arguments. The last five can be left out.
+//! Reading the arguments. The last six can be left out.
 
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
+
+use rustls::{
+    SupportedProtocolVersion,
+    version::{TLS12, TLS13},
+};
 
 use crate::Result;
 
@@ -20,6 +25,8 @@ pub struct Options {
     pub rounds: u32,
     /// Instead of UDP.
     pub radsec: bool,
+    /// What devices speak. Switches always speak TLS 1.3.
+    pub tls: &'static SupportedProtocolVersion,
     /// Gets a line for each scenario, with tabs, for tables of many runs.
     pub summary: Option<PathBuf>,
 }
@@ -47,6 +54,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let mut database_cpu = None;
     let (mut concurrency, mut seconds, mut rounds) = (64, 3.0, 3);
     let (mut radsec, mut summary) = (false, None);
+    let mut tls = &TLS13;
     while let Some(name) = args.next() {
         let value = args.next().ok_or(format!("{name} needs a value"))?;
         match name.as_str() {
@@ -65,6 +73,13 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
                 }
             }
             "--summary" => summary = Some(value.into()),
+            "--tls" => {
+                tls = match value.as_str() {
+                    "1.2" => &TLS12,
+                    "1.3" => &TLS13,
+                    _ => return Err("--tls needs 1.2 or 1.3".into()),
+                }
+            }
             "--rounds" => rounds = value.parse()?,
             _ => return Err(format!("unknown argument {name}").into()),
         }
@@ -79,6 +94,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
         duration: Duration::try_from_secs_f64(seconds)?,
         rounds,
         radsec,
+        tls,
         summary,
     })
 }

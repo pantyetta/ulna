@@ -72,7 +72,7 @@ impl TlsPeer {
                 Err(e) if e.kind() != ErrorKind::WouldBlock => return Err(e.into()),
                 _ => {}
             }
-            let answer = tunnel.answer(&self.user, password, &received)?;
+            let answer = tunnel.answer(&self.tls, &self.user, password, &received)?;
             self.tls.writer().write_all(&answer)?;
         }
         while self.tls.wants_write() {

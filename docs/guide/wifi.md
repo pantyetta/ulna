@@ -9,6 +9,18 @@
 | `tls` EAP-TLS | 端末ごとの証明書 | 証明書を配る仕組みがある。最も強い |
 | `md5` EAP-MD5 | 平文のパスワード | 勧めない。有線だけで使え、何も守られない |
 
+OSが標準で使える方式:
+
+| 方式 | Windows | Mac、iPhone | Android | Linux |
+|---|---|---|---|---|
+| EAP-TTLS/PAP | ○ | ○ | ○ | ○ |
+| EAP-TTLS/MS-CHAP-V2 | ○ | ○ | ○ | ○ |
+| PEAP(MS-CHAP-V2) | ○ | ○ | ○ | ○ |
+| EAP-TLS | ○ | ○ | ○ | ○ |
+| EAP-MD5 | × | 記載なし | 記載なし | 有線だけ |
+
+Linuxはwpa_supplicantの場合。ほかは各社の資料による: [Windows](https://learn.microsoft.com/en-us/windows-server/networking/technologies/extensible-authentication-protocol/network-access)、[Apple](https://support.apple.com/guide/deployment/eap-settings-dep5d180f86a/web)、[Android](https://developer.android.com/reference/android/net/wifi/WifiEnterpriseConfig.Eap)。TEAP、EAP-PWD、EAP-SIMには、ulnaが対応していない。
+
 ## 1. 証明書を用意する
 
 端末が「本物のサーバーだ」と確かめるための証明書が要る。組織にCAがあれば、サーバー用の証明書を発行してもらう。なければ作る。
