@@ -1,13 +1,32 @@
 //! Metric instruments, so that callers need no OpenTelemetry dependency.
+//!
+//! `client` is always a configured name, never something a peer chose.
 
-use opentelemetry::{KeyValue, global, metrics::Counter};
+use std::time::Duration;
+
+use opentelemetry::{
+    KeyValue, global,
+    metrics::{Counter, Histogram, UpDownCounter},
+};
 
 use crate::names::metric;
+
+/// Seconds. The SDK defaults are meant for milliseconds.
+const DURATION_BOUNDARIES: [f64; 13] = [
+    0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 5.0, 10.0,
+];
 
 /// Create after [`crate::init`]: instruments made earlier record nothing.
 #[derive(Debug, Clone)]
 pub struct Metrics {
     config_reloads: Counter<u64>,
+    requests: Counter<u64>,
+    responses: Counter<u64>,
+    discards: Counter<u64>,
+    duplicates: Counter<u64>,
+    inflight: UpDownCounter<i64>,
+    request_duration: Histogram<f64>,
+    auth_duration: Histogram<f64>,
 }
 
 impl Metrics {
@@ -19,6 +38,38 @@ impl Metrics {
                 .u64_counter(metric::CONFIG_RELOADS)
                 .with_description("Configuration reload attempts")
                 .build(),
+            requests: meter
+                .u64_counter(metric::SERVER_REQUESTS)
+                .with_description("Packets received from configured clients")
+                .build(),
+            responses: meter
+                .u64_counter(metric::SERVER_RESPONSES)
+                .with_description("Replies sent, not counting retransmissions")
+                .build(),
+            discards: meter
+                .u64_counter(metric::SERVER_DISCARDS)
+                .with_description("Packets silently discarded")
+                .build(),
+            duplicates: meter
+                .u64_counter(metric::SERVER_DUPLICATES)
+                .with_description("Retransmitted requests")
+                .build(),
+            inflight: meter
+                .i64_up_down_counter(metric::SERVER_INFLIGHT)
+                .with_description("Requests being processed")
+                .build(),
+            auth_duration: meter
+                .f64_histogram(metric::AUTH_DURATION)
+                .with_description("Time from the first request of an authentication to its result")
+                .with_unit("s")
+                .with_boundaries(DURATION_BOUNDARIES.to_vec())
+                .build(),
+            request_duration: meter
+                .f64_histogram(metric::SERVER_REQUEST_DURATION)
+                .with_description("Time from receiving a request to sending its reply")
+                .with_unit("s")
+                .with_boundaries(DURATION_BOUNDARIES.to_vec())
+                .build(),
         }
     }
 
@@ -27,6 +78,52 @@ impl Metrics {
         self.config_reloads
             .add(1, &[KeyValue::new("result", result)]);
     }
+
+    pub fn request(&self, client: &str, code: &'static str) {
+        self.requests
+            .add(1, &[label("client", client), KeyValue::new("code", code)]);
+    }
+
+    pub fn response(&self, client: &str, code: &'static str, method: &'static str, took: Duration) {
+        let code = KeyValue::new("code", code);
+        let method = KeyValue::new("method", method);
+        self.request_duration
+            .record(took.as_secs_f64(), &[code.clone(), method.clone()]);
+        self.responses
+            .add(1, &[label("client", client), code, method]);
+    }
+
+    pub fn authentication(&self, method: &'static str, result: &'static str, took: Duration) {
+        self.auth_duration.record(
+            took.as_secs_f64(),
+            &[
+                KeyValue::new("method", method),
+                KeyValue::new("result", result),
+            ],
+        );
+    }
+
+    pub fn discard(&self, client: &str, reason: &'static str) {
+        self.discards.add(
+            1,
+            &[label("client", client), KeyValue::new("reason", reason)],
+        );
+    }
+
+    pub fn duplicate(&self, client: &str, action: &'static str) {
+        self.duplicates.add(
+            1,
+            &[label("client", client), KeyValue::new("action", action)],
+        );
+    }
+
+    pub fn inflight(&self, change: i64) {
+        self.inflight.add(change, &[]);
+    }
+}
+
+fn label(key: &'static str, value: &str) -> KeyValue {
+    KeyValue::new(key, value.to_owned())
 }
 
 impl Default for Metrics {
