@@ -22,13 +22,13 @@ use tracing_subscriber::{
     util::{SubscriberInitExt, TryInitError},
 };
 
-use otlp::{Providers, is_exporter_target};
+use otlp::{Providers, is_exporter_target, is_exposed};
 
 #[derive(Debug, Clone)]
 pub struct Config {
     pub service_name: String,
     pub service_version: String,
-    /// OTLP/gRPC endpoint such as `http://localhost:4317`. `None` logs to
+    /// OTLP/gRPC endpoint such as `http://localhost:4317`, or with `https`. `None` logs to
     /// standard error only.
     pub otlp_endpoint: Option<String>,
     /// `tracing` filter directives, for example `info,ulna_eap=debug`.
@@ -107,6 +107,10 @@ pub fn init(config: &Config) -> Result<Telemetry, InitError> {
         .with(logs)
         .with(traces)
         .try_init()?;
+
+    if config.otlp_endpoint.as_deref().is_some_and(is_exposed) {
+        tracing::warn!("telemetry crosses the network in cleartext; use https for otlp_endpoint");
+    }
 
     let mut set_filter: Vec<SetFilter> = vec![Box::new(move |f| stderr_handle.reload(f))];
     if providers.is_some() {

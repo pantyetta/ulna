@@ -53,7 +53,7 @@ x509-parser = "0.18"
 zeroize = "1.9"
 opentelemetry = "0.33.1"
 opentelemetry-appender-tracing = "0.33.1"
-opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "metrics", "logs", "internal-logs"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "metrics", "logs", "internal-logs", "tls-aws-lc", "tls-roots"] }
 opentelemetry-proto = { version = "0.33", features = ["gen-tonic", "trace", "metrics", "logs"] }
 opentelemetry_sdk = "0.33.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["migrate", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs-native-roots"] }

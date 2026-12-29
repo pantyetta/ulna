@@ -29,4 +29,5 @@ sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
 
 [telemetry]
 log_filter = "info"                    # needed for the log of changes
+# https for a collector elsewhere. SSL_CERT_FILE names the CA if it is your own.
 # otlp_endpoint = "http://localhost:4317"

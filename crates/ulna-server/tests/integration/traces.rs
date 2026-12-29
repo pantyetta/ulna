@@ -12,11 +12,16 @@ use opentelemetry_proto::tonic::{
 };
 use tokio::net::TcpListener;
 use tokio_stream::wrappers::TcpListenerStream;
-use tonic::{Request, Response, Status};
+use tonic::{
+    Request, Response, Status,
+    transport::{Identity, ServerTlsConfig},
+};
 
 use crate::{
     eap_tls::network,
     eapol::{eapol_test, setup},
+    radclient::radclient,
+    server::Server,
 };
 
 #[derive(Clone, Default)]
@@ -102,5 +107,55 @@ async fn one_authentication_is_one_trace() {
             let value = attribute.value.as_ref().unwrap().value.as_ref();
             assert!(matches!(value, Some(Value::IntValue(_))), "{attribute:?}");
         }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn telemetry_goes_over_tls_to_trusted_collectors_only() {
+    let key = rcgen::KeyPair::generate().unwrap();
+    let certificate = rcgen::CertificateParams::new(vec!["localhost".into()])
+        .unwrap()
+        .self_signed(&key)
+        .unwrap();
+    let identity = Identity::from_pem(certificate.pem(), key.serialize_pem());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let collector = Collector::default();
+    tokio::spawn(
+        tonic::transport::Server::builder()
+            .tls_config(ServerTlsConfig::new().identity(identity))
+            .unwrap()
+            .add_service(TraceServiceServer::new(collector.clone()))
+            .serve_with_incoming(TcpListenerStream::new(listener)),
+    );
+    for trusted in [false, true] {
+        let certificate = certificate.pem();
+        tokio::task::spawn_blocking(move || {
+            let dir = tempfile::tempdir().unwrap();
+            let [config, ca] = ["ulna.toml", "ca.pem"].map(|name| dir.path().join(name));
+            std::fs::write(&ca, certificate).unwrap();
+            std::fs::write(
+                &config,
+                format!(
+                    "[server]\nlisten = [\"127.0.0.1:0\"]\n\
+                     [telemetry]\notlp_endpoint = \"https://localhost:{port}\"\n\
+                     [[clients]]\nname = \"test\"\naddress = \"127.0.0.1\"\n\
+                     secret = \"0123456789abcdef\"\n"
+                ),
+            )
+            .unwrap();
+            let environment = [("SSL_CERT_FILE", ca.as_path())];
+            let environment = if trusted { &environment[..] } else { &[] };
+            let mut server = Server::start_with(&config, environment);
+            let address = server.wait_for_address();
+            let output = radclient(address, "User-Name = a\nUser-Password = b");
+            assert!(output.contains("Received Access-Reject"), "{output}");
+            server.signal("-TERM");
+            server.child.wait().unwrap();
+        })
+        .await
+        .unwrap();
+        let received = collector.0.lock().unwrap().len();
+        assert_eq!(received > 0, trusted, "{received} spans");
     }
 }

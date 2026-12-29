@@ -15,6 +15,7 @@ max_inflight = 4096
 [telemetry]
 log_filter = "info"
 include_user_name = false   # user names are personal data
+# https for a collector elsewhere. SSL_CERT_FILE names the CA if it is your own.
 # otlp_endpoint = "http://localhost:4317"   # Needs a restart.
 
 # Who asks this server: switches, access points and VPN servers (each a NAS), or
