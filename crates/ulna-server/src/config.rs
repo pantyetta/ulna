@@ -15,6 +15,7 @@ use std::{
     sync::Arc,
 };
 
+use arc_swap::ArcSwap;
 use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
 use serde::Deserialize;
@@ -26,6 +27,10 @@ use self::file::RawConfig;
 
 /// RFC 2865 section 3: secrets SHOULD be at least 16 octets.
 const RECOMMENDED_SECRET_LEN: usize = 16;
+
+/// The configuration in use. Take one snapshot with `load_full` per packet and
+/// keep it until the reply is sent, so a reload never changes it midway.
+pub type SharedConfig = Arc<ArcSwap<Config>>;
 
 #[derive(Debug)]
 pub struct Config {

@@ -23,10 +23,9 @@ use self::{
     limiter::Limiter,
 };
 use crate::{
-    config::{Client, Config},
+    config::{Client, Config, SharedConfig},
     eap::{Answer, EapError, EapHandler},
     listener::socket::{Peer, Socket},
-    reload::SharedConfig,
 };
 
 const MAX_REMEMBERED_REQUESTS: usize = 200_000;

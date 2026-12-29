@@ -1,7 +1,9 @@
-//! The RADIUS server: configuration, packet processing and lifecycle.
+//! The RADIUS server: command line, configuration, packet processing and
+//! lifecycle.
 
-pub mod config;
+pub mod cli;
+mod config;
 mod eap;
-pub mod listener;
-pub mod pipeline;
-pub mod reload;
+mod listener;
+mod pipeline;
+mod server;
