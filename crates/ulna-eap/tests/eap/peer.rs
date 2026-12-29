@@ -10,7 +10,7 @@ use rustls::{
     crypto::aws_lc_rs,
     pki_types::{PrivateKeyDer, ServerName},
 };
-use ulna_auth::{Login, Reason};
+use ulna_auth::{Login, Reason, Verdict};
 use ulna_eap::*;
 
 use crate::pki::{Ca, Leaf};
@@ -146,7 +146,7 @@ pub fn converse(
     config: &Config,
     peer: &mut Peer,
     mtu: Option<usize>,
-    check: impl Fn(&Login) -> Reason,
+    check: impl Fn(&Login) -> Verdict,
 ) -> Step {
     let (mut session, mut step) = Session::start(config, &response(9, 1, b"anonymous"), mtu);
     let limit = config.fragment_size.min(mtu.unwrap_or(usize::MAX));
@@ -159,7 +159,16 @@ pub fn converse(
                 expected_id += 1;
                 session.respond(&peer.answer(&request))
             }
-            Step::Authenticate(login) => session.authenticated(check(&login)),
+            Step::Authenticate(login) => {
+                let verdict = check(&login);
+                let reason = verdict.reason();
+                let step = session.authenticated(verdict);
+                if matches!(step, Step::Request(_)) && reason != Reason::Ok {
+                    // Known even if the peer never answers.
+                    assert_eq!(session.failing(), Some(reason));
+                }
+                step
+            }
             end => return end,
         };
     }

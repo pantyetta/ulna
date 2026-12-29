@@ -1,35 +1,34 @@
 //! EAP-TTLSv0 (RFC 5281, and RFC 9427 for TLS 1.3; design 0007).
 
 mod avp;
-mod inner;
+mod phase2;
 
 use rustls::Error;
-use ulna_auth::{Method, Reason};
+use ulna_auth::{Method, Reason, Verdict};
 
-use self::inner::{Inner, InnerStep, Refusal};
+use self::phase2::{Phase2, Phase2Step};
 use super::{EapMethod, MethodStep};
 use crate::{
-    packet::TYPE_TTLS,
+    inner::Refusal,
+    packet::{Response, TYPE_TTLS},
     tls::{
         Event, Tls, TlsConfig, failure_reason,
-        fragments::{self, Invalid},
+        fragments::{self, Invalid, VERSION},
     },
 };
-
-/// The version in the Flags octet; only 0 exists.
-const VERSION: u8 = 0x07;
 
 pub(super) struct EapTtls {
     tls: Tls,
     state: State,
-    label: Method,
 }
 
 enum State {
     Handshake,
-    Tunnel(Inner),
-    /// The caller is checking the login of this user.
-    Checking(String),
+    Tunnel {
+        phase2: Phase2,
+        /// The caller is checking a login.
+        checking: bool,
+    },
     /// An alert is on its way to the peer.
     Failing(Reason, String),
 }
@@ -39,7 +38,6 @@ impl EapTtls {
         Ok(Self {
             tls: Tls::new(config, max_packet)?,
             state: State::Handshake,
-            label: Method::EapTtls,
         })
     }
 
@@ -68,7 +66,10 @@ impl EapTtls {
                     Err(Error::General("incomplete TLS message".into()))
                 };
             }
-            self.state = State::Tunnel(Inner::new(self.implicit_challenge()?));
+            self.state = State::Tunnel {
+                phase2: Phase2::new(self.implicit_challenge()?),
+                checking: false,
+            };
             entered = true;
         }
         // RFC 9427 section 3: with TLS 1.3, the peer's first data arrives
@@ -82,21 +83,32 @@ impl EapTtls {
             };
             return Ok(MethodStep::Request(data));
         }
-        let State::Tunnel(inner) = &mut self.state else {
-            return Err(Error::General("unexpected TLS message".into()));
+        Ok(self.phase2(|phase2| phase2.receive(&plaintext)))
+    }
+
+    /// Lets the authentication in the tunnel take a step.
+    fn phase2(
+        &mut self,
+        advance: impl FnOnce(&mut Phase2) -> Result<Phase2Step, Refusal>,
+    ) -> MethodStep {
+        let State::Tunnel { phase2, checking } = &mut self.state else {
+            return MethodStep::failure(Reason::InvalidEapPacket, "there is no tunnel yet");
         };
-        let step = inner.receive(&plaintext);
-        self.label = inner.label();
+        let step = advance(phase2);
+        *checking = matches!(step, Ok(Phase2Step::Check(_)));
+        let user = phase2.user();
+        let identity = (!user.is_empty()).then(|| user.escape_ascii().to_string());
         match step {
-            Ok(InnerStep::Send(data)) => {
-                self.tls.send(&data)?;
-                Ok(MethodStep::Request(self.tls.next_fragment()))
-            }
-            Ok(InnerStep::Check(login)) => {
-                self.state = State::Checking(login.user.escape_ascii().to_string());
-                Ok(MethodStep::Authenticate(login))
-            }
-            Err(Refusal(reason, detail)) => Ok(MethodStep::failure(reason, detail)),
+            Ok(Phase2Step::Send(data)) => match self.tls.send(&data) {
+                Ok(()) => MethodStep::Request(self.tls.next_fragment()),
+                Err(e) => MethodStep::failure(Reason::TlsFailed, e.to_string()),
+            },
+            Ok(Phase2Step::Check(login)) => MethodStep::Authenticate(login),
+            Ok(Phase2Step::Success) => match self.tls.msk(TYPE_TTLS, b"ttls keying material") {
+                Ok(msk) => MethodStep::Success { msk, identity },
+                Err(e) => MethodStep::failure(Reason::TlsFailed, e.to_string()),
+            },
+            Err(refusal) => MethodStep::refusal(refusal, identity),
         }
     }
 
@@ -110,50 +122,43 @@ impl EapTtls {
 
 impl EapMethod for EapTtls {
     fn label(&self) -> Method {
-        self.label
+        match &self.state {
+            State::Tunnel { phase2, .. } => phase2.label(),
+            _ => Method::EapTtls,
+        }
     }
 
-    fn handle(&mut self, data: &[u8]) -> Result<MethodStep, Invalid> {
-        if data.first().is_some_and(|flags| flags & VERSION != 0) {
+    fn failing(&self) -> Option<Reason> {
+        match &self.state {
+            State::Failing(reason, _) => Some(*reason),
+            State::Tunnel { phase2, .. } => phase2.failing(),
+            _ => None,
+        }
+    }
+
+    fn handle(&mut self, response: &Response<'_>) -> Result<MethodStep, Invalid> {
+        if (response.data.first()).is_some_and(|flags| flags & VERSION != 0) {
             // RFC 5281 section 9.2.1.
             return Ok(MethodStep::failure(
                 Reason::MethodRefused,
                 "the peer uses an unknown EAP-TTLS version",
             ));
         }
-        if matches!(self.state, State::Checking(_)) {
+        if matches!(self.state, State::Tunnel { checking: true, .. }) {
             return Err(Invalid);
         }
-        let event = self.tls.receive(data)?;
+        let event = self.tls.receive(response.data)?;
         Ok(match (event, &self.state) {
             (Event::Continue(data), _) => MethodStep::Request(data),
             // Whatever the peer says after an alert, the outcome is the same.
             (_, State::Failing(reason, detail)) => MethodStep::failure(*reason, detail.clone()),
-            // RFC 9427 section 2.4.1: a tunnel alone proves nothing.
-            (Event::Acknowledged, State::Tunnel(_)) => MethodStep::failure(
-                Reason::NoCredentials,
-                "the peer did not authenticate inside the tunnel",
-            ),
-            (Event::Acknowledged, _) => return Err(Invalid),
+            (Event::Acknowledged, State::Tunnel { .. }) => self.phase2(|p| p.acknowledged()),
+            (Event::Acknowledged, State::Handshake) => return Err(Invalid),
             (Event::Message(message), _) => self.process(&message),
         })
     }
 
-    fn authenticated(&mut self, result: Reason) -> MethodStep {
-        let State::Checking(user) = &self.state else {
-            return MethodStep::failure(Reason::InvalidEapPacket, "no login was being checked");
-        };
-        let identity = Some(user.clone());
-        if result != Reason::Ok {
-            return MethodStep::Failure {
-                reason: result,
-                detail: None,
-                identity,
-            };
-        }
-        match self.tls.msk(TYPE_TTLS, b"ttls keying material") {
-            Ok(msk) => MethodStep::Success { msk, identity },
-            Err(e) => MethodStep::failure(Reason::TlsFailed, e.to_string()),
-        }
+    fn authenticated(&mut self, verdict: Verdict) -> MethodStep {
+        self.phase2(|phase2| phase2.checked(verdict))
     }
 }

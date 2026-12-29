@@ -21,7 +21,11 @@ fn authenticates_with_every_inner_method() {
             ("alice", "auth=PAP", "pap"),
             ("hashed", "auth=PAP", "pap"),
             ("alice", "auth=CHAP", "chap"),
-            ("alice", "autheap=MD5", "md5"),
+            ("windows", "auth=PAP", "pap"),
+            ("alice", "auth=MSCHAPV2", "mschapv2"),
+            ("windows", "auth=MSCHAPV2", "mschapv2"),
+            ("alice", "autheap=MD5", "eap-md5"),
+            ("windows", "autheap=MSCHAPV2", "eap-mschapv2"),
         ] {
             let network = network(dir.path(), user, "wonderland", inner);
             let (ok, output) = eapol_test(dir.path(), address, &network, tls13);
@@ -51,17 +55,17 @@ fn refuses_wrong_logins_and_names_who_tried() {
         ("alice", "wrong", "auth=CHAP", "wrong_password"),
         ("alice", "wrong", "autheap=MD5", "wrong_password"),
         ("nobody", "wonderland", "auth=PAP", "unknown_user"),
-        ("hashed", "wonderland", "auth=CHAP", "cleartext_required"),
+        ("hashed", "wonderland", "auth=CHAP", "incompatible_password"),
+        ("windows", "wrong", "auth=MSCHAPV2", "wrong_password"),
+        ("windows", "wrong", "autheap=MSCHAPV2", "wrong_password"),
         // Not supported.
-        ("alice", "wonderland", "auth=MSCHAPV2", "unsupported_method"),
+        ("alice", "wonderland", "auth=MSCHAP", "unsupported_method"),
     ] {
         let network = network(dir.path(), user, password, inner);
         let (ok, output) = eapol_test(dir.path(), address, &network, true);
         assert!(!ok && output.contains("code=3 (Access-Reject)"), "{output}");
         let line = server.wait_for("authentication client");
         assert!(line.contains(&format!("reason=\"{reason}\"")), "{line}");
-        if reason != "unsupported_method" {
-            assert!(line.contains(&format!("user=\"{user}\"")), "{line}");
-        }
+        assert!(line.contains(&format!("user=\"{user}\"")), "{line}");
     }
 }

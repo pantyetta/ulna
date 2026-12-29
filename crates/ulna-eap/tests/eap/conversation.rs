@@ -6,16 +6,18 @@ use ulna_auth::{Method, Reason};
 use ulna_eap::*;
 
 use crate::{
+    eap_peap,
     eap_tls::server,
     eap_ttls,
     peer::{failure, response},
     pki::ca,
 };
 
-fn both(methods: &[&str]) -> Config {
+fn offering(methods: &[&str]) -> Config {
     let ca = ca("test");
     let methods = methods.iter().map(|name| match *name {
         "tls" => server(&ca, &[], 1024).methods.remove(0),
+        "peap" => eap_peap::server(&ca, false).methods.remove(0),
         _ => eap_ttls::server(&ca, 1024).methods.remove(0),
     });
     Config {
@@ -26,7 +28,7 @@ fn both(methods: &[&str]) -> Config {
 
 #[test]
 fn a_nak_selects_another_method_only_before_one_has_begun() {
-    let config = both(&["ttls", "tls"]);
+    let config = offering(&["ttls", "tls"]);
     let (mut session, step) = Session::start(&config, &response(1, 1, b"x"), None);
     assert!(matches!(step, Step::Request(r) if r == [1, 2, 0, 6, 21, 0x20]));
     assert_eq!(session.method(), Method::EapTtls);
@@ -119,11 +121,13 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(300))]
     #[test]
     fn random_responses_never_panic_and_always_end(
-        kind in prop_oneof![Just(13_u8), Just(21)],
+        kind in prop_oneof![Just(13_u8), Just(21), Just(25)],
         packets in proptest::collection::vec((proptest::collection::vec(any::<u8>(), 0..60), any::<bool>()), 110),
     ) {
-        thread_local!(static CONFIG: [Config; 2] = [both(&["tls"]), both(&["ttls"])]);
-        let (mut session, mut step) = CONFIG.with(|c| Session::start(&c[usize::from(kind == 21)], &response(1, 1, b"x"), None));
+        thread_local!(static CONFIG: Vec<(u8, Config)> = vec![
+            (13, offering(&["tls"])), (21, offering(&["ttls"])), (25, offering(&["peap"])),
+        ]);
+        let (mut session, mut step) = CONFIG.with(|c| Session::start(&c.iter().find(|(k, _)| *k == kind).unwrap().1, &response(1, 1, b"x"), None));
         for (data, well_formed) in packets {
             let request = match step {
                 Step::Request(r) | Step::Repeat(r) => r,

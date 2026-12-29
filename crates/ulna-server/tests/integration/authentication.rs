@@ -104,7 +104,7 @@ fn radclient_authenticates_with_pap_and_chap() {
         (
             "User-Name = hashed\nCHAP-Password = s3cret",
             "Reject",
-            "reason=\"cleartext_required\"",
+            "reason=\"incompatible_password\"",
         ),
     ] {
         let output = radclient(address, attributes);

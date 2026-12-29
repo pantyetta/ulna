@@ -17,8 +17,12 @@ secret = "example-only-do-not-use"
 # secret_file = "secrets/localhost"   # instead of `secret`; relative to this file
 require_message_authenticator = true
 
-# Users, until other sources are supported. Prefer a hash, made with
-# `ulna hash-password`. CHAP works only with a cleartext password.
+# Users, until other sources are supported. Set one of:
+#   password_hash  from `ulna hash-password`. Best, but only for PAP, also
+#                  inside EAP-TTLS.
+#   nt_hash        from `ulna hash-password --nt`. For PAP, PEAP and MS-CHAP-V2.
+#                  Whoever steals it can log in: protect it like a password.
+#   password       in cleartext. For every method, and the only one for CHAP.
 [[users]]
 name = "alice"
 password = "example-only"
@@ -26,13 +30,19 @@ password = "example-only"
 # Wi-Fi and wired 802.1X.
 #   ttls: the users above, inside a TLS tunnel. Devices must be told which CA
 #         and server name to trust, or they give passwords to anyone who asks.
+#   peap: the same users, with MS-CHAP-V2. For devices without ttls.
 #   tls:  client certificates.
 # [eap]
-# methods = ["ttls", "tls"]            # offered in this order
+# methods = ["ttls", "peap", "tls"]    # offered in this order
 # certificate_file = "server.pem"      # then its intermediates
 # private_key_file = "server.key"
 # ocsp_response_file = "server.ocsp"   # DER, optional
 # fragment_size = 1024
+#
+# Only with "peap". Refuses old devices, but stops attackers who pass on a
+# login that a user began elsewhere.
+# [eap.peap]
+# require_crypto_binding = true
 #
 # Only with "tls". Everyone holding a certificate from `client_ca_file` gets
 # in, so use a CA that serves nothing else.

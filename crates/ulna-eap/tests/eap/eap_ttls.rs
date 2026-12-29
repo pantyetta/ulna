@@ -6,12 +6,13 @@ use rustls::{
     ClientConnection, SupportedProtocolVersion,
     version::{TLS12, TLS13},
 };
-use ulna_auth::{Login, Proof, Reason};
+use ulna_auth::Reason;
 use ulna_eap::*;
 
 use crate::{
     peer::{Peer, converse, failure, response},
     pki::{Ca, ca, leaf},
+    users::check,
 };
 
 const USER_NAME: u32 = 1;
@@ -51,26 +52,6 @@ fn md5(identifier: u8, password: &[u8], challenge: &[u8]) -> [u8; 16] {
         .into()
 }
 
-/// Knows one user.
-fn check(login: &Login) -> Reason {
-    if login.user != b"alice" {
-        return Reason::UnknownUser;
-    }
-    let right = match &login.proof {
-        Proof::Password(password) => password[..] == *b"wonderland",
-        Proof::Challenge {
-            identifier,
-            challenge,
-            response,
-        } => *response == md5(*identifier, b"wonderland", challenge),
-    };
-    if right {
-        Reason::Ok
-    } else {
-        Reason::WrongPassword
-    }
-}
-
 fn pap(password: &'static [u8]) -> impl FnMut(&ClientConnection, &[u8]) -> Vec<u8> {
     move |_, _| [avp(USER_NAME, b"alice"), avp(USER_PASSWORD, password)].concat()
 }
@@ -102,6 +83,10 @@ fn eap_md5(_: &ClientConnection, received: &[u8]) -> Vec<u8> {
     // AVP header without the M bit, then a Request for MD5-Challenge.
     assert_eq!(received[..5], [0, 0, 0, 79, 0]);
     let request = &received[8..];
+    if request[4] == 26 {
+        // MS-CHAP-V2 comes first; ask for MD5-Challenge instead.
+        return avp(EAP_MESSAGE, &response(request[1], 3, &[4]));
+    }
     assert_eq!((request[0], request[4], request[5]), (1, 4, 16));
     let answer = md5(request[1], b"wonderland", &request[6..22]);
     let data = [&[16], &answer[..]].concat();
@@ -172,6 +157,7 @@ fn refuses_nonsense_inside_the_tunnel() {
     let unknown = avp(9999, b"?");
     let mut optional = unknown.clone();
     optional[4] = 0;
+    // Microsoft's attribute 2 is not User-Password.
     let mut vendor = avp(USER_PASSWORD, b"\0\0\x01\x37wonderland");
     vendor[4] = 0xc0;
     let inner_tls = avp(EAP_MESSAGE, &response(0, 13, &[0]));

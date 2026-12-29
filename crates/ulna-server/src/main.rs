@@ -24,7 +24,7 @@ fn main() -> ExitCode {
     let result = match parse_args() {
         Ok(Command::Run(path)) => run(path),
         Ok(Command::Check(path)) => check(&path),
-        Ok(Command::HashPassword) => hash_password(),
+        Ok(Command::HashPassword { nt }) => hash_password(nt),
         Ok(Command::Print(text)) => {
             println!("{text}");
             Ok(())
@@ -48,7 +48,7 @@ fn check(path: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn hash_password() -> Result<(), Box<dyn Error>> {
+fn hash_password(nt: bool) -> Result<(), Box<dyn Error>> {
     // Hides what is typed at a terminal; otherwise reads one line.
     let password = Zeroizing::new(if std::io::stdin().is_terminal() {
         rpassword::prompt_password("Password: ")?
@@ -58,7 +58,12 @@ fn hash_password() -> Result<(), Box<dyn Error>> {
         line
     });
     let password = password.trim_end_matches(['\r', '\n']);
-    println!("{}", ulna_auth::hash_password(password.as_bytes())?);
+    let hash = if nt {
+        ulna_auth::nt_hash(password).ok_or("the password is empty")?
+    } else {
+        ulna_auth::hash_password(password.as_bytes())?
+    };
+    println!("{hash}");
     Ok(())
 }
 

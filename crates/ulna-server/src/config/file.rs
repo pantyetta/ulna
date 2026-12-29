@@ -41,6 +41,7 @@ pub(super) struct RawEap {
     #[serde(default = "default_fragment_size")]
     pub fragment_size: usize,
     pub tls: Option<RawTls>,
+    pub peap: Option<RawPeap>,
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +49,7 @@ pub(super) struct RawEap {
 pub(super) enum RawMethod {
     Tls,
     Ttls,
+    Peap,
 }
 
 #[derive(Deserialize)]
@@ -60,10 +62,18 @@ pub(super) struct RawTls {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct RawPeap {
+    #[serde(default)]
+    pub require_crypto_binding: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct RawUser {
     pub name: String,
     pub password: Option<RawSecret>,
     pub password_hash: Option<RawSecret>,
+    pub nt_hash: Option<RawSecret>,
 }
 
 pub(super) struct RawSecret(pub SecretString);

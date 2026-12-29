@@ -319,12 +319,15 @@ mod tests {
         let unchecked = |config: Config| config.warnings().iter().any(|w| w.contains("crl_files"));
         assert!(!unchecked(load(r#"["ttls"]"#, "").unwrap()));
         assert!(unchecked(load(r#"["ttls", "tls"]"#, ca).unwrap()));
+        load(r#"["peap"]"#, "").unwrap();
+        load(r#"["peap"]"#, "[eap.peap]\nrequire_crypto_binding = true\n").unwrap();
         for (methods, tls, expected) in [
             ("[]", "", "methods is empty"),
             (r#"["ttls", "ttls"]"#, "", "same method twice"),
             (r#"["tls"]"#, "", "[eap.tls] is needed"),
             (r#"["ttls"]"#, ca, "[eap.tls] is needed"),
-            (r#"["peap"]"#, "", "unknown variant"),
+            (r#"["gtc"]"#, "", "unknown variant"),
+            (r#"["ttls"]"#, "[eap.peap]\n", "[eap.peap] is of no use"),
             (
                 r#"["tls"]"#,
                 "[eap.tls]\nclient_ca_file = \"server.key\"\n",

@@ -14,10 +14,12 @@ fn hex(text: &str) -> Vec<u8> {
 fn store() -> StaticStore {
     let mut s = StaticStore::default();
     let hash = hash_password(b"arctangent").unwrap();
+    let nt = nt_hash("arctangent").unwrap();
     for (name, credential) in [
         ("nemo", Credential::cleartext(b"arctangent")),
         ("flopsy", Credential::cleartext(b"arctangent")),
         ("hashed", Credential::password_hash(&hash)),
+        ("windows", Credential::nt_hash(&nt)),
     ] {
         assert!(s.insert(name.as_bytes(), credential.unwrap()));
     }
@@ -82,7 +84,7 @@ async fn rfc2865_chap_example() {
 
 #[tokio::test]
 async fn pap_checks_cleartext_and_hashes() {
-    for user in ["nemo", "hashed"] {
+    for user in ["nemo", "hashed", "windows"] {
         assert_eq!(pap(user, "arctangent").await, Reason::Ok);
         assert_eq!(pap(user, "arctangen").await, Reason::WrongPassword);
         assert_eq!(pap(user, "").await, Reason::WrongPassword);
@@ -105,7 +107,8 @@ async fn chap_uses_the_challenge_attribute_and_needs_cleartext() {
     };
     for (user, challenge, expected) in [
         ("nemo", &b"a challenge"[..], Reason::Ok),
-        ("hashed", b"a challenge", Reason::CleartextRequired),
+        ("hashed", b"a challenge", Reason::IncompatiblePassword),
+        ("windows", b"a challenge", Reason::IncompatiblePassword),
         ("nobody", b"a challenge", Reason::UnknownUser),
         ("nemo", b"abcd", Reason::MalformedCredentials),
     ] {
@@ -167,9 +170,20 @@ fn credentials_are_validated_and_never_shown() {
             "{bad}"
         );
     }
+    for bad in [
+        "",
+        "44ebba8d5312b8d611474411f56989a",
+        "44ebba8d5312b8d611474411f56989ag",
+    ] {
+        assert_eq!(
+            Credential::nt_hash(bad).unwrap_err(),
+            CredentialError::InvalidNtHash,
+            "{bad}"
+        );
+    }
     let text = format!("{:?}", store());
     assert!(
-        !text.contains("arctangent") && !text.contains("argon2id"),
+        !text.contains("arctangent") && !text.contains("argon2id") && text.contains("NtHash([RED"),
         "{text}"
     );
 }

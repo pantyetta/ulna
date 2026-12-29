@@ -50,7 +50,11 @@ pub enum Method {
     EapTtls,
     EapTtlsPap,
     EapTtlsChap,
-    EapTtlsMd5,
+    EapTtlsMsChapV2,
+    EapTtlsEapMd5,
+    EapTtlsEapMsChapV2,
+    EapPeap,
+    EapPeapMsChapV2,
 }
 
 impl Method {
@@ -65,7 +69,11 @@ impl Method {
             Self::EapTtls => "eap-ttls",
             Self::EapTtlsPap => "eap-ttls/pap",
             Self::EapTtlsChap => "eap-ttls/chap",
-            Self::EapTtlsMd5 => "eap-ttls/md5",
+            Self::EapTtlsMsChapV2 => "eap-ttls/mschapv2",
+            Self::EapTtlsEapMd5 => "eap-ttls/eap-md5",
+            Self::EapTtlsEapMsChapV2 => "eap-ttls/eap-mschapv2",
+            Self::EapPeap => "eap-peap",
+            Self::EapPeapMsChapV2 => "eap-peap/mschapv2",
         }
     }
 }
@@ -79,8 +87,8 @@ pub enum Reason {
     NoCredentials,
     AmbiguousCredentials,
     MalformedCredentials,
-    /// CHAP needs the cleartext password, but only a hash is stored.
-    CleartextRequired,
+    /// The password is stored in a form that the method cannot use.
+    IncompatiblePassword,
     UnsupportedMethod,
     InvalidEapPacket,
     /// The State belongs to no conversation, or to another client.
@@ -88,6 +96,8 @@ pub enum Reason {
     MethodRefused,
     TlsFailed,
     CertificateRejected,
+    /// The tunnel and what happened inside it have different ends.
+    BindingFailed,
     /// The peer has yet to answer.
     InProgress,
 }
@@ -103,13 +113,14 @@ impl Reason {
             Self::NoCredentials => "no_credentials",
             Self::AmbiguousCredentials => "ambiguous_credentials",
             Self::MalformedCredentials => "malformed_credentials",
-            Self::CleartextRequired => "cleartext_required",
+            Self::IncompatiblePassword => "incompatible_password",
             Self::UnsupportedMethod => "unsupported_method",
             Self::InvalidEapPacket => "invalid_eap_packet",
             Self::UnknownSession => "unknown_session",
             Self::MethodRefused => "method_refused",
             Self::TlsFailed => "tls_failed",
             Self::CertificateRejected => "certificate_rejected",
+            Self::BindingFailed => "binding_failed",
             Self::InProgress => "in_progress",
         }
     }

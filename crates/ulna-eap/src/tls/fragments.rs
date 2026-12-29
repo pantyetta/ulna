@@ -5,6 +5,8 @@ use crate::packet::REQUEST_HEADER;
 const LENGTH_INCLUDED: u8 = 0x80;
 const MORE_FRAGMENTS: u8 = 0x40;
 const START: u8 = 0x20;
+/// The version in the flags of the methods that have one. Only 0 is supported.
+pub(crate) const VERSION: u8 = 0x07;
 /// RFC 5216 section 2.1.5 suggests this limit.
 pub(super) const MAX_MESSAGE: usize = 64 * 1024;
 /// Flags and TLS Message Length.

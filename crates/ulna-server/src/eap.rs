@@ -100,8 +100,8 @@ impl EapHandler {
         stored.last_request = received;
         let step = match step {
             Step::Authenticate(login) => {
-                let result = self.passwords.check(&config.users, &login).await?;
-                stored.session.authenticated(result)
+                let verdict = self.passwords.check(&config.users, &login).await?;
+                stored.session.authenticated(verdict)
             }
             step => step,
         };

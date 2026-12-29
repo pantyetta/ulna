@@ -12,8 +12,11 @@ workspace = true
 
 [dependencies]
 argon2.workspace = true
+des.workspace = true
 md-5.workspace = true
+md4.workspace = true
 secrecy.workspace = true
+sha1.workspace = true
 subtle.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "sync"] }

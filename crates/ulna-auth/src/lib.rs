@@ -9,8 +9,8 @@ mod store;
 
 pub use credential::{Credential, CredentialError};
 pub use decision::{Decision, Method, Outcome, Reason, ReplyAttributes};
-pub use login::{Login, Proof};
-pub use password::{PasswordAuthenticator, hash_password};
+pub use login::{Login, MsChapV2Response, MsChapV2Success, Proof, Verdict};
+pub use password::{PasswordAuthenticator, hash_password, nt_hash};
 pub use store::{CredentialStore, StaticStore, StoreError};
 use ulna_proto::{Attributes, Authenticator};
 

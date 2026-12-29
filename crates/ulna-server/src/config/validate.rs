@@ -134,6 +134,9 @@ impl RawEap {
         if self.tls.is_some() != self.methods.contains(&RawMethod::Tls) {
             return Err("[eap.tls] is needed if, and only if, methods has \"tls\"".into());
         }
+        if self.peap.is_some() && !self.methods.contains(&RawMethod::Peap) {
+            return Err("[eap.peap] is of no use unless methods has \"peap\"".into());
+        }
         let certificate = read_eap_file(base, "certificate_file", &self.certificate_file)?;
         let private_key = read_eap_file(base, "private_key_file", &self.private_key_file)?;
         let ocsp_response = (self.ocsp_response_file.iter())
@@ -156,6 +159,11 @@ impl RawEap {
                 }
                 RawMethod::Ttls => {
                     methods.push(MethodConfig::ttls(&server).map_err(|e| e.to_string())?);
+                }
+                RawMethod::Peap => {
+                    let required = (self.peap.as_ref()).is_some_and(|p| p.require_crypto_binding);
+                    let peap = MethodConfig::peap(&server, required);
+                    methods.push(peap.map_err(|e| e.to_string())?);
                 }
             }
         }
@@ -189,10 +197,11 @@ impl RawUser {
         if self.name.is_empty() || self.name.len() > MAX_VALUE_LEN {
             return Err(format!("name must be 1 to {MAX_VALUE_LEN} octets"));
         }
-        match (self.password, self.password_hash) {
-            (Some(p), None) => Credential::cleartext(p.0.expose_secret().as_bytes()),
-            (None, Some(h)) => Credential::password_hash(h.0.expose_secret()),
-            _ => return Err("set exactly one of password and password_hash".into()),
+        match (self.password, self.password_hash, self.nt_hash) {
+            (Some(p), None, None) => Credential::cleartext(p.0.expose_secret().as_bytes()),
+            (None, Some(h), None) => Credential::password_hash(h.0.expose_secret()),
+            (None, None, Some(h)) => Credential::nt_hash(h.0.expose_secret()),
+            _ => return Err("set exactly one of password, password_hash and nt_hash".into()),
         }
         .map_err(|e| e.to_string())
     }

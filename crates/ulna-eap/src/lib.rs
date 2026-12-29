@@ -4,6 +4,7 @@
 //! [`Session::respond`] until a [`Step`] ends the conversation. Checking a
 //! password needs I/O, so [`Step::Authenticate`] leaves that to the caller.
 
+mod inner;
 mod method;
 mod packet;
 mod session;

@@ -4,7 +4,7 @@ use md5::{Digest, Md5};
 use secrecy::ExposeSecret;
 use subtle::ConstantTimeEq;
 
-use crate::{Credential, CredentialStore, Reason, StoreError};
+use crate::{Credential, CredentialStore, Reason, StoreError, Verdict};
 
 pub(super) async fn check<S: CredentialStore>(
     store: &S,
@@ -12,22 +12,20 @@ pub(super) async fn check<S: CredentialStore>(
     identifier: u8,
     challenge: &[u8],
     response: &[u8; 16],
-) -> Result<Reason, StoreError> {
+) -> Result<Verdict, StoreError> {
     Ok(match store.lookup(user).await? {
-        None => Reason::UnknownUser,
+        None => Verdict::Wrong(Reason::UnknownUser),
         // RFC 2865 section 2.2: reject.
-        Some(Credential::PasswordHash(_)) => Reason::CleartextRequired,
+        Some(Credential::PasswordHash(_) | Credential::NtHash(_)) => {
+            Verdict::Wrong(Reason::IncompatiblePassword)
+        }
         Some(Credential::Cleartext(password)) => {
             let expected = Md5::new()
                 .chain_update([identifier])
                 .chain_update(password.expose_secret())
                 .chain_update(challenge)
                 .finalize();
-            if expected.as_slice().ct_eq(response).into() {
-                Reason::Ok
-            } else {
-                Reason::WrongPassword
-            }
+            Verdict::right_if(expected.as_slice().ct_eq(response).into())
         }
     })
 }

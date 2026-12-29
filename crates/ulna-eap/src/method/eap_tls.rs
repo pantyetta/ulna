@@ -7,7 +7,7 @@ use zeroize::Zeroizing;
 
 use super::{EapMethod, MethodStep};
 use crate::{
-    packet::TYPE_TLS,
+    packet::{Response, TYPE_TLS},
     tls::{Event, Tls, TlsConfig, failure_reason, fragments::Invalid},
 };
 
@@ -81,8 +81,15 @@ impl EapMethod for EapTls {
         Method::EapTls
     }
 
-    fn handle(&mut self, data: &[u8]) -> Result<MethodStep, Invalid> {
-        let event = self.tls.receive(data)?;
+    fn failing(&self) -> Option<Reason> {
+        match &self.state {
+            State::Failing(reason, _) => Some(*reason),
+            _ => None,
+        }
+    }
+
+    fn handle(&mut self, response: &Response<'_>) -> Result<MethodStep, Invalid> {
+        let event = self.tls.receive(response.data)?;
         Ok(match (event, &self.state) {
             (Event::Continue(data), _) => MethodStep::Request(data),
             // Whatever the peer says after an alert, the outcome is the same.

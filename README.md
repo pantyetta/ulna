@@ -1,6 +1,6 @@
 # ulna
 
-Rust製のRADIUSサーバー。開発中。PAP、CHAP、EAP-TLS、EAP-TTLSの認証ができる(TLSは1.2と1.3)。PEAPは未対応。
+Rust製のRADIUSサーバー。開発中。PAP、CHAP、EAP-TLS、EAP-TTLS、PEAPの認証ができる(TLSは1.2と1.3)。
 
 - 設計: [docs/design/](docs/design/)
 - RFCへの準拠状況: [docs/compliance/](docs/compliance/)
@@ -63,7 +63,7 @@ printf 'User-Name = alice\nUser-Password = example-only\nMessage-Authenticator =
   radclient -x 127.0.0.1 auth example-only-do-not-use
 ```
 
-ユーザーのパスワードは `ulna hash-password` でハッシュにできる。
+ユーザーのパスワードは `ulna hash-password` でハッシュにできる。PEAPには `--nt` を付けたNTハッシュが要るが、盗まれるとそのままログインに使われるので、平文と同じように守る。
 
 ## ライセンス
 

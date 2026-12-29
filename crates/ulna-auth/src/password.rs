@@ -2,14 +2,16 @@
 
 mod chap;
 mod hash;
+mod mschapv2;
+mod nt_hash;
 mod pap;
 mod request;
 
 use self::hash::HashChecker;
-pub use self::hash::hash_password;
+pub use self::{hash::hash_password, nt_hash::nt_hash};
 use crate::{
     AccessRequest, CredentialStore, Decision, Login, Outcome, Proof, Reason, ReplyAttributes,
-    StoreError,
+    StoreError, Verdict,
 };
 
 #[derive(Debug)]
@@ -39,7 +41,7 @@ impl PasswordAuthenticator {
     ) -> Result<Decision, StoreError> {
         let (method, login) = request::login(request);
         let reason = match login {
-            Ok(login) => self.check(store, &login).await?,
+            Ok(login) => self.check(store, &login).await?.reason(),
             Err(reason) => reason,
         };
         Ok(match reason {
@@ -54,12 +56,11 @@ impl PasswordAuthenticator {
         })
     }
 
-    /// [`Reason::Ok`] only if the login is right.
     pub async fn check<S: CredentialStore>(
         &self,
         store: &S,
         login: &Login,
-    ) -> Result<Reason, StoreError> {
+    ) -> Result<Verdict, StoreError> {
         match &login.proof {
             Proof::Password(password) => {
                 pap::check(&self.hashes, store, &login.user, password).await
@@ -69,6 +70,7 @@ impl PasswordAuthenticator {
                 challenge,
                 response,
             } => chap::check(store, &login.user, *identifier, challenge, response).await,
+            Proof::MsChapV2(response) => mschapv2::check(store, &login.user, response).await,
         }
     }
 }

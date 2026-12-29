@@ -4,6 +4,7 @@ use std::{fmt, sync::Arc};
 
 use argon2::{Params, password_hash::phc::PasswordHash};
 use secrecy::SecretSlice;
+use zeroize::Zeroizing;
 
 /// How a user's password is stored.
 #[derive(Clone)]
@@ -11,6 +12,8 @@ pub enum Credential {
     /// Argon2.
     PasswordHash(Arc<PasswordHash>),
     Cleartext(Arc<SecretSlice<u8>>),
+    /// As good as the password itself for MS-CHAP-V2.
+    NtHash(Arc<Zeroizing<[u8; 16]>>),
 }
 
 /// Never quotes the credential.
@@ -20,6 +23,8 @@ pub enum CredentialError {
     Empty,
     #[error("the password hash is not a valid Argon2 hash; use `ulna hash-password`")]
     InvalidHash,
+    #[error("the NT hash is not 32 hexadecimal digits; use `ulna hash-password --nt`")]
+    InvalidNtHash,
 }
 
 impl Credential {
@@ -41,6 +46,22 @@ impl Credential {
         }
         Ok(Self::PasswordHash(Arc::new(hash)))
     }
+
+    pub fn nt_hash(hex: &str) -> Result<Self, CredentialError> {
+        let (digits, []) = hex.as_bytes().as_chunks::<2>() else {
+            return Err(CredentialError::InvalidNtHash);
+        };
+        let digit = |c: u8| char::from(c).to_digit(16);
+        let mut hash = Zeroizing::new([0; 16]);
+        if digits.len() != hash.len() {
+            return Err(CredentialError::InvalidNtHash);
+        }
+        for (octet, [high, low]) in hash.iter_mut().zip(digits) {
+            let value = digit(*high).zip(digit(*low)).map(|(h, l)| h * 16 + l);
+            *octet = value.ok_or(CredentialError::InvalidNtHash)? as u8;
+        }
+        Ok(Self::NtHash(Arc::new(hash)))
+    }
 }
 
 impl fmt::Debug for Credential {
@@ -48,6 +69,7 @@ impl fmt::Debug for Credential {
         f.write_str(match self {
             Self::PasswordHash(_) => "PasswordHash([REDACTED])",
             Self::Cleartext(_) => "Cleartext([REDACTED])",
+            Self::NtHash(_) => "NtHash([REDACTED])",
         })
     }
 }

@@ -12,7 +12,10 @@ workspace = true
 
 [dependencies]
 getrandom.workspace = true
+hmac.workspace = true
 rustls.workspace = true
+sha1.workspace = true
+subtle.workspace = true
 thiserror.workspace = true
 ulna-auth.workspace = true
 ulna-proto.workspace = true
@@ -20,6 +23,9 @@ x509-parser.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+des.workspace = true
+md4.workspace = true
 md-5.workspace = true
 proptest.workspace = true
 rcgen.workspace = true
+tokio = { workspace = true, features = ["rt"] }

@@ -8,6 +8,7 @@
 )]
 
 mod authentication;
+mod eap_peap;
 mod eap_tls;
 mod eap_ttls;
 mod eapol;

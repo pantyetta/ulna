@@ -1,6 +1,6 @@
 //! One EAP conversation, from Identity to Success or Failure.
 
-use ulna_auth::{Login, Method, Reason};
+use ulna_auth::{Login, Method, Reason, Verdict};
 use zeroize::Zeroizing;
 
 use crate::{
@@ -112,6 +112,16 @@ impl Session {
         }
     }
 
+    /// Why the conversation is about to fail. The peer has been told, and may
+    /// leave without the answer that would bring a [`Step::Failure`].
+    #[must_use]
+    pub fn failing(&self) -> Option<Reason> {
+        match &self.phase {
+            Phase::Identity => None,
+            Phase::Method { method, .. } => method.failing(),
+        }
+    }
+
     /// Takes the response to the previous request.
     #[must_use]
     pub fn respond(&mut self, packet: &[u8]) -> Step {
@@ -137,7 +147,7 @@ impl Session {
                 method,
                 eap_type,
                 begun,
-            } if response.kind == *eap_type => match method.handle(response.data) {
+            } if response.kind == *eap_type => match method.handle(&response) {
                 Ok(step) => {
                     *begun = true;
                     self.apply(step)
@@ -148,12 +158,12 @@ impl Session {
         }
     }
 
-    /// Takes the answer to [`Step::Authenticate`]: [`Reason::Ok`], or why not.
+    /// Takes the answer to [`Step::Authenticate`].
     #[must_use]
-    pub fn authenticated(&mut self, result: Reason) -> Step {
+    pub fn authenticated(&mut self, verdict: Verdict) -> Step {
         match &mut self.phase {
             Phase::Method { method, .. } => {
-                let step = method.authenticated(result);
+                let step = method.authenticated(verdict);
                 self.apply(step)
             }
             Phase::Identity => self.fail(Reason::InvalidEapPacket, "no method has begun"),

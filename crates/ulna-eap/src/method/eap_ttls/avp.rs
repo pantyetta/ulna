@@ -42,12 +42,17 @@ pub(super) fn parse(mut bytes: &[u8]) -> Option<Vec<Avp<'_>>> {
 
 /// Encodes one AVP without the M bit, which RFC 5281 section 11.4 requires to
 /// be possible.
-pub(super) fn encode(code: u32, data: &[u8]) -> Vec<u8> {
-    let length = HEADER + data.len();
+pub(super) fn encode(code: u32, vendor: u32, data: &[u8]) -> Vec<u8> {
+    let vendor_id = if vendor == 0 { 0 } else { 4 };
+    let length = HEADER + vendor_id + data.len();
     let mut avp = Vec::with_capacity(length.next_multiple_of(4));
     avp.extend_from_slice(&code.to_be_bytes());
     // The high octet is Flags: messages are far below 16 MiB.
-    avp.extend_from_slice(&(length as u32).to_be_bytes());
+    let [_, l0, l1, l2] = (length as u32).to_be_bytes();
+    avp.extend_from_slice(&[if vendor == 0 { 0 } else { VENDOR }, l0, l1, l2]);
+    if vendor != 0 {
+        avp.extend_from_slice(&vendor.to_be_bytes());
+    }
     avp.extend_from_slice(data);
     avp.resize(length.next_multiple_of(4), 0);
     avp
@@ -59,7 +64,7 @@ mod tests {
 
     #[test]
     fn parses_padding_vendors_and_flags() {
-        let mut bytes = encode(1, b"alice");
+        let mut bytes = encode(1, 0, b"alice");
         assert_eq!(bytes.len(), 16);
         bytes.extend([0, 0, 0, 25, 0xc0, 0, 0, 13, 0, 0, 1, 55, 9]);
         let avps = parse(&bytes).unwrap();
@@ -71,6 +76,7 @@ mod tests {
             (25, 311, true)
         );
         assert_eq!(vendor.data, [9]);
+        assert_eq!(parse(&encode(26, 311, b"ok")).unwrap()[0].vendor, 311);
     }
 
     #[test]

@@ -7,6 +7,7 @@ use std::{
 };
 
 use secrecy::ExposeSecret;
+use ulna_auth::Reason;
 use ulna_eap::Session;
 use ulna_telemetry::{metrics::Metrics, names, trace::TraceParent};
 
@@ -87,14 +88,24 @@ impl Sessions {
                 names::span::SESSION_EXPIRED,
                 radius.client = stored.client.name,
                 radius.auth.method = method,
+                radius.auth.reason = stored.session.failing().map(Reason::as_str),
             );
             stored.trace.adopt(&span);
             let _entered = span.entered();
+            // Many peers leave as soon as they know that they are refused.
+            let reason = stored.session.failing().map(Reason::as_str);
+            let detail = if reason.is_some() {
+                "the peer left after it was refused"
+            } else {
+                "the peer stopped answering, perhaps because it does not trust \
+                 the server certificate"
+            };
             tracing::info!(
                 client = stored.client.name,
                 method,
-                "authentication abandoned: the peer stopped answering, \
-                 perhaps because it does not trust the server certificate"
+                reason,
+                detail,
+                "authentication abandoned"
             );
             self.metrics.eap_sessions(-1);
             let took = stored

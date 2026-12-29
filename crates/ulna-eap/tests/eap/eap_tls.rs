@@ -9,7 +9,7 @@ use rustls::{
     pki_types::{PrivateKeyDer, ServerName},
     version::{TLS12, TLS13},
 };
-use ulna_auth::{Login, Reason};
+use ulna_auth::{Login, Reason, Verdict};
 use ulna_eap::*;
 
 use crate::{
@@ -39,7 +39,7 @@ pub fn server(ca: &Ca, crls: &[String], fragment_size: usize) -> Config {
     }
 }
 
-fn no_login(_: &Login) -> Reason {
+fn no_login(_: &Login) -> Verdict {
     panic!("EAP-TLS checks no password")
 }
 

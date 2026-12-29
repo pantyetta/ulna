@@ -28,7 +28,7 @@ ulna-auth  password/request.rs  属性 → Login
 ulna-eap   method.rs            方式に共通の約束
            method/eap_ttls.rs   ハンドシェイクからトンネルまで
            method/eap_ttls/avp.rs    AVPの形式
-           method/eap_ttls/inner.rs  トンネル内の方式の選択
+           method/eap_ttls/phase2.rs  トンネル内の方式の選択
 ```
 
 ## 3. 流れ
@@ -80,7 +80,7 @@ crl_files = ["client-ca.crl"]
 
 ## 6. 記録
 
-- `method` は `eap-ttls/pap`、`eap-ttls/chap`、`eap-ttls/md5`。トンネル内の方式が決まる前は `eap-ttls`。
+- `method` は `eap-ttls/pap`、`eap-ttls/chap`、`eap-ttls/eap-md5`。トンネル内の方式が決まる前は `eap-ttls`。
 - ユーザー名はトンネル内のものを、失敗したときも記録する。外側は `anonymous` のことが多く、調査に使えないため。出すのは `include_user_name = true` のときだけ。
 
 ## 7. 制限

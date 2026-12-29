@@ -3,7 +3,9 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 mod conversation;
+mod eap_peap;
 mod eap_tls;
 mod eap_ttls;
 mod peer;
 mod pki;
+mod users;

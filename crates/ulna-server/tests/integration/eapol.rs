@@ -65,6 +65,7 @@ pub fn setup(telemetry: &str) -> (TempDir, Server, SocketAddr) {
     )
     .unwrap();
     let hash = ulna_auth::hash_password(b"wonderland").unwrap();
+    let nt = ulna_auth::nt_hash("wonderland").unwrap();
     let config = format!(
         r#"
 [server]
@@ -87,8 +88,12 @@ password = "wonderland"
 name = "hashed"
 password_hash = "{hash}"
 
+[[users]]
+name = "windows"
+nt_hash = "{nt}"
+
 [eap]
-methods = ["ttls", "tls"]
+methods = ["ttls", "peap", "tls"]
 certificate_file = "server.pem"
 private_key_file = "server.key"
 fragment_size = 500
@@ -106,13 +111,24 @@ crl_files = ["ca.crl"]
 
 /// Runs one authentication with the settings of a wpa_supplicant network.
 pub fn eapol_test(dir: &Path, address: SocketAddr, network: &str, tls13: bool) -> (bool, String) {
+    eapol_test_with(dir, address, network, tls13, "")
+}
+
+/// Adds `options` to the "phase1" setting.
+pub fn eapol_test_with(
+    dir: &Path,
+    address: SocketAddr,
+    network: &str,
+    tls13: bool,
+    options: &str,
+) -> (bool, String) {
     let conf = dir.join("eapol_test.conf");
     let flag = u8::from(!tls13);
     fs::write(
         &conf,
         format!(
             "network={{\nkey_mgmt=WPA-EAP\nfragment_size=400\n\
-             phase1=\"tls_disable_tlsv1_3={flag}\"\n{network}\n}}\n"
+             phase1=\"tls_disable_tlsv1_3={flag} {options}\"\n{network}\n}}\n"
         ),
     )
     .unwrap();
