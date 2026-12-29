@@ -15,6 +15,16 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-ulna-telemetry.workspace = true
+arc-swap.workspace = true
+ipnet.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+thiserror.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
+toml.workspace = true
 tracing.workspace = true
+ulna-telemetry.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

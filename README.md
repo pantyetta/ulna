@@ -21,4 +21,16 @@ mise run check   # CIと同じ確認
 mise run run     # サーバーの起動
 ```
 
-ライセンスは [Apache-2.0](LICENSE)。`docs/rfc/` は対象外。
+## 設定
+
+設定例は [config/ulna.example.toml](config/ulna.example.toml)。
+
+```bash
+ulna --config ulna.toml --check   # 設定の確認だけ
+ulna --config ulna.toml           # 起動
+kill -HUP <PID>                   # 無停止で再読み込み。間違いがあれば今の設定のまま動く
+```
+
+## ライセンス
+
+[Apache-2.0](LICENSE)。`docs/rfc/` は対象外。

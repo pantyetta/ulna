@@ -1,0 +1,18 @@
+# Example configuration. Reload with SIGHUP; check with `ulna --check`.
+
+[server]
+listen = ["127.0.0.1:1812"]
+max_inflight = 4096
+# worker_threads = 4        # default: one per CPU. Needs a restart.
+
+[telemetry]
+log_filter = "info"
+include_user_name = false   # user names are personal data
+# otlp_endpoint = "http://localhost:4317"   # Needs a restart.
+
+[[clients]]
+name = "localhost"
+address = "127.0.0.1"       # an address or a network such as 192.0.2.0/24
+secret = "example-only-do-not-use"
+# secret_file = "secrets/localhost"   # instead of `secret`; relative to this file
+require_message_authenticator = true

@@ -1,26 +1,116 @@
-use std::{error::Error, time::Duration};
+use std::{
+    error::Error,
+    path::{Path, PathBuf},
+    process::ExitCode,
+    time::Duration,
+};
 
 use tokio::signal::unix::{SignalKind, signal};
-use ulna_telemetry::Config;
+use ulna_server::{
+    config::Config,
+    reload::{Reloader, log_warnings},
+};
+use ulna_telemetry::metrics::Metrics;
 
+const DEFAULT_CONFIG: &str = "/etc/ulna/ulna.toml";
 const TELEMETRY_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
+const USAGE: &str = "\
+Usage: ulna [--config FILE] [--check]
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn Error>> {
-    // Environment variables until the configuration file exists (design 0001, step 2).
-    let telemetry = ulna_telemetry::init(&Config {
-        service_name: "ulna".into(),
-        service_version: env!("CARGO_PKG_VERSION").into(),
-        otlp_endpoint: std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT").ok(),
-        log_filter: std::env::var("RUST_LOG").unwrap_or_else(|_| "info".into()),
-    })?;
+  --config FILE  configuration file (default: /etc/ulna/ulna.toml)
+  --check        validate the configuration and exit
+  --version      print the version and exit
+  --help         print this help and exit";
 
+enum Command {
+    Run(PathBuf),
+    Check(PathBuf),
+    Print(String),
+}
+
+fn main() -> ExitCode {
+    let result = match parse_args() {
+        Ok(Command::Run(path)) => run(path),
+        Ok(Command::Check(path)) => check(&path),
+        Ok(Command::Print(text)) => {
+            println!("{text}");
+            Ok(())
+        }
+        Err(message) => Err(format!("{message}\n\n{USAGE}").into()),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("ulna: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn parse_args() -> Result<Command, String> {
+    let mut path = PathBuf::from(DEFAULT_CONFIG);
+    let mut check = false;
+    let mut args = std::env::args_os().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.to_str() {
+            Some("--config") => path = args.next().ok_or("--config needs a file")?.into(),
+            Some("--check") => check = true,
+            Some("--version") => {
+                return Ok(Command::Print(
+                    concat!("ulna ", env!("CARGO_PKG_VERSION")).into(),
+                ));
+            }
+            Some("--help") => return Ok(Command::Print(USAGE.into())),
+            _ => return Err(format!("unknown argument {arg:?}")),
+        }
+    }
+    Ok(if check {
+        Command::Check(path)
+    } else {
+        Command::Run(path)
+    })
+}
+
+fn check(path: &Path) -> Result<(), Box<dyn Error>> {
+    for warning in Config::load(path)?.warnings() {
+        eprintln!("warning: {warning}");
+    }
+    println!("{}: OK", path.display());
+    Ok(())
+}
+
+fn run(path: PathBuf) -> Result<(), Box<dyn Error>> {
+    let config = Config::load(&path)?;
+    let mut runtime = tokio::runtime::Builder::new_multi_thread();
+    if let Some(threads) = config.server.worker_threads {
+        runtime.worker_threads(threads.get());
+    }
+    runtime.enable_all().build()?.block_on(serve(path, config))
+}
+
+async fn serve(path: PathBuf, config: Config) -> Result<(), Box<dyn Error>> {
+    // First, because an unhandled SIGHUP kills the process.
+    let mut hangup = signal(SignalKind::hangup())?;
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
-    tracing::info!("started");
-    tokio::select! {
-        _ = terminate.recv() => {}
-        _ = interrupt.recv() => {}
+
+    let telemetry = ulna_telemetry::init(&ulna_telemetry::Config {
+        service_name: "ulna".into(),
+        service_version: env!("CARGO_PKG_VERSION").into(),
+        otlp_endpoint: config.telemetry.otlp_endpoint.clone(),
+        log_filter: config.telemetry.log_filter.clone(),
+    })?;
+    log_warnings(&config);
+    let clients = config.clients().len();
+    let reloader = Reloader::new(path, config, Metrics::new());
+    tracing::info!(clients, "started");
+
+    loop {
+        tokio::select! {
+            _ = hangup.recv() => reloader.reload(&telemetry).await,
+            _ = terminate.recv() => break,
+            _ = interrupt.recv() => break,
+        }
     }
     tracing::info!("stopping");
 

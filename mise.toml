@@ -38,9 +38,9 @@ description = "Everything CI runs"
 depends = ["fmt-check", "lint", "test", "deny"]
 
 [tasks.run]
-description = "Run the server"
+description = "Run the server with the example configuration"
 depends = ["toolchain"]
-run = "cargo run -p ulna-server"
+run = "cargo run -p ulna-server -- --config config/ulna.example.toml"
 
 # Host packages. Install with `mise bootstrap packages apply` (needs sudo);
 # `mise install` skips them.

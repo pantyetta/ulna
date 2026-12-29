@@ -22,6 +22,13 @@ indexing_slicing = "warn"
 [workspace.dependencies]
 ulna-telemetry = { path = "crates/ulna-telemetry" }
 
+arc-swap = "1.9"
+ipnet = "2"
+secrecy = "0.10"
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+toml = "1.2"
+zeroize = "1.9"
 opentelemetry = "0.33.1"
 opentelemetry-appender-tracing = "0.33.1"
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "metrics", "logs", "internal-logs"] }
