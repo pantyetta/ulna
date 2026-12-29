@@ -8,6 +8,8 @@ use tokio::{
     sync::{Semaphore, watch},
 };
 
+use ulna_telemetry::metrics::HttpMetrics;
+
 use crate::{actor::Peer, app::App, config::Config, routes::router, tls::Connections};
 
 const REQUEST_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
@@ -45,6 +47,7 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
         keys: config.keys,
         tokens: config.tokens,
         hashing: Semaphore::new(cpus),
+        metrics: HttpMetrics::new(if encrypted { "https" } else { "http" }),
     });
     let service = router(app).into_make_service_with_connect_info::<Peer>();
     let (stop, mut stopping) = watch::channel(());

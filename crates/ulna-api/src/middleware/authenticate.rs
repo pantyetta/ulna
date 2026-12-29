@@ -9,6 +9,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
+use tracing::Span;
+
 use crate::{
     actor::{Actor, Peer},
     app::App,
@@ -31,6 +33,8 @@ pub async fn authenticate(
         tracing::warn!(%peer, "refused a request without a valid token");
         return ApiError::Unauthorized.into_response();
     };
+    // The name of the token, never the token.
+    Span::current().record("ulna.api.token.name", &*token);
     request.extensions_mut().insert(Actor { token, peer });
     next.run(request).await
 }

@@ -6,6 +6,7 @@ mod devices;
 mod users;
 
 use sqlx::{FromRow, Postgres, Row, postgres::PgArguments, postgres::PgRow, query::Query};
+use tracing::{Instrument, Span};
 use ulna_auth::VlanId;
 
 use super::PostgreSql;
@@ -24,6 +25,7 @@ type Statement = Query<'static, Postgres, PgArguments>;
 impl PostgreSql {
     async fn list<T: for<'r> FromRow<'r, PgRow>>(
         &self,
+        span: Span,
         sql: &'static str,
         after: &str,
         limit: i64,
@@ -32,23 +34,33 @@ impl PostgreSql {
             .bind(after.to_owned())
             .bind(limit)
             .fetch_all(self.pool())
+            .instrument(span)
             .await?;
         rows.iter().map(T::from_row).collect()
     }
 
     async fn one<T: for<'r> FromRow<'r, PgRow>>(
         &self,
+        span: Span,
         statement: Statement,
     ) -> Result<Option<T>, sqlx::Error> {
-        let row = statement.fetch_optional(self.pool()).await?;
+        let row = statement
+            .fetch_optional(self.pool())
+            .instrument(span)
+            .await?;
         row.as_ref().map(T::from_row).transpose()
     }
 
     async fn put<T: for<'r> FromRow<'r, PgRow>>(
         &self,
+        span: Span,
         statement: Statement,
     ) -> Result<Put<T>, sqlx::Error> {
-        let Some(row) = statement.fetch_optional(self.pool()).await? else {
+        let Some(row) = statement
+            .fetch_optional(self.pool())
+            .instrument(span)
+            .await?
+        else {
             return Ok(Put::Kept);
         };
         let entry = T::from_row(&row)?;
@@ -59,9 +71,14 @@ impl PostgreSql {
         })
     }
 
-    async fn delete(&self, sql: &'static str, name: &str) -> Result<bool, sqlx::Error> {
+    async fn delete(&self, span: Span, sql: &'static str, name: &str) -> Result<bool, sqlx::Error> {
         let statement = sqlx::query(sql).bind(name.to_owned());
-        Ok(statement.execute(self.pool()).await?.rows_affected() > 0)
+        Ok(statement
+            .execute(self.pool())
+            .instrument(span)
+            .await?
+            .rows_affected()
+            > 0)
     }
 }
 

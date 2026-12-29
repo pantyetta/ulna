@@ -73,6 +73,8 @@ EAPは1回の認証が複数パケットになる。最初のパケットのspan
 | `radius.eap.sessions` | UpDownCounter | - |
 | `radius.config.reloads` | Counter | result |
 
+`ulna-api` のものは [0015](0015-api.md) §5。
+
 `client` は設定ファイル上の機器名。未登録の送信元は `unknown` にまとめ、IPアドレスはラベルにしない。
 
 RADIUSは不正なパケットを黙って捨てる場面が多い。**捨てた理由を必ず `reason` に残す**ことを、運用上もっとも重要な要件とする。

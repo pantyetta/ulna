@@ -8,16 +8,12 @@ mod users;
 
 use std::sync::Arc;
 
-use axum::{
-    Router,
-    extract::DefaultBodyLimit,
-    middleware::{from_fn, from_fn_with_state},
-};
+use axum::{Router, extract::DefaultBodyLimit, middleware::from_fn_with_state};
 
 use crate::{
     app::App,
     error::ApiError,
-    middleware::{authenticate, trace},
+    middleware::{authenticate, observe},
 };
 
 const MAX_BODY_LEN: usize = 64 * 1024;
@@ -37,7 +33,7 @@ pub fn router(app: Arc<App>) -> Router {
         .layer(from_fn_with_state(Arc::clone(&app), authenticate));
     public
         .merge(protected)
-        .layer(from_fn(trace))
+        .layer(from_fn_with_state(Arc::clone(&app), observe))
         .with_state(app)
 }
 

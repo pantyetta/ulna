@@ -3,7 +3,10 @@
 use sqlx::{FromRow, Row, postgres::PgRow};
 use ulna_auth::VlanId;
 
-use super::{super::PostgreSql, created, number};
+use super::{
+    super::{PostgreSql, span},
+    created, number,
+};
 use crate::admin::{DeviceEntry, IfPresent, Put};
 
 const LIST_DEVICES: &str =
@@ -40,11 +43,16 @@ impl PostgreSql {
         after: &str,
         limit: i64,
     ) -> Result<Vec<DeviceEntry>, sqlx::Error> {
-        self.list(LIST_DEVICES, after, limit).await
+        self.list(span("SELECT", "ulna_devices"), LIST_DEVICES, after, limit)
+            .await
     }
 
     pub async fn get_device(&self, mac: &str) -> Result<Option<DeviceEntry>, sqlx::Error> {
-        self.one(sqlx::query(GET_DEVICE).bind(mac.to_owned())).await
+        self.one(
+            span("SELECT", "ulna_devices"),
+            sqlx::query(GET_DEVICE).bind(mac.to_owned()),
+        )
+        .await
     }
 
     pub async fn put_device(
@@ -57,11 +65,15 @@ impl PostgreSql {
             IfPresent::Replace => PUT_DEVICE,
             IfPresent::Keep => CREATE_DEVICE,
         });
-        self.put(statement.bind(mac.to_owned()).bind(number(vlan)))
-            .await
+        self.put(
+            span("INSERT", "ulna_devices"),
+            statement.bind(mac.to_owned()).bind(number(vlan)),
+        )
+        .await
     }
 
     pub async fn delete_device(&self, mac: &str) -> Result<bool, sqlx::Error> {
-        self.delete(DELETE_DEVICE, mac).await
+        self.delete(span("DELETE", "ulna_devices"), DELETE_DEVICE, mac)
+            .await
     }
 }

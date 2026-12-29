@@ -2,7 +2,10 @@
 
 use sqlx::{FromRow, Row, postgres::PgRow};
 
-use super::{super::PostgreSql, created};
+use super::{
+    super::{PostgreSql, span},
+    created,
+};
 use crate::admin::{ClientChange, ClientEntry, IfPresent, Put};
 
 /// Never the shared secrets.
@@ -69,12 +72,16 @@ impl PostgreSql {
         after: &str,
         limit: i64,
     ) -> Result<Vec<ClientEntry>, sqlx::Error> {
-        self.list(LIST_CLIENTS, after, limit).await
+        self.list(span("SELECT", "ulna_clients"), LIST_CLIENTS, after, limit)
+            .await
     }
 
     pub async fn get_client(&self, name: &str) -> Result<Option<ClientEntry>, sqlx::Error> {
-        self.one(sqlx::query(GET_CLIENT).bind(name.to_owned()))
-            .await
+        self.one(
+            span("SELECT", "ulna_clients"),
+            sqlx::query(GET_CLIENT).bind(name.to_owned()),
+        )
+        .await
     }
 
     pub async fn put_client(
@@ -93,7 +100,7 @@ impl PostgreSql {
         .bind(client.require_message_authenticator)
         .bind(client.mac_authentication)
         .bind(client.status_server);
-        self.put(statement).await
+        self.put(span("INSERT", "ulna_clients"), statement).await
     }
 
     pub async fn change_client(
@@ -108,10 +115,11 @@ impl PostgreSql {
             .bind(change.require_message_authenticator)
             .bind(change.mac_authentication)
             .bind(change.status_server);
-        self.one(statement).await
+        self.one(span("UPDATE", "ulna_clients"), statement).await
     }
 
     pub async fn delete_client(&self, name: &str) -> Result<bool, sqlx::Error> {
-        self.delete(DELETE_CLIENT, name).await
+        self.delete(span("DELETE", "ulna_clients"), DELETE_CLIENT, name)
+            .await
     }
 }

@@ -4,6 +4,8 @@ use std::{net::SocketAddr, sync::Arc};
 
 use axum::{extract::FromRequestParts, http::request::Parts};
 
+use ulna_telemetry::names::AUDIT_TARGET;
+
 use crate::error::ApiError;
 
 /// The address a connection comes from.
@@ -21,7 +23,7 @@ impl Actor {
     /// Records a change that was made (design 0015 section 4).
     pub fn did(&self, action: &str, kind: &str, name: &str) {
         tracing::info!(
-            target: "ulna_api::audit",
+            target: AUDIT_TARGET,
             token = &*self.token,
             peer = %self.peer,
             action,

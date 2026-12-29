@@ -1,6 +1,6 @@
 //! What happens to requests before they reach their route.
 
 mod authenticate;
-mod trace;
+mod observe;
 
-pub use self::{authenticate::authenticate, trace::trace};
+pub use self::{authenticate::authenticate, observe::observe};

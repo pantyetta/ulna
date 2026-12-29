@@ -97,7 +97,9 @@ pub fn init(config: &Config) -> Result<Telemetry, InitError> {
         tracing_opentelemetry::layer()
             .with_tracer(p.tracer.tracer("ulna"))
             .with_filter(filter_fn(|meta| {
-                *meta.level() <= tracing::Level::INFO && !is_exporter_target(meta.target())
+                *meta.level() <= tracing::Level::INFO
+                    && meta.target() != names::AUDIT_TARGET
+                    && !is_exporter_target(meta.target())
             }))
     });
     tracing_subscriber::registry()

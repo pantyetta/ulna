@@ -2,6 +2,8 @@
 //!
 //! `client` is always a configured name, never something a peer chose.
 
+mod http;
+
 use std::time::Duration;
 
 use opentelemetry::{
@@ -9,6 +11,7 @@ use opentelemetry::{
     metrics::{Counter, Gauge, Histogram, UpDownCounter},
 };
 
+pub use self::http::HttpMetrics;
 use crate::names::metric;
 
 /// Seconds. The SDK defaults are meant for milliseconds.

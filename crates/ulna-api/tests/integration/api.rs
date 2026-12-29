@@ -18,6 +18,11 @@ pub struct Api {
 
 impl Api {
     pub fn start() -> Self {
+        Self::start_with("")
+    }
+
+    /// With more settings, for `[telemetry]`.
+    pub fn start_with(telemetry: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let key = rcgen::KeyPair::generate().unwrap();
         let certificate = rcgen::CertificateParams::new(vec!["localhost".into()])
@@ -40,7 +45,7 @@ impl Api {
                 &format!(
                     "[server]\nlisten = \"0.0.0.0:0\"\ncertificate_file = \"api.pem\"\n\
                      private_key_file = \"api.key\"\n{database}\
-                     [[tokens]]\nname = \"tests\"\nsha256 = \"{hash}\"\n"
+                     [[tokens]]\nname = \"tests\"\nsha256 = \"{hash}\"\n[telemetry]\n{telemetry}\n"
                 ),
             ),
         ] {

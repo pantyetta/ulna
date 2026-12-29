@@ -10,6 +10,7 @@ use serde_json::Value;
 use tokio::sync::Semaphore;
 use tower::ServiceExt;
 use ulna_database::{Database, Keys, Options};
+use ulna_telemetry::metrics::HttpMetrics;
 
 use super::{openapi::OPENAPI, *};
 use crate::{
@@ -38,6 +39,7 @@ impl Api {
             keys: Arc::new(Keys::parse(b"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=").unwrap()),
             tokens,
             hashing: Semaphore::new(1),
+            metrics: HttpMetrics::new("http"),
         }));
         Self {
             router,

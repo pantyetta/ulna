@@ -32,6 +32,9 @@ ulna-telemetry.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+opentelemetry-proto.workspace = true
 rcgen.workspace = true
 tempfile.workspace = true
+tokio-stream = { workspace = true, features = ["net"] }
+tonic.workspace = true
 tower.workspace = true

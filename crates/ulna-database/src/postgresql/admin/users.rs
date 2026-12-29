@@ -3,7 +3,10 @@
 use sqlx::{FromRow, Row, postgres::PgRow};
 use ulna_auth::VlanId;
 
-use super::{super::PostgreSql, Statement, created, number};
+use super::{
+    super::{PostgreSql, span},
+    Statement, created, number,
+};
 use crate::admin::{IfPresent, NewPassword, PasswordKind, Put, UserChange, UserEntry};
 
 /// Never the passwords themselves.
@@ -71,11 +74,16 @@ impl FromRow<'_, PgRow> for UserEntry {
 
 impl PostgreSql {
     pub async fn list_users(&self, after: &str, limit: i64) -> Result<Vec<UserEntry>, sqlx::Error> {
-        self.list(LIST_USERS, after, limit).await
+        self.list(span("SELECT", "ulna_users"), LIST_USERS, after, limit)
+            .await
     }
 
     pub async fn get_user(&self, name: &str) -> Result<Option<UserEntry>, sqlx::Error> {
-        self.one(sqlx::query(GET_USER).bind(name.to_owned())).await
+        self.one(
+            span("SELECT", "ulna_users"),
+            sqlx::query(GET_USER).bind(name.to_owned()),
+        )
+        .await
     }
 
     pub async fn put_user(
@@ -91,7 +99,7 @@ impl PostgreSql {
         })
         .bind(name.to_owned());
         let statement = bind_password(statement, Some(password)).bind(number(vlan));
-        self.put(statement).await
+        self.put(span("INSERT", "ulna_users"), statement).await
     }
 
     pub async fn change_user(
@@ -105,11 +113,12 @@ impl PostgreSql {
         let statement = bind_password(statement, change.password.as_ref())
             .bind(change.vlan.is_some())
             .bind(number(change.vlan.flatten()));
-        self.one(statement).await
+        self.one(span("UPDATE", "ulna_users"), statement).await
     }
 
     pub async fn delete_user(&self, name: &str) -> Result<bool, sqlx::Error> {
-        self.delete(DELETE_USER, name).await
+        self.delete(span("DELETE", "ulna_users"), DELETE_USER, name)
+            .await
     }
 }
 
