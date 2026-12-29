@@ -16,6 +16,7 @@ use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice, SecretString};
 use serde::{Deserialize, Deserializer, de::Error as _};
 use ulna_auth::{Credential, StaticStore};
+use ulna_eap::{TlsConfig, TlsFiles};
 use ulna_proto::MAX_VALUE_LEN;
 use zeroize::Zeroizing;
 
@@ -29,6 +30,8 @@ pub struct Config {
     pub server: Server,
     pub telemetry: Telemetry,
     pub users: StaticStore,
+    /// `None` rejects every EAP request.
+    pub eap: Option<Eap>,
     /// Longest prefix first, so the first match is the most specific.
     clients: Vec<Arc<Client>>,
 }
@@ -61,6 +64,22 @@ impl Default for Telemetry {
 }
 
 #[derive(Debug)]
+pub struct Eap {
+    pub session: ulna_eap::Config,
+    checks_revocation: bool,
+}
+
+#[cfg(test)]
+impl Eap {
+    pub(crate) fn for_test(session: ulna_eap::Config) -> Self {
+        Self {
+            session,
+            checks_revocation: false,
+        }
+    }
+}
+
+#[derive(Debug)]
 pub struct Client {
     pub name: String,
     pub network: IpNet,
@@ -74,6 +93,7 @@ struct RawConfig {
     server: Server,
     #[serde(default)]
     telemetry: Telemetry,
+    eap: Option<RawEap>,
     #[serde(default)]
     clients: Vec<RawClient>,
     #[serde(default)]
@@ -89,6 +109,25 @@ struct RawClient {
     secret_file: Option<PathBuf>,
     #[serde(default = "default_true")]
     require_message_authenticator: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawEap {
+    #[serde(default = "default_fragment_size")]
+    fragment_size: usize,
+    tls: RawTls,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawTls {
+    certificate_file: PathBuf,
+    private_key_file: PathBuf,
+    client_ca_file: PathBuf,
+    #[serde(default)]
+    crl_files: Vec<PathBuf>,
+    ocsp_response_file: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -112,6 +151,10 @@ impl<'de> Deserialize<'de> for RawSecret {
 
 fn default_max_inflight() -> NonZeroUsize {
     const { NonZeroUsize::new(4096).unwrap() }
+}
+
+fn default_fragment_size() -> usize {
+    1024
 }
 
 fn default_true() -> bool {
@@ -216,11 +259,20 @@ impl Config {
             }
         }
 
+        let mut eap = None;
+        if let Some(raw) = raw.eap {
+            match raw.validate(base) {
+                Ok(valid) => eap = Some(valid),
+                Err(e) => problems.push(format!("eap: {e}")),
+            }
+        }
+
         if problems.is_empty() {
             Ok(Self {
                 server: raw.server,
                 telemetry: raw.telemetry,
                 users,
+                eap,
                 clients,
             })
         } else {
@@ -247,6 +299,9 @@ impl Config {
         let mut warnings = Vec::new();
         if self.clients.is_empty() {
             warnings.push("no clients are configured: every request will be discarded".into());
+        }
+        if self.eap.as_ref().is_some_and(|e| !e.checks_revocation) {
+            warnings.push("eap.tls.crl_files is empty: revoked certificates are accepted".into());
         }
         for c in &self.clients {
             if c.secret.expose_secret().len() < RECOMMENDED_SECRET_LEN {
@@ -282,6 +337,46 @@ impl RawClient {
             network,
             secret,
             require_message_authenticator: self.require_message_authenticator,
+        })
+    }
+}
+
+impl RawEap {
+    fn validate(self, base: &Path) -> Result<Eap, String> {
+        // The upper limit leaves room for the other attributes of a reply.
+        if !(128..=3500).contains(&self.fragment_size) {
+            return Err("fragment_size must be between 128 and 3500".into());
+        }
+        let read = |name: &str, file: &Path| {
+            let path = base.join(file);
+            fs::read(&path)
+                .map(Zeroizing::new)
+                .map_err(|e| format!("cannot read {name} {}: {e}", path.display()))
+        };
+        let certificate = read("tls.certificate_file", &self.tls.certificate_file)?;
+        let private_key = read("tls.private_key_file", &self.tls.private_key_file)?;
+        let client_ca = read("tls.client_ca_file", &self.tls.client_ca_file)?;
+        let crls = (self.tls.crl_files.iter())
+            .map(|file| read("tls.crl_files", file))
+            .collect::<Result<Vec<_>, _>>()?;
+        let ocsp_response = (self.tls.ocsp_response_file.iter())
+            .map(|file| read("tls.ocsp_response_file", file).map(|bytes| bytes.to_vec()))
+            .next()
+            .transpose()?;
+        let tls = TlsConfig::new(TlsFiles {
+            certificate: &certificate,
+            private_key: &private_key,
+            client_ca: &client_ca,
+            crls: crls.iter().map(|c| c.as_slice()).collect(),
+            ocsp_response,
+        })
+        .map_err(|e| format!("tls: {e}"))?;
+        Ok(Eap {
+            session: ulna_eap::Config {
+                tls,
+                fragment_size: self.fragment_size,
+            },
+            checks_revocation: !crls.is_empty(),
         })
     }
 }

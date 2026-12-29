@@ -22,3 +22,15 @@ require_message_authenticator = true
 [[users]]
 name = "alice"
 password = "example-only"
+
+# Certificate-based Wi-Fi and 802.1X. Everyone holding a certificate from
+# `client_ca_file` gets in, so use a CA that serves nothing else.
+# [eap]
+# fragment_size = 1024
+#
+# [eap.tls]
+# certificate_file = "server.pem"      # then its intermediates
+# private_key_file = "server.key"
+# client_ca_file = "client-ca.pem"
+# crl_files = ["client-ca.crl"]        # refuses everyone once out of date
+# ocsp_response_file = "server.ocsp"   # DER, optional

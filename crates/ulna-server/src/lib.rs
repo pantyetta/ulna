@@ -2,6 +2,7 @@
 
 pub mod config;
 mod dedup;
+mod eap;
 pub mod listener;
 pub mod pipeline;
 pub mod reload;

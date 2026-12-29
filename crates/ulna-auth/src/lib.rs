@@ -33,6 +33,10 @@ pub struct Decision {
     pub method: Method,
     /// For operators only, never sent to the client.
     pub reason: Reason,
+    /// Who was authenticated, where that differs from User-Name.
+    pub identity: Option<String>,
+    /// More about the reason, for the log.
+    pub detail: Option<String>,
 }
 
 impl Decision {
@@ -42,6 +46,8 @@ impl Decision {
             outcome: Outcome::Reject(ReplyAttributes::new()),
             method,
             reason,
+            identity: None,
+            detail: None,
         }
     }
 }
@@ -53,6 +59,7 @@ pub enum Method {
     Pap,
     Chap,
     Eap,
+    EapTls,
 }
 
 impl Method {
@@ -63,6 +70,7 @@ impl Method {
             Self::Pap => "pap",
             Self::Chap => "chap",
             Self::Eap => "eap",
+            Self::EapTls => "eap-tls",
         }
     }
 }
@@ -79,6 +87,14 @@ pub enum Reason {
     /// CHAP needs the cleartext password, but only a hash is stored.
     CleartextRequired,
     UnsupportedMethod,
+    InvalidEapPacket,
+    /// The State belongs to no conversation, or to another client.
+    UnknownSession,
+    MethodRefused,
+    TlsFailed,
+    CertificateRejected,
+    /// The peer has yet to answer.
+    InProgress,
 }
 
 impl Reason {
@@ -94,6 +110,12 @@ impl Reason {
             Self::MalformedCredentials => "malformed_credentials",
             Self::CleartextRequired => "cleartext_required",
             Self::UnsupportedMethod => "unsupported_method",
+            Self::InvalidEapPacket => "invalid_eap_packet",
+            Self::UnknownSession => "unknown_session",
+            Self::MethodRefused => "method_refused",
+            Self::TlsFailed => "tls_failed",
+            Self::CertificateRejected => "certificate_rejected",
+            Self::InProgress => "in_progress",
         }
     }
 }

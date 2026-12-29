@@ -1,6 +1,10 @@
 //! Replacing the configuration while the server runs.
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use arc_swap::ArcSwap;
 use ulna_telemetry::{Telemetry, metrics::Metrics};
@@ -30,7 +34,9 @@ impl Reloader {
         let initial = Arc::new(config);
         let current = Arc::new(ArcSwap::new(Arc::clone(&initial)));
         let pipeline = Pipeline::new(Arc::clone(&current), metrics.clone());
-        let mut listeners = Listeners::new(Arc::new(pipeline));
+        let pipeline = Arc::new(pipeline);
+        tokio::spawn(sweep(Arc::clone(&pipeline)));
+        let mut listeners = Listeners::new(pipeline);
         let prepared = listeners.prepare(&initial.server.listen)?;
         listeners.switch(prepared);
         Ok(Self {
@@ -93,6 +99,13 @@ enum ReloadError {
 pub fn log_warnings(config: &Config) {
     for warning in config.warnings() {
         tracing::warn!("{warning}");
+    }
+}
+
+async fn sweep(pipeline: Arc<Pipeline>) {
+    loop {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        pipeline.eap.sweep(Instant::now());
     }
 }
 

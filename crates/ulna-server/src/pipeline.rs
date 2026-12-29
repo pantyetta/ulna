@@ -21,6 +21,7 @@ use ulna_telemetry::{metrics::Metrics, names};
 use crate::{
     config::{Client, Config},
     dedup::{Dedup, Key, Lookup, Ticket},
+    eap::{Answer, EapError, EapHandler},
     reload::SharedConfig,
     socket::{Peer, Socket},
 };
@@ -33,6 +34,7 @@ pub struct Pipeline {
     dedup: Dedup,
     limiter: Limiter,
     authenticator: PasswordAuthenticator,
+    pub(crate) eap: EapHandler,
     /// Requests being processed; waited for at shutdown.
     pub tasks: TaskTracker,
 }
@@ -51,6 +53,7 @@ enum Discard {
     ReplyTooLong,
     SendFailed,
     UserStoreFailed,
+    InternalError,
 }
 
 impl Discard {
@@ -67,6 +70,7 @@ impl Discard {
             Self::ReplyTooLong => "reply_too_long",
             Self::SendFailed => "send_failed",
             Self::UserStoreFailed => "user_store_failed",
+            Self::InternalError => "internal_error",
         }
     }
 }
@@ -90,6 +94,7 @@ impl Pipeline {
                 inflight: Arc::default(),
                 metrics: metrics.clone(),
             },
+            eap: EapHandler::new(metrics.clone()),
             metrics,
             authenticator: PasswordAuthenticator::new(),
             dedup: Dedup::new(MAX_REMEMBERED_REQUESTS),
@@ -115,7 +120,13 @@ impl Pipeline {
             self.metrics.discard("unknown", reason);
             return;
         };
-        let _span = tracing::info_span!(
+        // A known State continues a trace. It is not verified yet, but it cannot
+        // be guessed, and nothing else is done with it here.
+        let trace = Packet::parse(datagram)
+            .ok()
+            .and_then(|p| p.attributes().ok())
+            .and_then(|a| self.eap.trace_of(&a));
+        let span = tracing::info_span!(
             names::span::REQUEST,
             otel.kind = "server",
             radius.client = client.name,
@@ -128,9 +139,13 @@ impl Pipeline {
             radius.auth.method = field::Empty,
             radius.auth.result = field::Empty,
             radius.auth.reason = field::Empty,
+            radius.auth.duration_ms = field::Empty,
             user.name = field::Empty,
-        )
-        .entered();
+        );
+        if let Some(trace) = &trace {
+            trace.adopt(&span);
+        }
+        let _entered = span.entered();
         let request = Request {
             datagram: datagram.to_vec(),
             received,
@@ -139,13 +154,18 @@ impl Pipeline {
             socket: Arc::clone(socket),
             peer,
         };
-        if let Err(reason) = self.admit(request, listener) {
+        if let Err(reason) = self.admit(request, listener, trace.is_some()) {
             self.discard(&client, reason);
         }
     }
 
     /// Verifies a request and starts processing it.
-    fn admit(self: &Arc<Self>, request: Request, listener: SocketAddr) -> Result<(), Discard> {
+    fn admit(
+        self: &Arc<Self>,
+        request: Request,
+        listener: SocketAddr,
+        continues: bool,
+    ) -> Result<(), Discard> {
         let client = &request.client;
         let packet = Packet::parse(&request.datagram).map_err(|_| Discard::MalformedPacket)?;
         let code = code_name(packet.code);
@@ -155,12 +175,8 @@ impl Pipeline {
             return Err(Discard::UnsupportedCode);
         }
 
-        let mut continues = false;
         match packet.attributes() {
-            Ok(attributes) => {
-                verify(&packet, &attributes, client)?;
-                continues = attributes.contains(AttributeType::STATE);
-            }
+            Ok(attributes) => verify(&packet, &attributes, client)?,
             // RFC 2865 section 5 asks for a reject. That would answer forged
             // packets, so only clients without integrity protection get one.
             Err(_) if client.require_message_authenticator => {
@@ -214,12 +230,12 @@ impl Pipeline {
 
     async fn process(&self, request: &Request, ticket: Ticket) -> Result<(), Discard> {
         let packet = Packet::parse(&request.datagram).map_err(|_| Discard::MalformedPacket)?;
-        let decision = self
-            .authenticate(&packet, request)
+        let (decision, started) = self
+            .authenticate(&packet, request, &Span::current())
             .instrument(tracing::info_span!("authenticate"))
             .await?;
         let method = decision.method.as_str();
-        self.record_decision(&packet, request, &decision);
+        self.record_decision(&packet, request, &decision, started);
         let outcome = decision.outcome;
         let (code, reply) = build_reply(&packet, outcome, request.client.secret.expose_secret())
             .map_err(|_| Discard::ReplyTooLong)?;
@@ -246,14 +262,36 @@ impl Pipeline {
         Ok(())
     }
 
+    /// Also returns when the authentication began.
     async fn authenticate(
         &self,
         packet: &Packet<'_>,
         request: &Request,
-    ) -> Result<Decision, Discard> {
+        request_span: &Span,
+    ) -> Result<Answer, Discard> {
         let Ok(attributes) = packet.attributes() else {
-            return Ok(Decision::reject(Method::None, Reason::MalformedCredentials));
+            let decision = Decision::reject(Method::None, Reason::MalformedCredentials);
+            return Ok((decision, request.received));
         };
+        if attributes.contains(AttributeType::EAP_MESSAGE) {
+            return self
+                .eap
+                .handle(
+                    request.config.eap.as_ref(),
+                    &request.client,
+                    packet,
+                    &attributes,
+                    request.received,
+                    request_span,
+                )
+                .map_err(|error| {
+                    tracing::error!(%error, "cannot continue EAP, not answering");
+                    match error {
+                        EapError::Full => Discard::Overloaded,
+                        EapError::Random(_) => Discard::InternalError,
+                    }
+                });
+        }
         let access = AccessRequest {
             attributes,
             authenticator: &packet.authenticator,
@@ -262,13 +300,20 @@ impl Pipeline {
         self.authenticator
             .authenticate(&request.config.users, &access)
             .await
+            .map(|decision| (decision, request.received))
             .map_err(|error| {
                 tracing::error!(%error, "cannot check the user, not answering");
                 Discard::UserStoreFailed
             })
     }
 
-    fn record_decision(&self, packet: &Packet<'_>, request: &Request, decision: &Decision) {
+    fn record_decision(
+        &self,
+        packet: &Packet<'_>,
+        request: &Request,
+        decision: &Decision,
+        started: Instant,
+    ) {
         let result = match decision.outcome {
             Outcome::Accept(_) => "accept",
             Outcome::Reject(_) => "reject",
@@ -288,6 +333,14 @@ impl Pipeline {
             .then(|| packet.attributes().ok()?.first(AttributeType::USER_NAME))
             .flatten()
             .map(|name| name.escape_ascii().to_string());
+        // A verified identity beats the one the peer claimed.
+        let user = match &decision.identity {
+            Some(identity) => user.map(|_| identity.clone()),
+            None => user,
+        };
+        let detail = decision.detail.as_deref();
+        let took = started.elapsed();
+        span.record("radius.auth.duration_ms", took.as_millis() as u64);
         if let Some(user) = &user {
             span.record("user.name", user);
         }
@@ -297,10 +350,10 @@ impl Pipeline {
             result,
             reason,
             user,
+            detail,
             "authentication"
         );
-        self.metrics
-            .authentication(method, result, request.received.elapsed());
+        self.metrics.authentication(method, result, took);
     }
 
     fn discard(&self, client: &Client, reason: Discard) {

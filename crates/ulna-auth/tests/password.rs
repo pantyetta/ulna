@@ -144,10 +144,6 @@ async fn rejects_requests_that_make_no_sense() {
             &[name, (AttributeType::CHAP_PASSWORD, b"short")],
             (Method::Chap, Reason::MalformedCredentials),
         ),
-        (
-            &[name, pap, (AttributeType::EAP_MESSAGE, b"\x02")],
-            (Method::Eap, Reason::UnsupportedMethod),
-        ),
     ] {
         assert_eq!(check_attributes(attributes).await, expected);
     }

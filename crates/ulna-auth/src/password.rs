@@ -49,10 +49,6 @@ impl PasswordAuthenticator {
         request: &AccessRequest<'_>,
     ) -> Result<Decision, StoreError> {
         let attributes = &request.attributes;
-        // RFC 3579 section 3.1: a server without EAP support rejects it.
-        if attributes.contains(AttributeType::EAP_MESSAGE) {
-            return Ok(Decision::reject(Method::Eap, Reason::UnsupportedMethod));
-        }
         let mut pap = attributes.all(AttributeType::USER_PASSWORD);
         let mut chap = attributes.all(AttributeType::CHAP_PASSWORD);
         let (method, reason) = match (pap.next(), chap.next()) {
@@ -69,6 +65,8 @@ impl PasswordAuthenticator {
                 outcome: Outcome::Accept(ReplyAttributes::new()),
                 method,
                 reason,
+                identity: None,
+                detail: None,
             },
             _ => Decision::reject(method, reason),
         })
