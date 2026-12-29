@@ -77,7 +77,8 @@ async fn measure(
 
 fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) {
     println!(
-        "{} logins at a time, {} rounds of {} s, {} users of each kind\n",
+        "{}, {} logins at a time, {} rounds of {} s, {} users of each kind\n",
+        if options.radsec { "RadSec" } else { "UDP" },
         options.concurrency,
         options.rounds,
         options.duration.as_secs_f64(),

@@ -8,6 +8,7 @@
 mise run benchmark                               # 約1分。podmanが必要
 ULNA_CORES=4 mise run benchmark                  # ulnaに4コアを使わせる
 mise run benchmark -- --concurrency 256          # 同時に256人
+mise run benchmark -- --transport radsec         # UDPの代わりにRadSec
 ```
 
 ほかに `--seconds`(1回の長さ)と `--rounds`(回数)がある。PostgreSQLをコンテナで起動し、ユーザーを入れ、測り終えたら消す。

@@ -1,4 +1,4 @@
-//! Reading the arguments. The last three can be left out.
+//! Reading the arguments. The last four can be left out.
 
 use std::{net::SocketAddr, path::PathBuf, time::Duration};
 
@@ -18,6 +18,8 @@ pub struct Options {
     /// Of each round.
     pub duration: Duration,
     pub rounds: u32,
+    /// Instead of UDP.
+    pub radsec: bool,
 }
 
 /// One for each method, as a server begins with the first that it offers, and
@@ -25,7 +27,8 @@ pub struct Options {
 pub struct Server {
     /// The method, as in the configuration.
     pub method: String,
-    pub address: SocketAddr,
+    pub udp: SocketAddr,
+    pub radsec: SocketAddr,
     /// To read how much CPU time it uses.
     pub pid: u32,
 }
@@ -42,6 +45,7 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let (mut secret, mut certificates, mut users) = (None, None, None);
     let mut database_cpu = None;
     let (mut concurrency, mut seconds, mut rounds) = (64, 3.0, 3);
+    let mut radsec = false;
     while let Some(name) = args.next() {
         let value = args.next().ok_or(format!("{name} needs a value"))?;
         match name.as_str() {
@@ -52,6 +56,13 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
             "--database-cpu" => database_cpu = Some(value.into()),
             "--concurrency" => concurrency = value.parse()?,
             "--seconds" => seconds = value.parse()?,
+            "--transport" => {
+                radsec = match value.as_str() {
+                    "udp" => false,
+                    "radsec" => true,
+                    _ => return Err("--transport needs udp or radsec".into()),
+                }
+            }
             "--rounds" => rounds = value.parse()?,
             _ => return Err(format!("unknown argument {name}").into()),
         }
@@ -65,20 +76,26 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Options> {
         concurrency,
         duration: Duration::try_from_secs_f64(seconds)?,
         rounds,
+        radsec,
     })
 }
 
-/// METHOD,ADDRESS,PID
+/// METHOD,UDP ADDRESS,RADSEC ADDRESS,PID
 fn parse_server(value: &str) -> Result<Server> {
     let mut parts = value.split(',');
-    let (Some(method), Some(address), Some(pid), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return Err("--server needs METHOD,ADDRESS,PID".into());
+    let (Some(method), Some(udp), Some(radsec), Some(pid), None) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return Err("--server needs METHOD,UDP ADDRESS,RADSEC ADDRESS,PID".into());
     };
     Ok(Server {
         method: method.into(),
-        address: address.parse()?,
+        udp: udp.parse()?,
+        radsec: radsec.parse()?,
         pid: pid.parse()?,
     })
 }

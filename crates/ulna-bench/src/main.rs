@@ -7,6 +7,8 @@ mod nas;
 mod peer;
 mod report;
 mod scenario;
+mod tls;
+mod transport;
 mod usage;
 
 use std::{error::Error, process::ExitCode};

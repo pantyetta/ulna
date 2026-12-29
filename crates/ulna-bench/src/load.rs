@@ -7,7 +7,12 @@ use std::{
 
 use tokio::task::JoinSet;
 
-use crate::{Result, args::Options, nas::Nas, scenario::Scenario};
+use crate::{
+    Result, args::Options, nas::Nas, scenario::Scenario, tls::client_config, transport::Transport,
+};
+
+/// RFC 6614 section 2.3: TLS does the protecting.
+const RADSEC_SECRET: &str = "radsec";
 
 #[derive(Default)]
 pub struct Outcome {
@@ -31,11 +36,19 @@ pub async fn run(
     concurrency: usize,
     duration: Duration,
 ) -> Result<Outcome> {
-    let server = options.server(scenario.method)?.address;
+    let server = options.server(scenario.method)?;
+    let mut switches = Vec::new();
+    let tls = Arc::new(client_config(&options.certificates, true)?);
+    for _ in 0..concurrency {
+        switches.push(if options.radsec {
+            Nas::new(Transport::radsec(server.radsec, &tls).await?, RADSEC_SECRET)
+        } else {
+            Nas::new(Transport::udp(server.udp).await?, &options.secret)
+        });
+    }
     let mut workers = JoinSet::new();
     let end = Instant::now() + duration;
-    for _ in 0..concurrency {
-        let nas = Nas::new(server, &options.secret).await?;
+    for nas in switches {
         workers.spawn(work(nas, Arc::clone(scenario), options.users, end));
     }
     let mut total = Outcome::default();

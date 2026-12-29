@@ -70,16 +70,20 @@ servers=()
 arguments=()
 for method in md5 peap tls ttls; do
   port=$(free_port)
+  radsec_port=$(free_port)
   {
     printf '[server]\nlisten = ["127.0.0.1:%s"]\n' "$port"
     printf '[[clients]]\nname = "bench"\naddress = "127.0.0.1"\nsecret = "%s"\n' "$secret"
+    printf '[radsec]\nlisten = ["127.0.0.1:%s"]\ncertificate_file = "server.pem"\n' "$radsec_port"
+    printf 'private_key_file = "server.key"\nclient_ca_file = "ca.pem"\n'
+    printf '[[radsec.clients]]\nname = "bench-radsec"\ncertificate_name = "device.example.com"\n'
     printf '[database]\nurl_file = "url"\n[eap]\nmethods = ["%s"]\n' "$method"
     if [ $method != md5 ]; then printf 'certificate_file = "server.pem"\nprivate_key_file = "server.key"\n'; fi
     if [ $method = tls ]; then printf '[eap.tls]\nclient_ca_file = "ca.pem"\n'; fi
   } >"$dir/$method.toml"
   taskset -c "$own" "$ulna" --config "$dir/$method.toml" 2>"$dir/$method.log" &
   servers+=($!)
-  arguments+=(--server "$method,127.0.0.1:$port,$!")
+  arguments+=(--server "$method,127.0.0.1:$port,127.0.0.1:$radsec_port,$!")
   for _ in $(seq 100); do if grep -q 'database ready' "$dir/$method.log"; then break; fi; sleep 0.1; done
   grep -q 'database ready' "$dir/$method.log"
 done

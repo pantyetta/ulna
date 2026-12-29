@@ -1,18 +1,13 @@
 //! What is measured.
 
-use std::{fs, path::Path, sync::Arc};
+use std::{path::Path, sync::Arc};
 
-use rustls::{
-    ClientConfig, RootCertStore,
-    client::Resumption,
-    crypto::aws_lc_rs,
-    pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
-    version::TLS13,
-};
+use rustls::ClientConfig;
 
 use crate::{
     Result,
     peer::{Md5Peer, Peer, TlsPeer, Tunnel},
+    tls::client_config,
 };
 
 /// Of every user.
@@ -36,8 +31,8 @@ enum Login {
 
 impl Scenario {
     pub fn all(certificates: &Path) -> Result<Vec<Self>> {
-        let without = Arc::new(tls(certificates, false)?);
-        let with = Arc::new(tls(certificates, true)?);
+        let without = Arc::new(client_config(certificates, false)?);
+        let with = Arc::new(client_config(certificates, true)?);
         let tunnel = |tunnel| Login::Tunnel(tunnel, Arc::clone(&without));
         Ok([
             ("EAP-MD5", "cleartext", "clear", "md5", Login::Md5),
@@ -86,23 +81,4 @@ impl Scenario {
             }
         })
     }
-}
-
-/// Without resumption, as every login is that of another device.
-fn tls(certificates: &Path, authenticate: bool) -> Result<ClientConfig> {
-    let read = |name| fs::read(certificates.join(name));
-    let mut roots = RootCertStore::empty();
-    roots.add(CertificateDer::from_pem_slice(&read("ca.pem")?)?)?;
-    let builder = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
-        .with_protocol_versions(&[&TLS13])?
-        .with_root_certificates(roots);
-    let mut config = if authenticate {
-        let certificate = CertificateDer::from_pem_slice(&read("client.pem")?)?;
-        let key = PrivateKeyDer::from_pem_slice(&read("client.key")?)?;
-        builder.with_client_auth_cert(vec![certificate], key)?
-    } else {
-        builder.with_no_client_auth()
-    };
-    config.resumption = Resumption::disabled();
-    Ok(config)
 }

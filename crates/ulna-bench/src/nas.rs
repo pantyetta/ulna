@@ -1,11 +1,11 @@
 //! The switch or access point: carries EAP between a peer and the server.
 
-use std::{net::SocketAddr, time::Duration};
+use std::time::Duration;
 
-use tokio::{net::UdpSocket, time::timeout};
+use tokio::time::timeout;
 use ulna_proto::{AttributeType, Code, Packet, RequestBuilder, verify_response};
 
-use crate::{Result, peer::Peer};
+use crate::{Result, peer::Peer, transport::Transport};
 
 /// A login that takes longer has failed. Nothing is sent again.
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -13,20 +13,18 @@ const MAX_ROUNDS: usize = 30;
 const EAP_SUCCESS: u8 = 3;
 
 pub struct Nas {
-    socket: UdpSocket,
+    transport: Transport,
     secret: Vec<u8>,
     identifier: u8,
 }
 
 impl Nas {
-    pub async fn new(server: SocketAddr, secret: &str) -> Result<Self> {
-        let socket = UdpSocket::bind("127.0.0.1:0").await?;
-        socket.connect(server).await?;
-        Ok(Self {
-            socket,
+    pub fn new(transport: Transport, secret: &str) -> Self {
+        Self {
+            transport,
             secret: secret.into(),
             identifier: 0,
-        })
+        }
     }
 
     /// Runs one login to its end, which must be an Access-Accept.
@@ -59,12 +57,11 @@ impl Nas {
         for part in eap.chunks(ulna_proto::MAX_VALUE_LEN) {
             request.attribute(AttributeType::EAP_MESSAGE, part)?;
         }
-        self.socket.send(&request.finish(&self.secret)).await?;
-
-        let mut buffer = [0; ulna_proto::MAX_PACKET_LEN];
+        let request = request.finish(&self.secret);
+        self.transport.send(&request).await?;
         loop {
-            let length = timeout(TIMEOUT, self.socket.recv(&mut buffer)).await??;
-            let reply = Packet::parse(buffer.get(..length).unwrap_or_default())?;
+            let packet = timeout(TIMEOUT, self.transport.receive()).await??;
+            let reply = Packet::parse(&packet)?;
             // One that came too late.
             if reply.identifier != self.identifier {
                 continue;

@@ -8,9 +8,8 @@ use std::{
 use rustls::{ClientConfig, ClientConnection, pki_types::ServerName};
 
 use super::{Peer, TYPE_IDENTITY, Tunnel, parse, response};
-use crate::Result;
+use crate::{Result, tls::SERVER_NAME};
 
-const SERVER_NAME: &str = "radius.example.com";
 const TYPE_EAP_TLS: u8 = 13;
 /// As common devices do.
 const FRAGMENT: usize = 1400;
