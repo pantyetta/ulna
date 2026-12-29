@@ -11,82 +11,82 @@ ULNA_CORES=4 mise run benchmark                  # ulnaに4コアを使わせる
 mise run benchmark -- --concurrency 256          # 同時に256人
 mise run benchmark -- --transport radsec         # UDPの代わりにRadSec
 mise run benchmark -- --tls 1.2                  # 端末がTLS 1.2を使う
-ULNA_KEY=p384 mise run benchmark                 # P-384の証明書。rsaならRSA 2048ビット
+ULNA_KEY=p256 mise run benchmark                 # P-256の証明書。rsaならRSA 2048ビット。指定しなければP-384
 ```
 
 podmanが必要。ほかに `--seconds`(1回の長さ)と `--rounds`(回数)がある。PostgreSQLをコンテナで起動し、ユーザーを入れ、測り終えたら消す。
 
 ## 結果
 
-2026-12-29。TLSは1.3、証明書はECDSA P-256。
+2026-12-29。TLSは1.3、証明書はECDSA P-384。1つの値は、12秒の測定1回。
 
 ### 1・2・4コア
 
-`mise run benchmark-all` の最後に出る表。`>` は、ulnaのCPU時間が余っていたもの。4コアでは、`>` がなくても負荷をかける側がほぼ手一杯だった(EAP-TTLS/PAPを除く)。
+`mise run benchmark-all` の最後に出る表。`>` は、ulnaのCPU時間が余っていたもの。P-384では端末の役の計算が重く、4コアのPEAPとEAP-TTLS/MS-CHAP-V2ではulnaの限界に届いていない。4コアでは、`>` がなくても負荷をかける側がほぼ手一杯だった(EAP-TTLS/PAPを除く)。
 
 RADIUS (UDP), logins per second (> if ulna still had CPU time left)
 
 | method | 1 cores | 2 cores | 4 cores |
 |---|---|---|---|
-| EAP-MD5 | 25277 | 45673 | >63747 |
-| PEAP/MS-CHAP-V2 | 4638 | 8743 | >12435 |
-| EAP-TLS | 4414 | 8625 | 15702 |
-| EAP-TTLS/MS-CHAP-V2 | 5458 | 10378 | >14304 |
-| EAP-TTLS/PAP | 91 | 155 | 191 |
+| EAP-MD5 | 25122 | 45584 | >63223 |
+| PEAP/MS-CHAP-V2 | 3776 | 7241 | >7949 |
+| EAP-TLS | 2128 | 4126 | 7652 |
+| EAP-TTLS/MS-CHAP-V2 | 4345 | 8248 | >8304 |
+| EAP-TTLS/PAP | 90 | 152 | 187 |
 
 RADIUS (UDP), most memory of ulna in MB
 
 | method | 1 cores | 2 cores | 4 cores |
 |---|---|---|---|
-| EAP-MD5 | 78 | 132 | 194 |
-| PEAP/MS-CHAP-V2 | 88 | 137 | 185 |
-| EAP-TLS | 71 | 95 | 154 |
-| EAP-TTLS/MS-CHAP-V2 | 81 | 121 | 154 |
-| EAP-TTLS/PAP | 100 | 145 | 270 |
+| EAP-MD5 | 78 | 132 | 193 |
+| PEAP/MS-CHAP-V2 | 79 | 121 | 136 |
+| EAP-TLS | 45 | 69 | 103 |
+| EAP-TTLS/MS-CHAP-V2 | 66 | 96 | 104 |
+| EAP-TTLS/PAP | 100 | 146 | 231 |
 
 RadSec, logins per second (> if ulna still had CPU time left)
 
 | method | 1 cores | 2 cores | 4 cores |
 |---|---|---|---|
-| EAP-MD5 | 21849 | 39488 | 65522 |
-| PEAP/MS-CHAP-V2 | 3996 | 7786 | 13073 |
-| EAP-TLS | 4018 | 7891 | 15151 |
-| EAP-TTLS/MS-CHAP-V2 | 4843 | 9307 | >13822 |
-| EAP-TTLS/PAP | 90 | 154 | 191 |
+| EAP-MD5 | 21491 | 39142 | 64413 |
+| PEAP/MS-CHAP-V2 | 3410 | 6569 | >7836 |
+| EAP-TLS | 2033 | 3930 | 7499 |
+| EAP-TTLS/MS-CHAP-V2 | 3881 | 7589 | >8112 |
+| EAP-TTLS/PAP | 89 | 151 | 189 |
 
 RadSec, most memory of ulna in MB
 
 | method | 1 cores | 2 cores | 4 cores |
 |---|---|---|---|
-| EAP-MD5 | 80 | 130 | 202 |
-| PEAP/MS-CHAP-V2 | 81 | 124 | 184 |
-| EAP-TLS | 62 | 90 | 143 |
-| EAP-TTLS/MS-CHAP-V2 | 76 | 111 | 148 |
-| EAP-TTLS/PAP | 103 | 168 | 234 |
+| EAP-MD5 | 81 | 128 | 199 |
+| PEAP/MS-CHAP-V2 | 74 | 111 | 127 |
+| EAP-TLS | 43 | 63 | 93 |
+| EAP-TTLS/MS-CHAP-V2 | 65 | 94 | 96 |
+| EAP-TTLS/PAP | 103 | 167 | 252 |
 
 ### 証明書とTLSの版
 
 2コア、UDP、`--rounds 1 --seconds 12`。
 
-`ULNA_KEY=p384`(ECDSA P-384、TLS 1.3):
+`--tls 1.2`(ECDSA P-384、TLS 1.2):
 
 | method | password | logins/s (lowest - highest) | alone p50 ms | loaded p50 ms | p99 ms | ulna CPU ms/login | DB CPU ms/login | CPUs busy: ulna, DB, bench | ulna memory MB | failed |
 |---|---|---|---|---|---|---|---|---|---|---|
-| EAP-MD5 | cleartext | 45243 (45243 - 45243) | 0.09 | 1.41 | 1.57 | 0.087 | 0.043 | 3.9, 1.9, 0.9 | 132 | 0 |
-| PEAP/MS-CHAP-V2 | NT hash | 7274 (7274 - 7274) | 0.93 | 8.65 | 11.55 | 0.543 | 0.063 | 3.9, 0.5, 5.8 | 121 | 0 |
-| EAP-TLS | not used | 4107 (4107 - 4107) | 1.14 | 15.47 | 19.99 | 0.973 | 0.001 | 4.0, 0.0, 3.3 | 68 | 0 |
-| EAP-TTLS/MS-CHAP-V2 | NT hash | 8217 (8217 - 8217) | 0.84 | 7.63 | 10.92 | 0.478 | 0.062 | 3.9, 0.5, 6.5 | 96 | 0 |
-| EAP-TTLS/PAP | Argon2 | 149 (149 - 149) | 14.38 | 430.00 | 446.30 | 25.672 | 0.225 | 3.8, 0.0, 0.1 | 165 | 0 |
+| EAP-MD5 | cleartext | 45613 (45613 - 45613) | 0.08 | 1.40 | 1.55 | 0.086 | 0.042 | 3.9, 1.9, 0.9 | 132 | 0 |
+| PEAP/MS-CHAP-V2 | NT hash | 5919 (5919 - 5919) | 1.06 | 10.78 | 13.80 | 0.673 | 0.062 | 4.0, 0.4, 4.6 | 89 | 0 |
+| EAP-TLS | not used | 3689 (3689 - 3689) | 1.27 | 17.30 | 23.64 | 1.084 | 0.002 | 4.0, 0.0, 3.0 | 52 | 0 |
+| EAP-TTLS/MS-CHAP-V2 | NT hash | 6565 (6565 - 6565) | 1.02 | 9.72 | 13.00 | 0.608 | 0.061 | 4.0, 0.4, 5.0 | 80 | 0 |
+| EAP-TTLS/PAP | Argon2 | 154 (154 - 154) | 14.39 | 415.79 | 425.83 | 25.477 | 0.232 | 3.9, 0.0, 0.1 | 142 | 0 |
 
-`ULNA_KEY=p384` と `--tls 1.2`(ECDSA P-384、TLS 1.2):
+`ULNA_KEY=p256`(ECDSA P-256、TLS 1.3):
 
 | method | password | logins/s (lowest - highest) | alone p50 ms | loaded p50 ms | p99 ms | ulna CPU ms/login | DB CPU ms/login | CPUs busy: ulna, DB, bench | ulna memory MB | failed |
 |---|---|---|---|---|---|---|---|---|---|---|
-| EAP-MD5 | cleartext | 45496 (45496 - 45496) | 0.09 | 1.40 | 1.56 | 0.087 | 0.043 | 3.9, 2.0, 0.9 | 132 | 0 |
-| PEAP/MS-CHAP-V2 | NT hash | 5913 (5913 - 5913) | 1.09 | 10.80 | 13.86 | 0.673 | 0.063 | 4.0, 0.4, 4.6 | 89 | 0 |
-| EAP-TLS | not used | 3671 (3671 - 3671) | 1.28 | 17.39 | 23.94 | 1.089 | 0.002 | 4.0, 0.0, 3.0 | 53 | 0 |
-| EAP-TTLS/MS-CHAP-V2 | NT hash | 6533 (6533 - 6533) | 1.02 | 9.77 | 12.92 | 0.611 | 0.062 | 4.0, 0.4, 5.0 | 80 | 0 |
-| EAP-TTLS/PAP | Argon2 | 150 (150 - 150) | 14.59 | 427.04 | 441.00 | 25.986 | 0.232 | 3.9, 0.0, 0.1 | 162 | 0 |
+| EAP-MD5 | cleartext | 45673 (45673 - 45673) | 0.09 | 1.40 | 1.55 | 0.086 | 0.042 | 3.9, 1.9, 0.9 | 132 | 0 |
+| PEAP/MS-CHAP-V2 | NT hash | 8743 (8743 - 8743) | 0.58 | 7.20 | 9.12 | 0.454 | 0.060 | 4.0, 0.5, 3.9 | 137 | 0 |
+| EAP-TLS | not used | 8625 (8625 - 8625) | 0.54 | 7.31 | 9.50 | 0.462 | 0.000 | 4.0, 0.0, 3.7 | 95 | 0 |
+| EAP-TTLS/MS-CHAP-V2 | NT hash | 10378 (10378 - 10378) | 0.52 | 6.04 | 8.01 | 0.382 | 0.059 | 4.0, 0.6, 4.4 | 121 | 0 |
+| EAP-TTLS/PAP | Argon2 | 155 (155 - 155) | 13.92 | 411.74 | 425.64 | 25.190 | 0.230 | 3.9, 0.0, 0.1 | 145 | 0 |
 
 `ULNA_KEY=rsa`(RSA 2048ビット、TLS 1.3):
 
@@ -98,7 +98,7 @@ RadSec, most memory of ulna in MB
 | EAP-TTLS/MS-CHAP-V2 | NT hash | 5337 (5337 - 5337) | 0.73 | 11.88 | 14.06 | 0.748 | 0.065 | 4.0, 0.3, 1.8 | 91 | 0 |
 | EAP-TTLS/PAP | Argon2 | 154 (154 - 154) | 14.12 | 415.04 | 428.60 | 25.464 | 0.223 | 3.9, 0.0, 0.1 | 147 | 0 |
 
-`--tls 1.2`(ECDSA、TLS 1.2):
+`ULNA_KEY=p256` と `--tls 1.2`(ECDSA P-256、TLS 1.2):
 
 | method | password | logins/s (lowest - highest) | alone p50 ms | loaded p50 ms | p99 ms | ulna CPU ms/login | DB CPU ms/login | CPUs busy: ulna, DB, bench | ulna memory MB | failed |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -120,24 +120,13 @@ RadSec, most memory of ulna in MB
 
 ### 2コア、UDPをくわしく
 
-```
-11th Gen Intel(R) Core(TM) i7-11700K @ 3.60GHz; ulna on 2 cores (CPUs 0,1,8,9); load and PostgreSQL on CPUs 2,3,4,5,6,7,10,11,12,13,14,15
-64 logins at a time, 3 rounds of 3 s, 10000 users of each kind
-```
-
-| method | password | logins/s (lowest - highest) | alone p50 ms | loaded p50 ms | p99 ms | ulna CPU ms/login | DB CPU ms/login | CPUs busy: ulna, DB, bench | failed |
-|---|---|---|---|---|---|---|---|---|---|
-| EAP-MD5 | cleartext | 43401 (43136 - 43869) | 0.10 | 1.47 | 1.63 | 0.091 | 0.042 | 3.9, 1.8, 0.9 | 0 |
-| PEAP/MS-CHAP-V2 | NT hash | 8530 (8347 - 8645) | 0.62 | 7.35 | 9.88 | 0.464 | 0.062 | 4.0, 0.5, 3.9 | 0 |
-| EAP-TLS | not used | 8544 (8467 - 8588) | 0.54 | 7.38 | 9.60 | 0.466 | 0.000 | 4.0, 0.0, 3.6 | 0 |
-| EAP-TTLS/PAP | Argon2 | 153 (151 - 155) | 13.94 | 415.31 | 441.96 | 25.064 | 0.212 | 3.8, 0.0, 0.1 | 0 |
-
-```
-most memory of ulna for md5: 80 MB
-most memory of ulna for peap: 92 MB
-most memory of ulna for tls: 70 MB
-most memory of ulna for ttls: 212 MB
-```
+| method | password | logins/s (lowest - highest) | alone p50 ms | loaded p50 ms | p99 ms | ulna CPU ms/login | DB CPU ms/login | CPUs busy: ulna, DB, bench | ulna memory MB | failed |
+|---|---|---|---|---|---|---|---|---|---|---|
+| EAP-MD5 | cleartext | 45584 (45584 - 45584) | 0.08 | 1.40 | 1.55 | 0.086 | 0.042 | 3.9, 1.9, 0.9 | 132 | 0 |
+| PEAP/MS-CHAP-V2 | NT hash | 7241 (7241 - 7241) | 0.92 | 8.69 | 11.51 | 0.546 | 0.062 | 4.0, 0.4, 5.8 | 121 | 0 |
+| EAP-TLS | not used | 4126 (4126 - 4126) | 1.13 | 15.40 | 19.92 | 0.969 | 0.000 | 4.0, 0.0, 3.3 | 69 | 0 |
+| EAP-TTLS/MS-CHAP-V2 | NT hash | 8248 (8248 - 8248) | 0.85 | 7.59 | 10.95 | 0.477 | 0.061 | 3.9, 0.5, 6.6 | 96 | 0 |
+| EAP-TTLS/PAP | Argon2 | 152 (152 - 152) | 14.35 | 419.53 | 435.83 | 25.233 | 0.222 | 3.8, 0.0, 0.1 | 146 | 0 |
 
 ## 列の意味
 
