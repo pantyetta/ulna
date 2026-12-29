@@ -17,6 +17,7 @@ RADIUSサーバー ulna の管理サービス。開発中。ユーザー、端�
 ```bash
 scripts/demo.sh start                    # 全部をこのPCの中だけで動かす
 scripts/demo.sh login alice wonderland   # スイッチの代わりに認証を頼む。radclientが要る
+scripts/demo.sh login bob builder peap   # Wi-FiのPCの代わり。ttls、tlsなども。eapol_testが要る
 scripts/demo.sh links                    # ダッシュボードなどのアドレス
 scripts/demo.sh stop                     # データごと消える
 ```

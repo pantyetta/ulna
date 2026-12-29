@@ -4,7 +4,10 @@
 # Only this computer can reach them. Stopping throws everything away.
 #
 #   scripts/demo.sh start
-#   scripts/demo.sh login USER PASSWORD   as a switch would ask; needs radclient
+#   scripts/demo.sh login USER PASSWORD [METHOD]
+#       as a switch would ask. METHOD: pap (the default; needs radclient), or as a
+#       PC would on Wi-Fi (needs eapol_test): ttls, ttls-mschapv2, peap,
+#       tls (a certificate, no password) and distrust (of the server's certificate)
 #   scripts/demo.sh links                 where to watch
 #   scripts/demo.sh stop
 set -euo pipefail
@@ -43,6 +46,27 @@ links() {
   echo "logs:      http://127.0.0.1:9428/select/vmui/"
   echo "traces:    http://127.0.0.1:10428/select/vmui/"
 }
+
+# A CA, and from it one certificate for ulna and one for a laptop.
+certificates() {
+  mkdir -p "$dir/device"
+  local new=(openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -days 30)
+  "${new[@]}" -subj "/CN=ulna demo CA" -keyout "$dir/device/ca.key" -out "$dir/device/ca.pem" 2>/dev/null
+  leaf() { # directory and name, subject, usage
+    "${new[@]}" -subj "/CN=$2" -addext "subjectAltName=DNS:$2" -addext basicConstraints=critical,CA:FALSE \
+      -addext "extendedKeyUsage=$3" -CA "$dir/device/ca.pem" -CAkey "$dir/device/ca.key" \
+      -keyout "$dir/$1.key" -out "$dir/$1.pem" 2>/dev/null
+  }
+  leaf ulna/server radius.demo.example serverAuth
+  leaf device/laptop laptop.demo.example clientAuth
+  cp "$dir/device/ca.pem" "$dir/ulna/ca.pem"
+}
+eap='[eap]
+methods = ["ttls", "peap", "tls"]
+certificate_file = "server.pem"
+private_key_file = "server.key"
+[eap.tls]
+client_ca_file = "ca.pem"'
 
 observe() {
   victoria metrics 8428 victoria-metrics:v1.159.0 -vmui.defaultTimezone=Local -search.latencyOffset=5s \
@@ -86,6 +110,7 @@ clients_key_file = "key"
 [accounting]
 listen = ["127.0.0.1:1813"]
 keep_days = 1
+$eap
 $watch
 EOF
   cat >"$dir/api/ulna-api.toml" <<EOF
@@ -111,6 +136,7 @@ url = "http://127.0.0.1:18080"
 token_file = "token"
 $watch
 EOF
+  certificates
   chmod -R a+rX "$dir"
   podman run --rm --network host -v "$dir/ulna:/etc/ulna:ro" "$ulna" database migrate --url-file /etc/ulna/url >/dev/null
   local once=(podman run --rm -i --network host -v "$dir/admin:/etc/ulna-admin:ro" "$admin")
@@ -131,24 +157,78 @@ EOF
   "${post[@]}" '{"mac": "02:00:00:00:00:01", "vlan": 30}' "$url/api/devices"
   curl -fsS -H "Origin: $url" -b "$dir/cookies" -X POST "$url/api/logout"
   rm "$dir/cookies"
+  # ulna looks for changes every few seconds, and does not answer an unknown switch.
+  knows_switch() { podman logs ulna-demo-radius 2>&1 | grep -q 'read the clients in the database.*clients=1'; }
+  wait_for knows_switch
   echo "$url  name: admin  password: $password"
   links
 }
 
 login() {
-  local yes user=${1:?a user} password=${2:?a password}
+  local yes class="" name=${1:?a user} user password method=${3:-pap}
+  password=${2:-}
   # In quotes for radclient.
-  user=${user//\\/\\\\} password=${password//\\/\\\\}
-  user=${user//\"/\\\"} password=${password//\"/\\\"}
-  local who="User-Name = \"$user\", NAS-Identifier = \"demo-switch\", Calling-Station-Id = \"02-00-00-00-00-99\""
-  echo "$who, User-Password = \"$password\", Message-Authenticator = 0x00" |
-    radclient -x -r 1 -t 3 127.0.0.1:1812 auth "$secret" >"$dir/answer" && yes=1 || yes=0
-  sed -n '/^Received/,$p' "$dir/answer"
+  user=${name//\\/\\\\} user=${user//\"/\\\"}
+  local who="NAS-Identifier = \"demo-switch\", Calling-Station-Id = \"02-00-00-00-00-99\""
+  if [ "$method" = pap ]; then
+    password=${password//\\/\\\\} password=${password//\"/\\\"}
+    echo "$who, User-Name = \"$user\", User-Password = \"$password\", Message-Authenticator = 0x00" |
+      radclient -x -r 1 -t 3 127.0.0.1:1812 auth "$secret" >"$dir/answer" && yes=1 || yes=0
+    sed -n '/^Received/,$p' "$dir/answer"
+  else
+    device "$name" "$password" "$method" >"$dir/answer" && yes=1 || yes=0
+    # The server's words about the name, which the switch only passes on.
+    class=$(sed -n '/Attribute 25 (Class)/{n;s/.*Value: //p}' "$dir/answer" | tail -1)
+    user=anonymous
+    describe
+  fi
   # A switch reports a connection only after the answer was yes.
   if [ $yes = 1 ]; then
-    echo "$who, Acct-Status-Type = Start, Acct-Session-Id = \"$(openssl rand -hex 4)\", Framed-IP-Address = 192.0.2.50" |
+    echo "$who, User-Name = \"$user\", Acct-Status-Type = Start, Acct-Session-Id = \"$(openssl rand -hex 4)\"" \
+      ", Framed-IP-Address = 192.0.2.50${class:+, Class = 0x$class}" |
       radclient -q -r 1 -t 3 127.0.0.1:1813 acct "$secret"
   fi
+}
+
+# What a PC does. wpa_supplicant takes strings in hexadecimal, so nothing needs quotes.
+device() {
+  local hex inner="" ca=$dir/device/ca.pem
+  hex() { printf %s "$1" | od -An -tx1 -v | tr -d ' \n'; }
+  case $3 in
+    ttls) inner='eap=TTLS phase2="auth=PAP"' ;;
+    ttls-mschapv2) inner='eap=TTLS phase2="auth=MSCHAPV2"' ;;
+    peap) inner='eap=PEAP phase2="auth=MSCHAPV2"' ;;
+    tls) inner="eap=TLS client_cert=\"$dir/device/laptop.pem\" private_key=\"$dir/device/laptop.key\"" ;;
+    distrust) inner='eap=TTLS phase2="auth=PAP"' ca=$dir/device/laptop.pem ;;
+    *) echo "unknown method: $3" >&2; exit 2 ;;
+  esac
+  {
+    echo 'network={'
+    echo 'key_mgmt=WPA-EAP'
+    echo 'phase1="tls_disable_tlsv1_3=0"'
+    echo "ca_cert=\"$ca\""
+    echo 'anonymous_identity="anonymous"'
+    if [ "$3" = tls ]; then echo 'identity="anonymous"'; else
+      echo "identity=$(hex "$1")"
+      echo "password=\"$2\""
+    fi
+    printf '%s\n' "$inner" | sed 's/ \(phase2\|client_cert\|private_key\)=/\n\1=/g'
+    echo '}'
+  } >"$dir/device/network.conf"
+  eapol_test -c "$dir/device/network.conf" -a 127.0.0.1 -s "$secret" -M 02:00:00:00:00:99 -t 5
+}
+
+describe() {
+  echo "round trips: $(grep -c 'Received RADIUS message' "$dir/answer" || true)"
+  sed -n 's/.*Using TLS version /TLS: /p' "$dir/answer" | tail -1
+  grep -E 'TLS: Certificate verification failed|CTRL-EVENT-EAP-TLS-CERT-ERROR' "$dir/answer" | head -1 || true
+  if grep -q 'code=2 (Access-Accept)' "$dir/answer"; then echo "Access-Accept"
+  elif grep -q 'code=3 (Access-Reject)' "$dir/answer"; then echo "Access-Reject"
+  else echo "the device gave up"; fi
+  local vlan
+  vlan=$(sed -n '/Attribute 81 (Tunnel-Private-Group-Id)/{n;s/.*Value: //p}' "$dir/answer" | tail -1)
+  # In hexadecimal, after an octet for the tag.
+  if [ -n "$vlan" ]; then echo "VLAN: $(sed 's/^00//;s/../\\x&/g' <<<"$vlan" | xargs -0 printf %b)"; fi
 }
 
 case ${1:-} in
@@ -156,5 +236,5 @@ case ${1:-} in
   links) links ;;
   stop) stop ;;
   login) shift; login "$@" ;;
-  *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2 ;;
+  *) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac
