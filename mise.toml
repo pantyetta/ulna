@@ -44,7 +44,7 @@ depends = ["toolchain"]
 run = "scripts/benchmark.sh"
 
 [tasks.benchmark-all]
-description = "The same with 1 to 4 cores, over UDP and RadSec (ten minutes)"
+description = "The same with 1, 2 and 4 cores, over UDP and RadSec (six minutes)"
 depends = ["toolchain"]
 run = "scripts/benchmark.sh all"
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Measures ulna with its users in PostgreSQL, in a container.
 # Usage: scripts/benchmark.sh [arguments of ulna-bench]     about a minute
-#        scripts/benchmark.sh all [arguments of ulna-bench] about ten: 1 to 4
-#                                             cores, each with UDP and RadSec
+#        scripts/benchmark.sh all [arguments of ulna-bench] about six: 1, 2
+#                                             and 4 cores, with UDP and RadSec
 #
 # ulna gets two cores (or ULNA_CORES), the load and the database share the
 # others. They need many more, or they would be measured instead of ulna.
@@ -13,7 +13,7 @@ cores_list=${ULNA_CORES:-2}
 transports=
 if [ "${1:-}" = all ]; then
   shift
-  cores_list=${ULNA_CORES:-1 2 3 4}
+  cores_list=${ULNA_CORES:-1 2 4}
   transports='udp radsec'
   # ulna keeps replies for ten seconds, so its memory grows for that long.
   set -- --rounds 1 --seconds 12 "$@"
@@ -75,11 +75,10 @@ SQL
 start_servers() { # CPUs
   servers=()
   arguments=()
-  for name_of_server in md5 peap tls ttls ttls-argon2; do
-    method=${name_of_server%-*}
+  for method in md5 peap tls ttls; do
     port=$(free_port)
     radsec_port=$(free_port)
-    local file=$dir/$name_of_server
+    local file=$dir/$method
     {
       printf '[server]\nlisten = ["127.0.0.1:%s"]\n' "$port"
       printf '[[clients]]\nname = "bench"\naddress = "127.0.0.1"\nsecret = "%s"\n' "$secret"
@@ -92,7 +91,7 @@ start_servers() { # CPUs
     } >"$file.toml"
     taskset -c "$1" "$ulna" --config "$file.toml" 2>"$file.log" &
     servers+=($!)
-    arguments+=(--server "$name_of_server,127.0.0.1:$port,127.0.0.1:$radsec_port,$!")
+    arguments+=(--server "$method,127.0.0.1:$port,127.0.0.1:$radsec_port,$!")
     for _ in $(seq 100); do if grep -q 'database ready' "$file.log"; then break; fi; sleep 0.1; done
     grep -q 'database ready' "$file.log"
   done
@@ -132,28 +131,34 @@ measure() { # cores, transport or nothing, arguments of ulna-bench
   stop_servers
 }
 
-# One row for each number of cores.
+# For each transport what was reached, and the memory that it took.
 tables() {
   awk -F'\t' '
-    function table(title, value,   c, m, t) {
-      print "\n" title "\n"
-      printf "| cores |"; for (m = 1; m <= methods; m++) printf " %s UDP | RadSec |", method[m]
-      printf "\n|---|"; for (m = 1; m <= methods; m++) printf "---|---|"; print ""
-      for (c = 1; c <= counts; c++) {
-        printf "| %s |", count[c]
-        for (m = 1; m <= methods; m++) for (t = 1; t <= 2; t++) printf " %s |", value[count[c], method[m], t]
+    function table(title, value, t,   c, m) {
+      print "\n" name[t] ", " title "\n"
+      printf "| method |"; for (c = 1; c <= counts; c++) printf " %s cores |", count[c]
+      printf "\n|---|"; for (c = 1; c <= counts; c++) printf "---|"; print ""
+      for (m = 1; m <= methods; m++) {
+        printf "| %s |", method[m]
+        for (c = 1; c <= counts; c++) printf " %s |", value[t, count[c], method[m]]
         print ""
       }
     }
+    BEGIN { name["udp"] = "RADIUS (UDP)"; name["radsec"] = "RadSec" }
     {
-      name = $4 " (" $5 ")"; t = $2 == "udp" ? 1 : 2
-      if (!(name in seen)) { seen[name]; method[++methods] = name }
+      if (!($4 in seen)) { seen[$4]; method[++methods] = $4 }
       if (!($1 in known)) { known[$1]; count[++counts] = $1 }
       # Then the load came to its end before ulna did.
-      rate[$1, name, t] = ($8 < 0.9 * $3 ? ">" : "") $6
-      memory[$1, name, t] = $7
+      rate[$2, $1, $4] = ($8 < 0.9 * $3 ? ">" : "") $6
+      memory[$2, $1, $4] = $7
     }
-    END { table("Logins per second (> if ulna still had CPU time left)", rate); table("Most memory of ulna in MB", memory) }
+    END {
+      split("udp radsec", order, " ")
+      for (i = 1; i <= 2; i++) {
+        table("logins per second (> if ulna still had CPU time left)", rate, order[i])
+        table("most memory of ulna in MB", memory, order[i])
+      }
+    }
   ' "$dir/all"
 }
 

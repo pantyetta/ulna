@@ -46,16 +46,9 @@ impl Scenario {
             ("EAP-TLS", "not used", "device", "tls", Login::Tls(with)),
             (
                 "EAP-TTLS/PAP",
-                "NT hash",
-                "nt",
-                "ttls",
-                tunnel(Tunnel::TtlsPap),
-            ),
-            (
-                "EAP-TTLS/PAP",
                 "Argon2",
                 "argon2",
-                "ttls-argon2",
+                "ttls",
                 tunnel(Tunnel::TtlsPap),
             ),
         ]

@@ -5,7 +5,7 @@
 ## 測る
 
 ```bash
-mise run benchmark-all                           # 1〜4コアを、UDPとRadSecで。約10分
+mise run benchmark-all                           # 1・2・4コアを、UDPとRadSecで。約6分
 mise run benchmark                               # 2コアだけ。約1分
 ULNA_CORES=4 mise run benchmark                  # ulnaに4コアを使わせる
 mise run benchmark -- --concurrency 256          # 同時に256人
@@ -18,27 +18,45 @@ podmanが必要。ほかに `--seconds`(1回の長さ)と `--rounds`(回数)が�
 
 2026-12-29。TLSは1.3、証明書はECDSA P-256。
 
-### 1〜4コア、UDPとRadSec
+### 1・2・4コア
 
-`mise run benchmark-all` の最後に出る表。`>` は、ulnaのCPU時間が余っていたもの。4コアでは、`>` がなくても負荷をかける側がほぼ手一杯だった(Argon2を除く)。
+`mise run benchmark-all` の最後に出る表。`>` は、ulnaのCPU時間が余っていたもの。4コアでは、`>` がなくても負荷をかける側がほぼ手一杯だった(EAP-TTLS/PAPを除く)。
 
-Logins per second (> if ulna still had CPU time left)
+RADIUS (UDP), logins per second (> if ulna still had CPU time left)
 
-| cores | EAP-MD5 (cleartext) UDP | RadSec | PEAP/MS-CHAP-V2 (NT hash) UDP | RadSec | EAP-TLS (not used) UDP | RadSec | EAP-TTLS/PAP (NT hash) UDP | RadSec | EAP-TTLS/PAP (Argon2) UDP | RadSec |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 22585 | 18917 | 4290 | 3813 | 4239 | 3829 | 5401 | 4975 | 82 | 85 |
-| 2 | 44141 | 38765 | 8396 | 7757 | 8463 | 7881 | 10991 | 9983 | 155 | 155 |
-| 3 | 62613 | 53661 | 11812 | 11111 | 12538 | 11609 | 15378 | 14360 | 181 | 181 |
-| 4 | >64301 | 64524 | >12475 | 13065 | 15773 | 15219 | >14815 | >14069 | 192 | 191 |
+| method | 1 cores | 2 cores | 4 cores |
+|---|---|---|---|
+| EAP-MD5 | 22585 | 44141 | >64301 |
+| PEAP/MS-CHAP-V2 | 4290 | 8396 | >12475 |
+| EAP-TLS | 4239 | 8463 | 15773 |
+| EAP-TTLS/PAP | 82 | 155 | 192 |
 
-Most memory of ulna in MB
+RADIUS (UDP), most memory of ulna in MB
 
-| cores | EAP-MD5 (cleartext) UDP | RadSec | PEAP/MS-CHAP-V2 (NT hash) UDP | RadSec | EAP-TLS (not used) UDP | RadSec | EAP-TTLS/PAP (NT hash) UDP | RadSec | EAP-TTLS/PAP (Argon2) UDP | RadSec |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 78 | 77 | 85 | 79 | 64 | 58 | 75 | 67 | 100 | 103 |
-| 2 | 132 | 127 | 133 | 124 | 95 | 90 | 114 | 95 | 146 | 168 |
-| 3 | 187 | 165 | 174 | 142 | 140 | 125 | 144 | 134 | 190 | 190 |
-| 4 | 194 | 197 | 184 | 185 | 154 | 143 | 145 | 136 | 251 | 252 |
+| method | 1 cores | 2 cores | 4 cores |
+|---|---|---|---|
+| EAP-MD5 | 78 | 132 | 194 |
+| PEAP/MS-CHAP-V2 | 85 | 133 | 184 |
+| EAP-TLS | 64 | 95 | 154 |
+| EAP-TTLS/PAP | 100 | 146 | 251 |
+
+RadSec, logins per second (> if ulna still had CPU time left)
+
+| method | 1 cores | 2 cores | 4 cores |
+|---|---|---|---|
+| EAP-MD5 | 18917 | 38765 | 64524 |
+| PEAP/MS-CHAP-V2 | 3813 | 7757 | 13065 |
+| EAP-TLS | 3829 | 7881 | 15219 |
+| EAP-TTLS/PAP | 85 | 155 | 191 |
+
+RadSec, most memory of ulna in MB
+
+| method | 1 cores | 2 cores | 4 cores |
+|---|---|---|---|
+| EAP-MD5 | 77 | 127 | 197 |
+| PEAP/MS-CHAP-V2 | 79 | 124 | 185 |
+| EAP-TLS | 58 | 90 | 143 |
+| EAP-TTLS/PAP | 103 | 168 | 252 |
 
 ### 2コア、UDPをくわしく
 
@@ -52,7 +70,6 @@ Most memory of ulna in MB
 | EAP-MD5 | cleartext | 43401 (43136 - 43869) | 0.10 | 1.47 | 1.63 | 0.091 | 0.042 | 3.9, 1.8, 0.9 | 0 |
 | PEAP/MS-CHAP-V2 | NT hash | 8530 (8347 - 8645) | 0.62 | 7.35 | 9.88 | 0.464 | 0.062 | 4.0, 0.5, 3.9 | 0 |
 | EAP-TLS | not used | 8544 (8467 - 8588) | 0.54 | 7.38 | 9.60 | 0.466 | 0.000 | 4.0, 0.0, 3.6 | 0 |
-| EAP-TTLS/PAP | NT hash | 10839 (10797 - 10874) | 0.50 | 5.78 | 7.79 | 0.365 | 0.059 | 4.0, 0.6, 4.4 | 0 |
 | EAP-TTLS/PAP | Argon2 | 153 (151 - 155) | 13.94 | 415.31 | 441.96 | 25.064 | 0.212 | 3.8, 0.0, 0.1 | 0 |
 
 ```
