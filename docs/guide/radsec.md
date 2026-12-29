@@ -21,7 +21,7 @@ NASとulnaが互いに証明書を見せる。
 作り方は [Wi-Fiの証明書](wifi.md#1-証明書を用意する) と同じ。NASの証明書は、`extendedKeyUsage=clientAuth` とし、`subjectAltName` のDNS名にNASの名前を入れる。CAは、NAS専用のものを使う。
 
 ```bash
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 \
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -sha384 -nodes -days 365 \
   -subj "/CN=ap-1" -addext "subjectAltName=DNS:ap-1.example.com" \
   -addext "basicConstraints=critical,CA:FALSE" -addext "extendedKeyUsage=clientAuth" \
   -CA nas-ca.pem -CAkey nas-ca.key -keyout ap-1.key -out ap-1.pem

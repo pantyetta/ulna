@@ -11,7 +11,7 @@ ULNA_CORES=4 mise run benchmark                  # ulnaに4コアを使わせる
 mise run benchmark -- --concurrency 256          # 同時に256人
 mise run benchmark -- --transport radsec         # UDPの代わりにRadSec
 mise run benchmark -- --tls 1.2                  # 端末がTLS 1.2を使う
-ULNA_KEY=rsa mise run benchmark                  # RSAの証明書
+ULNA_KEY=p384 mise run benchmark                 # P-384の証明書。rsaならRSA 2048ビット
 ```
 
 podmanが必要。ほかに `--seconds`(1回の長さ)と `--rounds`(回数)がある。PostgreSQLをコンテナで起動し、ユーザーを入れ、測り終えたら消す。
@@ -67,6 +67,26 @@ RadSec, most memory of ulna in MB
 ### 証明書とTLSの版
 
 2コア、UDP、`--rounds 1 --seconds 12`。
+
+`ULNA_KEY=p384`(ECDSA P-384、TLS 1.3):
+
+| method | password | logins/s (lowest - highest) | alone p50 ms | loaded p50 ms | p99 ms | ulna CPU ms/login | DB CPU ms/login | CPUs busy: ulna, DB, bench | ulna memory MB | failed |
+|---|---|---|---|---|---|---|---|---|---|---|
+| EAP-MD5 | cleartext | 45243 (45243 - 45243) | 0.09 | 1.41 | 1.57 | 0.087 | 0.043 | 3.9, 1.9, 0.9 | 132 | 0 |
+| PEAP/MS-CHAP-V2 | NT hash | 7274 (7274 - 7274) | 0.93 | 8.65 | 11.55 | 0.543 | 0.063 | 3.9, 0.5, 5.8 | 121 | 0 |
+| EAP-TLS | not used | 4107 (4107 - 4107) | 1.14 | 15.47 | 19.99 | 0.973 | 0.001 | 4.0, 0.0, 3.3 | 68 | 0 |
+| EAP-TTLS/MS-CHAP-V2 | NT hash | 8217 (8217 - 8217) | 0.84 | 7.63 | 10.92 | 0.478 | 0.062 | 3.9, 0.5, 6.5 | 96 | 0 |
+| EAP-TTLS/PAP | Argon2 | 149 (149 - 149) | 14.38 | 430.00 | 446.30 | 25.672 | 0.225 | 3.8, 0.0, 0.1 | 165 | 0 |
+
+`ULNA_KEY=p384` と `--tls 1.2`(ECDSA P-384、TLS 1.2):
+
+| method | password | logins/s (lowest - highest) | alone p50 ms | loaded p50 ms | p99 ms | ulna CPU ms/login | DB CPU ms/login | CPUs busy: ulna, DB, bench | ulna memory MB | failed |
+|---|---|---|---|---|---|---|---|---|---|---|
+| EAP-MD5 | cleartext | 45496 (45496 - 45496) | 0.09 | 1.40 | 1.56 | 0.087 | 0.043 | 3.9, 2.0, 0.9 | 132 | 0 |
+| PEAP/MS-CHAP-V2 | NT hash | 5913 (5913 - 5913) | 1.09 | 10.80 | 13.86 | 0.673 | 0.063 | 4.0, 0.4, 4.6 | 89 | 0 |
+| EAP-TLS | not used | 3671 (3671 - 3671) | 1.28 | 17.39 | 23.94 | 1.089 | 0.002 | 4.0, 0.0, 3.0 | 53 | 0 |
+| EAP-TTLS/MS-CHAP-V2 | NT hash | 6533 (6533 - 6533) | 1.02 | 9.77 | 12.92 | 0.611 | 0.062 | 4.0, 0.4, 5.0 | 80 | 0 |
+| EAP-TTLS/PAP | Argon2 | 150 (150 - 150) | 14.59 | 427.04 | 441.00 | 25.986 | 0.232 | 3.9, 0.0, 0.1 | 162 | 0 |
 
 `ULNA_KEY=rsa`(RSA 2048ビット、TLS 1.3):
 

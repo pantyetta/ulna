@@ -4,7 +4,7 @@
 #        scripts/benchmark.sh all [arguments of ulna-bench] about six: 1, 2
 #                                             and 4 cores, with UDP and RadSec
 #
-# Certificates have ECDSA keys, or RSA with ULNA_KEY=rsa.
+# Certificates have ECDSA P-256 keys, or others with ULNA_KEY=p384 or rsa.
 #
 # ulna gets two cores (or ULNA_CORES), the load and the database share the
 # others. They need many more, or they would be measured instead of ulna.
@@ -40,8 +40,12 @@ ulna=$PWD/target/release/ulna
 cpus() { lscpu -p=CPU,CORE | awk -F, "!/^#/ && \$2 $1 $2 { print \$1 }" | paste -sd,; }
 free_port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
 
-key=(-newkey ec -pkeyopt ec_paramgen_curve:P-256)
-if [ "${ULNA_KEY:-}" = rsa ]; then key=(-newkey rsa:2048); fi
+case ${ULNA_KEY:-p256} in
+  p256) key=(-newkey ec -pkeyopt ec_paramgen_curve:P-256) ;;
+  p384) key=(-newkey ec -pkeyopt ec_paramgen_curve:P-384) ;;
+  rsa) key=(-newkey rsa:2048) ;;
+  *) echo "ULNA_KEY must be p256, p384 or rsa" >&2; exit 2 ;;
+esac
 certificate() { # file, name, usage
   openssl req -x509 "${key[@]}" -nodes -days 2 -subj "/CN=$2" \
     -addext "subjectAltName=DNS:$2" -addext basicConstraints=critical,CA:FALSE -addext "extendedKeyUsage=$3" \

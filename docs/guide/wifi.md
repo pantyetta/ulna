@@ -27,16 +27,18 @@ Linuxはwpa_supplicantの場合。ほかは各社の資料による: [Windows](h
 
 ```bash
 # CA。ca.keyは大切に保管し、サーバーには置かない
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -sha384 -nodes -days 3650 \
   -subj "/CN=Example RADIUS CA" -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -keyout ca.key -out ca.pem
 
 # サーバーの証明書。名前は自分のものに替える
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 \
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -sha384 -nodes -days 365 \
   -subj "/CN=radius.example.com" -addext "subjectAltName=DNS:radius.example.com" \
   -addext "basicConstraints=critical,CA:FALSE" -addext "extendedKeyUsage=serverAuth" \
   -CA ca.pem -CAkey ca.key -keyout server.key -out server.pem
 ```
+
+鍵はECDSA P-384。P-256でもRSA 2048ビット以上でも動く([速さの違い](performance.md#証明書とtlsの版))。
 
 名前は、DNSに登録していなくてもよい。端末の設定に同じ名前を書く。
 
