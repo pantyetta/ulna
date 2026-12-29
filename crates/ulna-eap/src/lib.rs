@@ -11,8 +11,10 @@ mod packet;
 mod random;
 mod refusal;
 mod session;
+mod stage;
 mod tls;
 
 pub use method::MethodConfig;
 pub use session::{Config, Session, Step};
+pub use stage::Stage;
 pub use tls::{ClientFiles, ServerFiles, TlsConfigError};

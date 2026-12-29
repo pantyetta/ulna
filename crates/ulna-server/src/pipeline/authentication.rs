@@ -10,7 +10,7 @@ use ulna_auth::{
 };
 use ulna_proto::{AttributeType, Attributes, MessageAuthenticator, Packet};
 
-use super::{Pipeline, Request, dedup::Ticket, discard::Discard, reply};
+use super::{Pipeline, Request, dedup::Ticket, discard::Discard, name_step, reply};
 use crate::{
     class,
     clients::Client,
@@ -22,11 +22,19 @@ impl Pipeline {
         &self,
         request: &Request,
         ticket: Ticket,
+        continues: bool,
     ) -> Result<(), Discard> {
         let packet = Packet::parse(&request.packet).map_err(|_| Discard::MalformedPacket)?;
+        // The first packet stands for the whole authentication in a trace. What
+        // it did itself is a step like the packets that follow.
+        let step = if continues {
+            Span::current()
+        } else {
+            tracing::info_span!("authenticate")
+        };
         let (decision, started) = self
             .authenticate(&packet, request, &Span::current())
-            .instrument(tracing::info_span!("authenticate"))
+            .instrument(step)
             .await?;
         let method = decision.method.as_str();
         self.record_decision(&packet, request, &decision, started);
@@ -94,12 +102,16 @@ impl Pipeline {
             let decision = authenticate_device(&request.config.directory, claimed, &access)
                 .await
                 .map_err(|error| store_failed(&error))?;
+            name_step(decision.method, "login");
             return Ok((decision, request.received));
         }
         self.authenticator
             .authenticate(&request.config.directory, &access)
             .await
-            .map(|decision| (decision, request.received))
+            .map(|decision| {
+                name_step(decision.method, "login");
+                (decision, request.received)
+            })
             .map_err(|error| match error {
                 AuthError::Store(error) => store_failed(&error),
                 AuthError::Random(_) => {

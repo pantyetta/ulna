@@ -47,7 +47,18 @@ OpenTelemetryのCollectorに、OTLP(gRPC)で送る。変えたら再起動が要
 otlp_endpoint = "https://otel.example.com:4317"
 ```
 
-自前のCAなら、環境変数 `SSL_CERT_FILE` で指定する。トレースでは、1回の認証が端末との往復ごと1本にまとまり、どこで時間がかかったかが分かる。`password.wait`(パスワードの計算の順番待ち)が出るようなら、CPUか台数が足りない。
+自前のCAなら、環境変数 `SSL_CERT_FILE` で指定する。トレースでは、1回の認証が端末との往復ごと1本にまとまり、どこで時間がかかったかが分かる。大元の `radius.request` の下に往復が順に並び、`eap-ttls: tls handshake`、`eap-ttls/pap: login` のように、方式と、していることが名前になる。
+
+| 名前の後半 | していること |
+|---|---|
+| `identity` | 端末が名乗り、サーバーが方式を提案した |
+| `method change` | 端末が別の方式を求めた |
+| `tls handshake`、`tls fragment` | 証明書のやりとり。長いものは分けて送る |
+| `inner identity`、`login`、`inner confirmation` | 暗号化した中での名乗り、パスワードの確認、端末側の確認 |
+
+結果は名前には出ない。大元か最後のspanの属性 `radius.auth.result` と、ログで見る。
+
+`password.wait`(パスワードの計算の順番待ち)が出るようなら、CPUか台数が足りない。
 
 ### 見張るとよいもの
 

@@ -12,6 +12,7 @@ use self::{eap_md5::EapMd5, eap_peap::EapPeap, eap_tls::EapTls, eap_ttls::EapTtl
 use crate::{
     packet::{Response, TYPE_MD5_CHALLENGE, TYPE_PEAP, TYPE_TLS, TYPE_TTLS},
     refusal::Refusal,
+    stage::Stage,
     tls::{
         ClientFiles, ServerFiles, TlsConfig, TlsConfigError,
         fragments::{self, Invalid},
@@ -100,6 +101,9 @@ impl MethodConfig {
 pub(crate) trait EapMethod: Send {
     /// For the records.
     fn label(&self) -> Method;
+
+    /// What the last response was about, for the records.
+    fn stage(&self) -> Stage;
 
     /// Why the conversation is about to fail, once the peer has been told.
     fn failing(&self) -> Option<Reason>;

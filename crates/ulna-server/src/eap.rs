@@ -10,12 +10,12 @@ use ulna_auth::{
     Decision, Method, Outcome, PasswordAuthenticator, Reason, ReplyAttributes, StoreError,
     carries_password, check_device, claimed_device,
 };
-use ulna_eap::{MethodConfig, Session, Step};
+use ulna_eap::{MethodConfig, Session, Stage, Step};
 use ulna_proto::{AttributeType, Attributes, MAX_VALUE_LEN, Packet, encrypt_mppe_keys};
 use ulna_telemetry::{metrics::Metrics, trace::TraceParent};
 
 use self::sessions::{Sessions, State, Stored};
-use crate::{clients::Client, config::Config};
+use crate::{clients::Client, config::Config, pipeline::name_step};
 
 /// RFC 3579 section 2.2: "Invalid EAP Packet (Ignored)".
 const INVALID_EAP_PACKET_IGNORED: u32 = 202;
@@ -135,6 +135,14 @@ impl EapHandler {
             step => step,
         };
         let method = stored.method();
+        let stage = stored.session.stage();
+        // The peer may still refuse the method that it is offered now.
+        let about = if stage == Stage::Identity {
+            Method::Eap
+        } else {
+            method
+        };
+        name_step(about, stage.as_str());
         let vlan = stored.vlan;
         let decision = match step {
             Step::Request(request) => self.challenge(stored, &request, false)?,

@@ -8,6 +8,12 @@ use opentelemetry_sdk::propagation::TraceContextPropagator;
 use tracing::Span;
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
+/// Changes the name of a span once more is known. Recording `otel.name` does
+/// nothing after the span has begun.
+pub fn rename(span: &Span, name: String) {
+    span.context().span().update_name(name);
+}
+
 /// Identifies a span without keeping it open.
 #[derive(Debug, Clone)]
 pub struct TraceParent(Context);

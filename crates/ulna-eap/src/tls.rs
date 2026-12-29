@@ -12,6 +12,7 @@ use zeroize::Zeroizing;
 pub(crate) use self::config::TlsConfig;
 pub use self::config::{ClientFiles, ServerFiles, TlsConfigError};
 use self::fragments::{Incoming, Invalid, Outgoing, Received};
+use crate::stage::Stage;
 
 /// What a response means to the method.
 pub(crate) enum Event {
@@ -24,6 +25,8 @@ pub(crate) enum Event {
 
 pub(crate) struct Tls {
     pub connection: ServerConnection,
+    /// What the last response was about. Those who use the tunnel know more.
+    pub stage: Stage,
     incoming: Incoming,
     outgoing: Outgoing,
 }
@@ -32,6 +35,7 @@ impl Tls {
     pub fn new(config: &TlsConfig, max_packet: usize) -> Result<Self, Error> {
         Ok(Self {
             connection: ServerConnection::new(config.0.clone())?,
+            stage: Stage::TlsHandshake,
             incoming: Incoming::default(),
             outgoing: Outgoing::new(max_packet),
         })
@@ -40,6 +44,11 @@ impl Tls {
     /// Takes the Type-Data of a response.
     pub fn receive(&mut self, data: &[u8]) -> Result<Event, Invalid> {
         let received = self.incoming.receive(data)?;
+        self.stage = if self.has_pending() || matches!(received, Received::Fragment) {
+            Stage::TlsFragment
+        } else {
+            Stage::TlsHandshake
+        };
         if self.has_pending() {
             return match received {
                 Received::Acknowledgement => Ok(Event::Continue(self.next_fragment())),

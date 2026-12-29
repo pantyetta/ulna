@@ -14,9 +14,9 @@ use std::{net::SocketAddr, sync::Arc, time::Instant};
 use secrecy::ExposeSecret;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, Span, field};
-use ulna_auth::PasswordAuthenticator;
+use ulna_auth::{Method, PasswordAuthenticator};
 use ulna_proto::{Code, Packet};
-use ulna_telemetry::{metrics::Metrics, names};
+use ulna_telemetry::{metrics::Metrics, names, trace};
 
 use self::{
     dedup::{Dedup, Key, Lookup, Ticket},
@@ -332,7 +332,9 @@ impl Pipeline {
                 let result = match service {
                     Service::Accounting => pipeline.record_and_reply(&request, ticket).await,
                     Service::Authentication => {
-                        pipeline.authenticate_and_reply(&request, ticket).await
+                        pipeline
+                            .authenticate_and_reply(&request, ticket, continues)
+                            .await
                     }
                 };
                 if let Err(reason) = result {
@@ -378,6 +380,12 @@ impl Pipeline {
         Span::current().record("radius.duplicate", action);
         self.metrics.duplicate(&client.name, action);
     }
+}
+
+/// Says in a trace what a step was: what it did, not how it ended. Both parts
+/// must come from a bounded set, because tools group spans by name.
+pub(crate) fn name_step(method: Method, what: &str) {
+    trace::rename(&Span::current(), format!("{}: {what}", method.as_str()));
 }
 
 fn note_discard(reason: Discard) {

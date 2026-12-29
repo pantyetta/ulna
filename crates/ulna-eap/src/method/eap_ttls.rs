@@ -11,6 +11,7 @@ use super::{EapMethod, MethodStep};
 use crate::{
     packet::{Response, TYPE_TTLS},
     refusal::Refusal,
+    stage::Stage,
     tls::{
         Event, Tls, TlsConfig, failure_reason,
         fragments::{self, Invalid, VERSION},
@@ -94,6 +95,11 @@ impl EapTtls {
         let State::Tunnel { phase2, checking } = &mut self.state else {
             return MethodStep::failure(Reason::InvalidEapPacket, "there is no tunnel yet");
         };
+        self.tls.stage = if phase2.user().is_empty() {
+            Stage::InnerIdentity
+        } else {
+            Stage::InnerConfirmation
+        };
         let step = advance(phase2);
         *checking = matches!(step, Ok(Phase2Step::Check(_)));
         let user = phase2.user();
@@ -129,6 +135,10 @@ impl EapMethod for EapTtls {
             State::Tunnel { phase2, .. } => phase2.label(),
             _ => Method::EapTtls,
         }
+    }
+
+    fn stage(&self) -> Stage {
+        self.tls.stage
     }
 
     fn failing(&self) -> Option<Reason> {

@@ -13,6 +13,7 @@ use super::{EapMethod, MethodStep};
 use crate::{
     packet::{Response, TYPE_PEAP},
     refusal::Refusal,
+    stage::Stage,
     tls::{
         Event, Tls, TlsConfig, failure_reason,
         fragments::{Invalid, VERSION},
@@ -122,6 +123,11 @@ impl EapPeap {
         let State::Tunnel { phase2, checking } = &mut self.state else {
             return MethodStep::failure(Reason::InvalidEapPacket, "there is no tunnel yet");
         };
+        self.tls.stage = if phase2.user().is_empty() {
+            Stage::InnerIdentity
+        } else {
+            Stage::InnerConfirmation
+        };
         let step = advance(phase2, self.identifier);
         *checking = matches!(step, Ok(Phase2Step::Check(_)));
         let user = phase2.user();
@@ -150,6 +156,10 @@ impl EapMethod for EapPeap {
             State::Tunnel { phase2, .. } => phase2.label(),
             _ => Method::EapPeap,
         }
+    }
+
+    fn stage(&self) -> Stage {
+        self.tls.stage
     }
 
     fn failing(&self) -> Option<Reason> {

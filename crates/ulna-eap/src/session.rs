@@ -7,6 +7,7 @@ use crate::{
     method::{EapMethod, MethodConfig, MethodStep},
     packet::{self, Response, TYPE_IDENTITY, TYPE_NAK},
     refusal::Refusal,
+    stage::Stage,
 };
 
 /// RFC 3579 section 2.2 recommends this limit.
@@ -30,6 +31,7 @@ pub struct Session {
     /// As the peer claims, unprotected.
     identity: Vec<u8>,
     phase: Phase,
+    stage: Stage,
     identifier: u8,
     last_request: Vec<u8>,
     invalid: u8,
@@ -82,6 +84,7 @@ impl Session {
             fragment_size: fragment_size.max(MIN_PACKET),
             identity: Vec::new(),
             phase: Phase::Identity,
+            stage: Stage::Identity,
             identifier: 0,
             last_request: Vec::new(),
             invalid: 0,
@@ -117,6 +120,12 @@ impl Session {
         }
     }
 
+    /// What the last response was about, for the records.
+    #[must_use]
+    pub fn stage(&self) -> Stage {
+        self.stage
+    }
+
     /// Why the conversation is about to fail. The peer has been told, and may
     /// leave without the answer that would bring a [`Step::Failure`].
     #[must_use]
@@ -141,10 +150,12 @@ impl Session {
         match &mut self.phase {
             Phase::Identity if response.kind == TYPE_IDENTITY => {
                 self.identity = response.data.to_vec();
+                self.stage = Stage::Identity;
                 self.offer(|_| true, "no EAP method is configured")
             }
             // RFC 3748 section 2.1: no change of method once it has begun.
             Phase::Method { begun: false, .. } if response.kind == TYPE_NAK => {
+                self.stage = Stage::MethodChange;
                 let wanted = response.data;
                 let detail = format!("the peer asked for EAP types {wanted:?}");
                 self.offer(|eap_type| wanted.contains(&eap_type), &detail)
@@ -156,6 +167,10 @@ impl Session {
             } if response.kind == *eap_type => match method.handle(&response) {
                 Ok(step) => {
                     *begun = true;
+                    self.stage = match step {
+                        MethodStep::Authenticate(_) => Stage::Login,
+                        _ => method.stage(),
+                    };
                     self.apply(step)
                 }
                 Err(_) => self.repeat(),
@@ -232,6 +247,7 @@ impl Session {
     }
 
     fn repeat(&mut self) -> Step {
+        self.stage = Stage::Invalid;
         self.invalid += 1;
         if self.invalid > MAX_INVALID {
             return self.fail(Reason::InvalidEapPacket, "too many invalid EAP packets");

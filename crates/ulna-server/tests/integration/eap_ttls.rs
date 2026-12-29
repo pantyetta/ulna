@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::eapol::{eapol_test, setup};
 
-fn network(dir: &Path, user: &str, password: &str, inner: &str) -> String {
+pub fn network(dir: &Path, user: &str, password: &str, inner: &str) -> String {
     let dir = dir.display();
     // `identity` is the inner one; the outer comes from `anonymous_identity`.
     format!(

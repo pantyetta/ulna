@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::eapol::{eapol_test, eapol_test_with, setup};
 
-fn network(dir: &Path, user: &str, password: &str) -> String {
+pub fn network(dir: &Path, user: &str, password: &str) -> String {
     let dir = dir.display();
     format!(
         "eap=PEAP\nca_cert=\"{dir}/ca.pem\"\nidentity=\"{user}\"\n\

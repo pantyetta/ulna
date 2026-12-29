@@ -5,7 +5,7 @@ use ulna_auth::{Method, Reason, Verdict};
 
 use super::{EapMethod, MethodStep};
 use crate::{
-    md5_challenge::Md5Challenge, packet::Response, random::random, refusal::Refusal,
+    md5_challenge::Md5Challenge, packet::Response, random::random, refusal::Refusal, stage::Stage,
     tls::fragments::Invalid,
 };
 
@@ -33,6 +33,10 @@ impl EapMd5 {
 impl EapMethod for EapMd5 {
     fn label(&self) -> Method {
         Method::EapMd5
+    }
+
+    fn stage(&self) -> Stage {
+        Stage::Login
     }
 
     fn failing(&self) -> Option<Reason> {

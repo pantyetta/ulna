@@ -10,6 +10,7 @@ use self::name::name;
 use super::{EapMethod, MethodStep};
 use crate::{
     packet::{Response, TYPE_TLS},
+    stage::Stage,
     tls::{Event, Tls, TlsConfig, failure_reason, fragments::Invalid},
 };
 
@@ -81,6 +82,10 @@ impl EapTls {
 impl EapMethod for EapTls {
     fn label(&self) -> Method {
         Method::EapTls
+    }
+
+    fn stage(&self) -> Stage {
+        self.tls.stage
     }
 
     fn failing(&self) -> Option<Reason> {
