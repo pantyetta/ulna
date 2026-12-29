@@ -2,6 +2,7 @@
 //! is a module below; all of them read the relations `ulna_users` and
 //! `ulna_devices`.
 
+mod migration;
 mod postgresql;
 
 use std::{num::NonZeroU32, time::Duration};
@@ -10,6 +11,7 @@ use secrecy::{ExposeSecret, SecretString};
 use ulna_auth::{Credential, CredentialStore, DeviceStore, MacAddress, StoreError};
 use zeroize::Zeroizing;
 
+pub use self::migration::{MigrationError, Versions};
 use self::postgresql::PostgreSql;
 
 /// The hash of a random password that nobody kept, for users that do not exist.

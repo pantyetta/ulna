@@ -30,6 +30,13 @@ mise run run     # サーバーの起動
 
 設定例は [config/ulna.example.toml](config/ulna.example.toml)。
 
+ユーザーをPostgreSQLに置く場合は、先にテーブルを作る。バージョンアップとダウンの手順は [設計書0011](docs/design/0011-migrations.md)。
+
+```bash
+ulna database migrate --url-file admin-url   # テーブルを変更できるユーザーのURL
+psql ... -c 'GRANT SELECT ON ulna_users, ulna_devices TO ulna'   # サーバー用のユーザーは読むだけ
+```
+
 ```bash
 ulna --config ulna.toml --check   # 設定の確認だけ
 ulna --config ulna.toml           # 起動

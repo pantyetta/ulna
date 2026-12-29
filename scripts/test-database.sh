@@ -18,7 +18,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
   -keyout "$dir/key.pem" -out "$dir/cert.pem" 2>/dev/null
 
 podman create --name "$name" -p 127.0.0.1::5432 --tmpfs /var/lib/postgresql \
-  -e POSTGRES_PASSWORD=unused docker.io/library/postgres:18 \
+  -e POSTGRES_PASSWORD=admin docker.io/library/postgres:18 \
   sh -c 'chown -R postgres /tls && chmod 600 /tls/key.pem &&
     exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls/cert.pem -c ssl_key_file=/tls/key.pem' \
   >/dev/null
@@ -36,12 +36,14 @@ done
 ready
 
 psql -c "CREATE ROLE ulna LOGIN PASSWORD 'read-only'" -c 'CREATE DATABASE radius' -c 'CREATE DATABASE legacy'
-# As the schema file advises.
-psql -d radius <config/schema/postgresql.sql
-psql -d radius -c 'GRANT SELECT ON ulna_users, ulna_devices TO ulna'
 
 port=$(podman port "$name" 5432/tcp)
+port=${port##*:}
+echo "postgres://postgres:admin@127.0.0.1:$port/radius?sslmode=verify-full&sslrootcert=$dir/cert.pem" >"$dir/url"
+cargo run -q --locked -p ulna-server -- database migrate --url-file "$dir/url"
+psql -d radius -c 'GRANT SELECT ON ulna_users, ulna_devices TO ulna'
+
 export ULNA_TEST_DATABASE_CONTAINER=$name
-export ULNA_TEST_DATABASE_PORT=${port##*:}
+export ULNA_TEST_DATABASE_PORT=$port
 export ULNA_TEST_DATABASE_CA=$dir/cert.pem
-cargo test --locked -p ulna-server --test integration -- --ignored database::
+cargo test --locked -p ulna-server --test integration -- --ignored

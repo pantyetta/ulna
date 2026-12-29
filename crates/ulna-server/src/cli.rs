@@ -3,6 +3,7 @@
 
 mod args;
 mod check;
+mod database;
 mod hash_password;
 
 use std::{ffi::OsString, process::ExitCode};
@@ -15,6 +16,7 @@ pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
     let result = match args::parse(args) {
         Ok(Command::Run(path)) => server::run(path),
         Ok(Command::Check(path)) => check::run(&path),
+        Ok(Command::Database { action, source }) => database::run(&action, &source),
         Ok(Command::HashPassword { nt }) => hash_password::run(nt),
         Ok(Command::Print(text)) => {
             println!("{text}");

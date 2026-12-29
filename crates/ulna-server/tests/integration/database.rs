@@ -14,12 +14,12 @@ use crate::{
     server::Server,
 };
 
-fn setting(name: &str) -> String {
+pub fn setting(name: &str) -> String {
     env::var(name).unwrap_or_else(|_| panic!("{name} is not set: use `mise run test-database`"))
 }
 
 /// As the administrator, whose rights ulna does not have.
-fn sql(database: &str, statements: &str) {
+pub fn sql(database: &str, statements: &str) {
     let out = Command::new("podman")
         .args([
             "exec",
@@ -38,7 +38,7 @@ fn sql(database: &str, statements: &str) {
     );
 }
 
-fn port() -> u16 {
+pub fn port() -> u16 {
     setting("ULNA_TEST_DATABASE_PORT").parse().unwrap()
 }
 

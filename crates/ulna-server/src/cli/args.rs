@@ -7,6 +7,9 @@ const DEFAULT_CONFIG: &str = "/etc/ulna/ulna.toml";
 pub const USAGE: &str = "\
 Usage: ulna [--config FILE] [--check]
        ulna hash-password [--nt]
+       ulna database status [--config FILE | --url-file FILE]
+       ulna database migrate [--config FILE | --url-file FILE]
+                             [--to VERSION] [--allow-data-loss]
 
   --config FILE  configuration file (default: /etc/ulna/ulna.toml)
   --check        validate the configuration and exit
@@ -14,14 +17,42 @@ Usage: ulna [--config FILE] [--check]
   --help         print this help and exit
 
   hash-password  read a password and print its hash for the configuration:
-                 password_hash, or with --nt the weak nt_hash that PEAP needs";
+                 password_hash, or with --nt the weak nt_hash that PEAP needs
+
+  database       show the version of the tables, or create and change them
+  --url-file     file with the URL of the database, for a role that may change
+                 tables (default: the database of the configuration)
+  --to           go to this version instead of the latest
+  --allow-data-loss
+                 needed to go back to an older version";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Run(PathBuf),
     Check(PathBuf),
     Print(String),
-    HashPassword { nt: bool },
+    HashPassword {
+        nt: bool,
+    },
+    Database {
+        action: DatabaseAction,
+        source: DatabaseSource,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum DatabaseAction {
+    Status,
+    Migrate {
+        to: Option<i64>,
+        allow_data_loss: bool,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum DatabaseSource {
+    Config(PathBuf),
+    UrlFile(PathBuf),
 }
 
 pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, String> {
@@ -43,6 +74,7 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, String
                     Some(arg) => Err(format!("unknown argument {arg:?}")),
                 };
             }
+            Some("database") => return parse_database(args),
             Some("--help") => return Ok(Command::Print(USAGE.into())),
             _ => return Err(format!("unknown argument {arg:?}")),
         }
@@ -51,6 +83,48 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, String
         Command::Check(path)
     } else {
         Command::Run(path)
+    })
+}
+
+fn parse_database(mut args: impl Iterator<Item = OsString>) -> Result<Command, String> {
+    let mut action = match args.next() {
+        Some(arg) if arg == "status" => DatabaseAction::Status,
+        Some(arg) if arg == "migrate" => DatabaseAction::Migrate {
+            to: None,
+            allow_data_loss: false,
+        },
+        _ => return Err("database needs status or migrate".into()),
+    };
+    let mut source = None;
+    while let Some(arg) = args.next() {
+        match (arg.to_str(), &mut action) {
+            (Some(name @ ("--config" | "--url-file")), _) => {
+                let file = args.next().ok_or(format!("{name} needs a file"))?.into();
+                let chosen = if name == "--config" {
+                    DatabaseSource::Config(file)
+                } else {
+                    DatabaseSource::UrlFile(file)
+                };
+                if source.replace(chosen).is_some() {
+                    return Err("give only one --config or --url-file".into());
+                }
+            }
+            (Some("--to"), DatabaseAction::Migrate { to, .. }) => {
+                let version = args.next().and_then(|v| v.to_str()?.parse().ok());
+                *to = Some(version.ok_or("--to needs a version number")?);
+            }
+            (
+                Some("--allow-data-loss"),
+                DatabaseAction::Migrate {
+                    allow_data_loss, ..
+                },
+            ) => *allow_data_loss = true,
+            _ => return Err(format!("unknown argument {arg:?}")),
+        }
+    }
+    Ok(Command::Database {
+        action,
+        source: source.unwrap_or_else(|| DatabaseSource::Config(DEFAULT_CONFIG.into())),
     })
 }
 
@@ -79,12 +153,38 @@ mod tests {
     }
 
     #[test]
+    fn database_commands() {
+        let migrate = |to, allow_data_loss| DatabaseAction::Migrate {
+            to,
+            allow_data_loss,
+        };
+        let config = |path: &str| DatabaseSource::Config(path.into());
+        for (line, action, source) in [
+            ("status", DatabaseAction::Status, config(DEFAULT_CONFIG)),
+            ("migrate --config a", migrate(None, false), config("a")),
+            (
+                "migrate --to 1 --allow-data-loss --url-file u",
+                migrate(Some(1), true),
+                DatabaseSource::UrlFile("u".into()),
+            ),
+        ] {
+            let expected = Command::Database { action, source };
+            assert_eq!(parsed(&format!("database {line}")), Ok(expected), "{line}");
+        }
+    }
+
+    #[test]
     fn mistakes_are_reported() {
         for (line, expected) in [
             ("--config", "needs a file"),
             ("--chekc", "--chekc"),
             ("a.toml", "a.toml"),
             ("hash-password secret", "secret"),
+            ("database", "status or migrate"),
+            ("database drop", "status or migrate"),
+            ("database status --to 1", "--to"),
+            ("database migrate --to latest", "version number"),
+            ("database migrate --config a --url-file b", "only one"),
         ] {
             assert!(parsed(line).unwrap_err().contains(expected), "{line}");
         }

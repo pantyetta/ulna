@@ -14,6 +14,7 @@ mod eap_tls;
 mod eap_ttls;
 mod eapol;
 mod mac_authentication;
+mod migrations;
 mod ms_chap;
 mod radclient;
 mod reload;
