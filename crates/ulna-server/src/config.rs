@@ -9,6 +9,7 @@ use std::{
     net::{IpAddr, SocketAddr},
     num::NonZeroUsize,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use ipnet::IpNet;
@@ -26,7 +27,7 @@ pub struct Config {
     pub server: Server,
     pub telemetry: Telemetry,
     /// Longest prefix first, so the first match is the most specific.
-    clients: Vec<Client>,
+    clients: Vec<Arc<Client>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -179,7 +180,7 @@ impl Config {
                             client.network
                         ));
                     }
-                    clients.push(client);
+                    clients.push(Arc::new(client));
                 }
                 Err(e) => problems.push(format!("client {name:?}: {e}")),
             }
@@ -201,13 +202,13 @@ impl Config {
     }
 
     #[must_use]
-    pub fn clients(&self) -> &[Client] {
+    pub fn clients(&self) -> &[Arc<Client>] {
         &self.clients
     }
 
     /// The most specific client for a source address.
     #[must_use]
-    pub fn client_for(&self, source: IpAddr) -> Option<&Client> {
+    pub fn client_for(&self, source: IpAddr) -> Option<&Arc<Client>> {
         // Dual-stack sockets report IPv4 peers as ::ffff:a.b.c.d.
         let source = source.to_canonical();
         self.clients.iter().find(|c| c.network.contains(&source))

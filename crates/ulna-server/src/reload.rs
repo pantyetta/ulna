@@ -1,11 +1,15 @@
 //! Replacing the configuration while the server runs.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use arc_swap::ArcSwap;
 use ulna_telemetry::{Telemetry, metrics::Metrics};
 
-use crate::config::{Config, ConfigError};
+use crate::{
+    config::{Config, ConfigError},
+    listener::{BindError, Listeners},
+    pipeline::Pipeline,
+};
 
 /// The configuration in use. Take one snapshot with `load_full` per packet and
 /// keep it until the reply is sent, so a reload never changes it midway.
@@ -17,28 +21,34 @@ pub struct Reloader {
     /// What the process started with, for the settings a reload cannot change.
     initial: Arc<Config>,
     metrics: Metrics,
+    listeners: Listeners,
 }
 
 impl Reloader {
-    #[must_use]
-    pub fn new(path: PathBuf, config: Config, metrics: Metrics) -> Self {
+    /// Starts listening as `config` says.
+    pub fn start(path: PathBuf, config: Config, metrics: Metrics) -> Result<Self, BindError> {
         let initial = Arc::new(config);
-        Self {
+        let current = Arc::new(ArcSwap::new(Arc::clone(&initial)));
+        let pipeline = Pipeline::new(Arc::clone(&current), metrics.clone());
+        let mut listeners = Listeners::new(Arc::new(pipeline));
+        let prepared = listeners.prepare(&initial.server.listen)?;
+        listeners.switch(prepared);
+        Ok(Self {
             path,
-            current: Arc::new(ArcSwap::new(Arc::clone(&initial))),
+            current,
             initial,
             metrics,
-        }
+            listeners,
+        })
     }
 
-    #[must_use]
-    pub fn shared(&self) -> SharedConfig {
-        Arc::clone(&self.current)
+    pub async fn shutdown(self, timeout: Duration) {
+        self.listeners.shutdown(timeout).await;
     }
 
     /// Loads the file again and switches to it, all or nothing. On any error
     /// the current configuration stays in use.
-    pub async fn reload(&self, telemetry: &Telemetry) {
+    pub async fn reload(&mut self, telemetry: &Telemetry) {
         let path = self.path.clone();
         let loaded = tokio::task::spawn_blocking(move || Config::load(&path)).await;
         let result = match loaded {
@@ -52,7 +62,9 @@ impl Reloader {
         }
     }
 
-    fn apply(&self, config: Config, telemetry: &Telemetry) -> Result<(), ReloadError> {
+    fn apply(&mut self, config: Config, telemetry: &Telemetry) -> Result<(), ReloadError> {
+        // Everything that can fail comes before the first change.
+        let prepared = self.listeners.prepare(&config.server.listen)?;
         telemetry.set_log_filter(&config.telemetry.log_filter)?;
         for setting in needs_restart(&self.initial, &config) {
             tracing::warn!(setting, "changed, but takes effect only after a restart");
@@ -60,6 +72,7 @@ impl Reloader {
         log_warnings(&config);
         let clients = config.clients().len();
         self.current.store(Arc::new(config));
+        self.listeners.switch(prepared);
         tracing::info!(clients, "configuration reloaded");
         Ok(())
     }
@@ -69,6 +82,8 @@ impl Reloader {
 enum ReloadError {
     #[error(transparent)]
     Config(#[from] ConfigError),
+    #[error(transparent)]
+    Bind(#[from] BindError),
     #[error(transparent)]
     Filter(#[from] ulna_telemetry::FilterError),
     #[error("reload task failed: {0}")]

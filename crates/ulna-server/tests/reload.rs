@@ -2,79 +2,15 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use std::{
-    fs,
-    io::{BufRead, BufReader},
-    path::Path,
-    process::{Child, Command, Stdio},
-    sync::mpsc::{Receiver, channel},
-    time::Duration,
-};
+mod common;
 
-struct Server {
-    child: Child,
-    lines: Receiver<String>,
-    seen: String,
-}
+use std::{fs, process::Command};
 
-impl Server {
-    fn start(config: &Path) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_ulna"))
-            .arg("--config")
-            .arg(config)
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let stderr = BufReader::new(child.stderr.take().unwrap());
-        let (tx, lines) = channel();
-        std::thread::spawn(move || {
-            stderr
-                .lines()
-                .map_while(Result::ok)
-                .try_for_each(|l| tx.send(l))
-        });
-        Self {
-            child,
-            lines,
-            seen: String::new(),
-        }
-    }
-
-    fn signal(&self, name: &str) {
-        let status = Command::new("kill")
-            .args([name, &self.child.id().to_string()])
-            .status();
-        assert!(status.unwrap().success());
-    }
-
-    /// Reads up to the line containing `text`; returns everything read.
-    fn wait_for(&mut self, text: &str) -> String {
-        let mut read = String::new();
-        loop {
-            let line = self
-                .lines
-                .recv_timeout(Duration::from_secs(10))
-                .unwrap_or_else(|_| panic!("no {text:?} after:\n{}{read}", self.seen));
-            read.push_str(&line);
-            read.push('\n');
-            if line.contains(text) {
-                self.seen.push_str(&read);
-                return read;
-            }
-        }
-    }
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
+use common::Server;
 
 fn config(filter: &str, extra: &str, secret: &str) -> String {
     format!(
-        "[server]\nlisten = [\"127.0.0.1:1812\"]\n[telemetry]\nlog_filter = \"{filter}\"\n{extra}\n\
+        "[server]\nlisten = [\"127.0.0.1:0\"]\n[telemetry]\nlog_filter = \"{filter}\"\n{extra}\n\
          [[clients]]\nname = \"a\"\naddress = \"192.0.2.1\"\nsecret = {secret}\n"
     )
 }

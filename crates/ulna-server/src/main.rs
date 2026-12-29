@@ -13,6 +13,7 @@ use ulna_server::{
 use ulna_telemetry::metrics::Metrics;
 
 const DEFAULT_CONFIG: &str = "/etc/ulna/ulna.toml";
+const REQUEST_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 const TELEMETRY_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 const USAGE: &str = "\
 Usage: ulna [--config FILE] [--check]
@@ -102,7 +103,7 @@ async fn serve(path: PathBuf, config: Config) -> Result<(), Box<dyn Error>> {
     })?;
     log_warnings(&config);
     let clients = config.clients().len();
-    let reloader = Reloader::new(path, config, Metrics::new());
+    let mut reloader = Reloader::start(path, config, Metrics::new())?;
     tracing::info!(clients, "started");
 
     loop {
@@ -113,6 +114,7 @@ async fn serve(path: PathBuf, config: Config) -> Result<(), Box<dyn Error>> {
         }
     }
     tracing::info!("stopping");
+    reloader.shutdown(REQUEST_SHUTDOWN_TIMEOUT).await;
 
     let errors =
         tokio::task::spawn_blocking(|| telemetry.shutdown(TELEMETRY_SHUTDOWN_TIMEOUT)).await?;
