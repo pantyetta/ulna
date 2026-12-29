@@ -228,6 +228,11 @@ fn the_name_inside_the_tunnel_is_recorded() {
     );
     report(accounting, "tunnel", &start);
     assert_eq!(rows("tunnel", "user_name"), "alice");
+    // As if the key was changed since: the name of the NAS is worse.
+    let unknown_key = "Acct-Status-Type = Interim-Update, Acct-Session-Id = 1, \
+                       User-Name = anonymous, Class = 0x756c6e613100";
+    report(accounting, "tunnel", unknown_key);
+    assert_eq!(rows("tunnel", "user_name"), "alice");
     // From another server.
     report(
         accounting,

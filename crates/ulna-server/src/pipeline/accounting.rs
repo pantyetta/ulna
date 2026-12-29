@@ -25,9 +25,12 @@ impl Pipeline {
         let span = Span::current();
         span.record("radius.accounting.status", record.status());
         if let Report::Session(session) = &mut record.report {
-            let mut classes = attributes.all(AttributeType::CLASS);
-            if let Some(user) = classes.find_map(|c| class::open(request.class_secret(), c)) {
+            let classes = || attributes.all(AttributeType::CLASS);
+            if let Some(user) = classes().find_map(|c| class::open(request.class_secret(), c)) {
                 session.user_name = Some(user);
+            } else {
+                // The key was changed since the user logged in.
+                session.user_name_is_outer = classes().any(class::is_ours);
             }
             if request.config.telemetry.include_user_name {
                 // Some clients make it from the MAC address or the name.

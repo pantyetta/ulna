@@ -39,6 +39,9 @@ pub struct Session {
     pub session_id: String,
     pub multi_session_id: Option<String>,
     pub user_name: Option<String>,
+    /// The name is known not to be the one inside EAP. If another one is
+    /// stored already, that is better.
+    pub user_name_is_outer: bool,
     pub calling_station: Option<String>,
     pub called_station: Option<String>,
     pub nas_port: Option<String>,
@@ -105,6 +108,7 @@ fn session(attributes: &Attributes<'_>, event: SessionEvent) -> Result<Report, A
             .ok_or(AccountingError::Invalid)?,
         multi_session_id: text(attributes, AttributeType::ACCT_MULTI_SESSION_ID),
         user_name: text(attributes, AttributeType::USER_NAME),
+        user_name_is_outer: false,
         calling_station: attributes
             .first(AttributeType::CALLING_STATION_ID)
             .and_then(MacAddress::parse)

@@ -30,7 +30,7 @@ const UPDATE: &str = "UPDATE ulna_sessions SET \
      updated_at = to_timestamp($2::float8 / 1000000), \
      stopped_at = to_timestamp($3::float8 / 1000000), \
      multi_session_id = coalesce($4, multi_session_id), \
-     user_name = coalesce($5, user_name), \
+     user_name = CASE WHEN $18 THEN coalesce(user_name, $5) ELSE coalesce($5, user_name) END, \
      calling_station = coalesce($6, calling_station), \
      called_station = coalesce($7, called_station), \
      nas_port = coalesce($8, nas_port), \
@@ -184,6 +184,7 @@ async fn update(
     with_session!(UPDATE, times, session)
         .bind(found_again)
         .bind(id)
+        .bind(session.user_name_is_outer)
         .execute(&mut **transaction)
         .await
 }

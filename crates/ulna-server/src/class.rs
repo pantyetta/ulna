@@ -28,6 +28,11 @@ pub fn seal(secret: &[u8], user: &str) -> Option<Vec<u8>> {
     (value.len() <= MAX_VALUE_LEN).then_some(value)
 }
 
+/// Whether a server like this one made it, perhaps with another key.
+pub fn is_ours(class: &[u8]) -> bool {
+    class.starts_with(VERSION)
+}
+
 /// `None` if it is not from [`seal`] with this secret.
 pub fn open(secret: &[u8], class: &[u8]) -> Option<String> {
     let (nonce, sealed) = class
@@ -58,6 +63,7 @@ mod tests {
         assert_ne!(class, seal(b"s3cret", "alice").unwrap());
         assert_eq!(open(b"s3cret", &class).as_deref(), Some("alice"));
         assert_eq!(open(b"other", &class), None);
+        assert!(is_ours(&class) && !is_ours(b"from another server"));
         assert_eq!(open(b"s3cret", b"from another server"), None);
         assert_eq!(open(b"s3cret", VERSION), None);
     }
