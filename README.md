@@ -26,6 +26,7 @@ mise run check   # ふだんの確認
 mise run test-database    # DBを使うテスト。podmanが必要
 mise run test-radsecproxy # RadSecを別の実装と試す。同上
 mise run test-packaging   # コンテナとsystemdのテスト。同上
+mise run benchmark        # 毎秒の認証数を測る。同上
 mise run run     # サーバーの起動
 ```
 

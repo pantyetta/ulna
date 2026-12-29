@@ -2674,6 +2674,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ulna-bench"
+version = "0.1.0"
+dependencies = [
+ "des",
+ "getrandom 0.4.4",
+ "md-5",
+ "md4",
+ "rustls",
+ "sha1",
+ "tokio",
+ "ulna-proto",
+]
+
+[[package]]
 name = "ulna-database"
 version = "0.1.0"
 dependencies = [
