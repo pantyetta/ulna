@@ -19,7 +19,7 @@ ulnaは、次の名前の関係(テーブルかビュー)だけを読む。
 | | `password_hash`、`nt_hash`、`password` | どれか1つだけに値を入れ、残りはNULL |
 | `ulna_devices` | `mac` | `00:11:22:aa:bb:cc` の形の小文字の文字列 |
 
-新しく作る場合は [config/schema/postgresql.sql](../../config/schema/postgresql.sql) を流す。列は自由に足してよい。
+新しく作る場合は `ulna database migrate` を使う([0011](0011-migrations.md))。列は自由に足してよい。
 
 **既存のユーザー表があるなら、同じ名前のビューを作る。** 設定にSQLを書かせないので、表の形の違いはDB側に閉じる。
 
