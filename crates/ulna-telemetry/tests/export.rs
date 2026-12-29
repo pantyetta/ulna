@@ -77,6 +77,8 @@ async fn exports_traces_metrics_and_logs() {
     })
     .unwrap();
     tracing::info_span!("radius.request").in_scope(|| tracing::info!("hello from the test"));
+    telemetry.set_log_filter("error").unwrap();
+    tracing::info_span!("quiet.span").in_scope(|| tracing::info!("filtered out"));
     opentelemetry::global::meter("ulna")
         .u64_counter(names::metric::SERVER_REQUESTS)
         .build()
@@ -90,7 +92,10 @@ async fn exports_traces_metrics_and_logs() {
     while let Ok(item) = rx.try_recv() {
         got.push(item);
     }
+    let logs = got.iter().filter(|(s, _)| *s == "log");
+    assert!(logs.clone().count() > 0 && logs.clone().all(|(_, b)| !b.contains("filtered out")));
     for (signal, text) in [
+        ("trace", "quiet.span"),
         ("trace", names::span::REQUEST),
         ("metric", names::metric::SERVER_REQUESTS),
         ("log", "hello from the test"),

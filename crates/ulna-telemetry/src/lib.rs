@@ -1,9 +1,10 @@
 //! OpenTelemetry setup. Other crates emit through `tracing` only, so that
 //! OpenTelemetry upgrades stay contained here.
 
+pub mod metrics;
 pub mod names;
 
-use std::time::Duration;
+use std::{io::IsTerminal, time::Duration};
 
 use opentelemetry::{KeyValue, global, trace::TracerProvider as _};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
@@ -16,9 +17,11 @@ use opentelemetry_sdk::{
 };
 use tracing_subscriber::{
     EnvFilter, Layer,
+    filter::FilterExt,
     filter::ParseError,
     filter::filter_fn,
     layer::SubscriberExt,
+    reload,
     util::{SubscriberInitExt, TryInitError},
 };
 
@@ -50,6 +53,23 @@ pub enum InitError {
 #[must_use]
 pub struct Telemetry {
     providers: Option<Providers>,
+    /// One per log output; each has its own handle type.
+    set_filter: Vec<SetFilter>,
+}
+
+type SetFilter = Box<dyn Fn(EnvFilter) -> Result<(), reload::Error> + Send + Sync>;
+
+/// Checks `tracing` filter directives without applying them.
+pub fn validate_log_filter(directives: &str) -> Result<(), ParseError> {
+    EnvFilter::try_new(directives).map(drop)
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum FilterError {
+    #[error("invalid log filter: {0}")]
+    Parse(#[from] ParseError),
+    #[error("cannot replace the log filter: {0}")]
+    Replace(#[from] reload::Error),
 }
 
 struct Providers {
@@ -71,28 +91,42 @@ pub fn init(config: &Config) -> Result<Telemetry, InitError> {
         .map(|endpoint| Providers::new(config, endpoint))
         .transpose()?;
 
-    let stderr = tracing_subscriber::fmt::layer().with_writer(std::io::stderr);
+    // The filter applies to logs only: quieter logs must not lose traces.
+    let (stderr_filter, stderr_handle) = reload::Layer::new(filter.clone());
+    let (otlp_filter, otlp_handle) = reload::Layer::new(filter);
+    let stderr = tracing_subscriber::fmt::layer()
+        .with_ansi(std::io::stderr().is_terminal())
+        .with_writer(std::io::stderr)
+        .with_filter(stderr_filter);
+    let logs = providers.as_ref().map(|p| {
+        OpenTelemetryTracingBridge::new(&p.logger)
+            .with_filter(otlp_filter.and(filter_fn(|meta| !is_exporter_target(meta.target()))))
+    });
     let traces = providers.as_ref().map(|p| {
         tracing_opentelemetry::layer()
             .with_tracer(p.tracer.tracer("ulna"))
-            .with_filter(filter_fn(|meta| !is_exporter_target(meta.target())))
-    });
-    let logs = providers.as_ref().map(|p| {
-        OpenTelemetryTracingBridge::new(&p.logger)
-            .with_filter(filter_fn(|meta| !is_exporter_target(meta.target())))
+            .with_filter(filter_fn(|meta| {
+                *meta.level() <= tracing::Level::INFO && !is_exporter_target(meta.target())
+            }))
     });
     tracing_subscriber::registry()
-        .with(filter)
         .with(stderr)
-        .with(traces)
         .with(logs)
+        .with(traces)
         .try_init()?;
 
+    let mut set_filter: Vec<SetFilter> = vec![Box::new(move |f| stderr_handle.reload(f))];
+    if providers.is_some() {
+        set_filter.push(Box::new(move |f| otlp_handle.reload(f)));
+    }
     if let Some(p) = &providers {
         global::set_tracer_provider(p.tracer.clone());
         global::set_meter_provider(p.meter.clone());
     }
-    Ok(Telemetry { providers })
+    Ok(Telemetry {
+        providers,
+        set_filter,
+    })
 }
 
 /// Exporting the exporter's own events would create an endless loop. They
@@ -145,6 +179,15 @@ impl Providers {
 }
 
 impl Telemetry {
+    /// Changes what is logged, without a restart.
+    pub fn set_log_filter(&self, directives: &str) -> Result<(), FilterError> {
+        let filter = EnvFilter::try_new(directives)?;
+        for set in &self.set_filter {
+            set(filter.clone())?;
+        }
+        Ok(())
+    }
+
     /// Flushes and stops the exporters, waiting up to `timeout` for each of
     /// the three signals. Blocks: from async code, use `spawn_blocking`.
     pub fn shutdown(self, timeout: Duration) -> Vec<OTelSdkError> {
