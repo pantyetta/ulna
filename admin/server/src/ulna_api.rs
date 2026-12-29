@@ -150,14 +150,19 @@ impl UlnaApi {
 
     /// The body of a successful answer, which is JSON or empty.
     pub async fn call(&self, call: Call) -> Result<Bytes, UlnaApiError> {
-        let span = tracing::info_span!(
-            "http.client.request",
-            otel.name = %call.method,
-            otel.kind = "client",
-            otel.status_code = field::Empty,
-            http.request.method = %call.method,
-            http.response.status_code = field::Empty,
-        );
+        // Not for `/ready`: each time would become a trace.
+        let span = if Span::current().is_none() {
+            Span::none()
+        } else {
+            tracing::info_span!(
+                "http.client.request",
+                otel.name = %call.method,
+                otel.kind = "client",
+                otel.status_code = field::Empty,
+                http.request.method = %call.method,
+                http.response.status_code = field::Empty,
+            )
+        };
         let result = self.send(call).instrument(span.clone()).await;
         if let Err(error @ (UlnaApiError::Unreachable | UlnaApiError::Unexpected(_))) = &result {
             span.record("otel.status_code", "ERROR");

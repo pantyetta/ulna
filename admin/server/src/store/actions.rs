@@ -1,8 +1,9 @@
 //! The record of who did what.
 
 use serde::Serialize;
+use tracing::Instrument;
 
-use super::Store;
+use super::{Store, span};
 use crate::actor::Actor;
 
 /// What someone does to what.
@@ -70,6 +71,7 @@ impl Store {
         .bind(&subject.name)
         .bind(&subject.fields)
         .fetch_one(&self.pool)
+        .instrument(span("INSERT", "actions"))
         .await
     }
 
@@ -78,6 +80,7 @@ impl Store {
             .bind(id)
             .bind(result)
             .execute(&self.pool)
+            .instrument(span("UPDATE", "actions"))
             .await
             .map(drop)
     }
@@ -100,6 +103,7 @@ impl Store {
         .bind(before)
         .bind(limit)
         .fetch_all(&self.pool)
+        .instrument(span("SELECT", "actions"))
         .await?;
         Ok(rows.into_iter().map(Action::from).collect())
     }

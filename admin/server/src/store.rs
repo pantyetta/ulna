@@ -11,7 +11,7 @@ use sqlx::{
     ConnectOptions, PgPool,
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
-use tracing::log::LevelFilter;
+use tracing::{Span, log::LevelFilter};
 
 pub use self::{actions::Subject, schema::LATEST};
 
@@ -49,6 +49,19 @@ impl Options {
             || (host.trim_matches(['[', ']']).parse::<IpAddr>()).is_ok_and(|ip| ip.is_loopback());
         !local && !matches!(self.connect.get_ssl_mode(), PgSslMode::VerifyFull)
     }
+}
+
+/// Shows how much of a request was spent waiting for the database. One for each
+/// piece of work, named after what matters in it.
+fn span(operation: &'static str, relation: &'static str) -> Span {
+    tracing::info_span!(
+        "db.query",
+        otel.name = %format_args!("{operation} {relation}"),
+        otel.kind = "client",
+        db.system.name = "postgresql",
+        db.operation.name = operation,
+        db.collection.name = relation,
+    )
 }
 
 pub struct Store {

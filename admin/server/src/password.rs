@@ -8,6 +8,7 @@ use argon2::{
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 use tokio::sync::Semaphore;
+use tracing::Instrument;
 use zeroize::Zeroizing;
 
 use crate::error::ApiError;
@@ -49,11 +50,21 @@ impl Passwords {
     ) -> Result<bool, ApiError> {
         let exists = hash.is_some();
         let hash = hash.unwrap_or_else(|| self.nobody.clone());
-        let slot = Arc::clone(&self.slots).acquire_owned().await;
-        let slot = slot.map_err(|_| ApiError::Internal)?;
+        let slots = Arc::clone(&self.slots);
+        let slot = match Arc::clone(&slots).try_acquire_owned() {
+            Ok(slot) => slot,
+            // Only seen in a trace when there is a wait: more CPUs would help.
+            Err(_) => slots
+                .acquire_owned()
+                .instrument(tracing::info_span!("password.wait"))
+                .await
+                .map_err(|_| ApiError::Internal)?,
+        };
+        let span = tracing::info_span!("password.verify");
         let matches = tokio::task::spawn_blocking(move || {
             // Held until the work ends, even if the request is abandoned.
             let _slot = slot;
+            let _entered = span.entered();
             let hash = PasswordHash::new(&hash).ok()?;
             let result = Argon2::default().verify_password(password.as_bytes(), &hash);
             Some(result.is_ok())

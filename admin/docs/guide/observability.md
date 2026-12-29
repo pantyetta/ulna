@@ -19,6 +19,15 @@ ulna-admin ┘            └→ VictoriaTraces(トレース)    ┘
 | Logs | 認証1回につき1行。管理者の操作。行を開くとすべての項目が出る |
 | Traces | 名前を押すと、どこに時間がかかったかが見える。画面の操作からulna-apiまで1本 |
 
+トレースの1本1本の棒(span)のうち、時間がかかりやすいもの:
+
+| 名前 | 長いとき |
+|---|---|
+| `SELECT ulna_users` などSQLの名前 | DBが遅い |
+| `password.wait` | パスワードの計算の順番待ち。待ったときだけ出る。CPUか台数を増やす |
+| `password.verify` | パスワード(argon2)の計算。わざと重くしてあるので、数十msはふつう |
+| `tls.handshake` | EAPの証明書の計算。CPUが足りない |
+
 ログの `trace_id` を、ダッシュボード「One trace」の「Trace ID」に入れると、その認証のトレースが出る。
 
 ダッシュボードはファイル(`config/observability/perses/provisioning/`)にある。画面でも直せるが、起動のたびと1時間ごとにファイルの内容に戻る。残すには、画面の `{}` から取り出してファイルに書く。
