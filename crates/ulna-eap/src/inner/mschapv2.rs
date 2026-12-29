@@ -3,8 +3,8 @@
 use ulna_auth::{Login, MsChapV2Response, Proof, Reason, Verdict};
 use zeroize::Zeroizing;
 
-use super::{InnerStep, Refusal, random};
-use crate::packet::TYPE_MSCHAPV2;
+use super::InnerStep;
+use crate::{packet::TYPE_MSCHAPV2, random::random, refusal::Refusal};
 
 const CHALLENGE: u8 = 1;
 const RESPONSE: u8 = 2;

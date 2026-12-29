@@ -6,8 +6,9 @@ use zeroize::Zeroizing;
 
 use super::avp::{self, Avp};
 use crate::{
-    inner::{InnerEap, InnerStep, InnerType, Refusal},
+    inner::{InnerEap, InnerStep, InnerType},
     packet::{self, Response},
+    refusal::Refusal,
 };
 
 /// MS-CHAP-V2 is common; MD5-Challenge is what RFC 5281 section 11.4 requires.

@@ -18,6 +18,8 @@ pub(super) struct RawConfig {
     pub clients: Vec<RawClient>,
     #[serde(default)]
     pub users: Vec<RawUser>,
+    #[serde(default)]
+    pub devices: Vec<RawDevice>,
 }
 
 #[derive(Deserialize)]
@@ -29,14 +31,16 @@ pub(super) struct RawClient {
     pub secret_file: Option<PathBuf>,
     #[serde(default = "default_true")]
     pub require_message_authenticator: bool,
+    #[serde(default)]
+    pub mac_authentication: bool,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawEap {
     pub methods: Vec<RawMethod>,
-    pub certificate_file: PathBuf,
-    pub private_key_file: PathBuf,
+    pub certificate_file: Option<PathBuf>,
+    pub private_key_file: Option<PathBuf>,
     pub ocsp_response_file: Option<PathBuf>,
     #[serde(default = "default_fragment_size")]
     pub fragment_size: usize,
@@ -50,6 +54,7 @@ pub(super) enum RawMethod {
     Tls,
     Ttls,
     Peap,
+    Md5,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +79,12 @@ pub(super) struct RawUser {
     pub password: Option<RawSecret>,
     pub password_hash: Option<RawSecret>,
     pub nt_hash: Option<RawSecret>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawDevice {
+    pub mac: String,
 }
 
 pub(super) struct RawSecret(pub SecretString);

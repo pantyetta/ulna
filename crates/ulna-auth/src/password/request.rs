@@ -8,7 +8,7 @@ use crate::{AccessRequest, Login, Method, Proof, Reason};
 const MIN_CHAP_CHALLENGE: usize = 5;
 
 /// The method, and the login unless the request makes no sense.
-pub(super) fn login(request: &AccessRequest<'_>) -> (Method, Result<Login, Reason>) {
+pub(crate) fn login(request: &AccessRequest<'_>) -> (Method, Result<Login, Reason>) {
     let mut pap = request.attributes.all(AttributeType::USER_PASSWORD);
     let mut chap = request.attributes.all(AttributeType::CHAP_PASSWORD);
     let (method, proof) = match (pap.next(), chap.next()) {

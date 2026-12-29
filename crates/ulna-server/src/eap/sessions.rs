@@ -7,7 +7,7 @@ use std::{
 };
 
 use secrecy::ExposeSecret;
-use ulna_auth::Reason;
+use ulna_auth::{MacAddress, Method, Reason};
 use ulna_eap::Session;
 use ulna_telemetry::{metrics::Metrics, names, trace::TraceParent};
 
@@ -31,6 +31,18 @@ pub(super) struct Stored {
     pub started: Instant,
     pub last_request: Instant,
     pub trace: TraceParent,
+    /// The device to authenticate, if it is one rather than a user.
+    pub device: Option<MacAddress>,
+}
+
+impl Stored {
+    pub fn method(&self) -> Method {
+        if self.device.is_some() {
+            Method::MacEapMd5
+        } else {
+            self.session.method()
+        }
+    }
 }
 
 impl Sessions {
@@ -83,7 +95,7 @@ impl Sessions {
             .extract_if(|_, s| now.saturating_duration_since(s.last_request) >= IDLE_TIMEOUT)
             .collect();
         for (_, stored) in expired {
-            let method = stored.session.method().as_str();
+            let method = stored.method().as_str();
             let span = tracing::info_span!(
                 names::span::SESSION_EXPIRED,
                 radius.client = stored.client.name,

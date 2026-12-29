@@ -117,7 +117,7 @@ fn a_peer_without_crypto_binding_is_accepted_unless_it_is_required() {
         let Step::Success { msk, identity, .. } = step else {
             panic!("{:?}", failure(step))
         };
-        assert_eq!(msk[..], peer.msk(b"client EAP encryption"));
+        assert_eq!(msk.unwrap()[..], peer.msk(b"client EAP encryption"));
         assert_eq!(identity.as_deref(), Some("alice"));
 
         let (step, _) = run(version, true, login("wonderland", honest));

@@ -3,13 +3,17 @@
 
 mod credential;
 mod decision;
+mod device;
 mod login;
+mod mac;
 mod password;
 mod store;
 
 pub use credential::{Credential, CredentialError};
 pub use decision::{Decision, Method, Outcome, Reason, ReplyAttributes};
+pub use device::{Devices, claimed_device};
 pub use login::{Login, MsChapV2Response, MsChapV2Success, Proof, Verdict};
+pub use mac::MacAddress;
 pub use password::{PasswordAuthenticator, hash_password, nt_hash};
 pub use store::{CredentialStore, StaticStore, StoreError};
 use ulna_proto::{Attributes, Authenticator};

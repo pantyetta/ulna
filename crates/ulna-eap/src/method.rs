@@ -1,5 +1,6 @@
 //! What every EAP method has in common. Each has its own module below.
 
+mod eap_md5;
 mod eap_peap;
 mod eap_tls;
 mod eap_ttls;
@@ -7,11 +8,14 @@ mod eap_ttls;
 use ulna_auth::{Login, Method, Reason, Verdict};
 use zeroize::Zeroizing;
 
-use self::{eap_peap::EapPeap, eap_tls::EapTls, eap_ttls::EapTtls};
+use self::{eap_md5::EapMd5, eap_peap::EapPeap, eap_tls::EapTls, eap_ttls::EapTtls};
 use crate::{
-    inner::Refusal,
-    packet::{Response, TYPE_PEAP, TYPE_TLS, TYPE_TTLS},
-    tls::{ClientFiles, ServerFiles, TlsConfig, TlsConfigError, fragments::Invalid},
+    packet::{Response, TYPE_MD5_CHALLENGE, TYPE_PEAP, TYPE_TLS, TYPE_TTLS},
+    refusal::Refusal,
+    tls::{
+        ClientFiles, ServerFiles, TlsConfig, TlsConfigError,
+        fragments::{self, Invalid},
+    },
 };
 
 /// A method to offer, with all it needs. Cheap to clone.
@@ -20,6 +24,7 @@ pub struct MethodConfig(Kind);
 
 #[derive(Debug, Clone)]
 enum Kind {
+    Md5,
     Tls(TlsConfig),
     Ttls(TlsConfig),
     Peap {
@@ -29,6 +34,13 @@ enum Kind {
 }
 
 impl MethodConfig {
+    /// For wired networks only: peers cannot tell who asks, and whoever
+    /// listens can guess passwords.
+    #[must_use]
+    pub fn md5() -> Self {
+        Self(Kind::Md5)
+    }
+
     pub fn tls(server: &ServerFiles<'_>, client: &ClientFiles<'_>) -> Result<Self, TlsConfigError> {
         TlsConfig::with_client_certificates(server, client).map(|c| Self(Kind::Tls(c)))
     }
@@ -51,21 +63,36 @@ impl MethodConfig {
 
     pub(crate) fn eap_type(&self) -> u8 {
         match self.0 {
+            Kind::Md5 => TYPE_MD5_CHALLENGE,
             Kind::Tls(_) => TYPE_TLS,
             Kind::Ttls(_) => TYPE_TTLS,
             Kind::Peap { .. } => TYPE_PEAP,
         }
     }
 
-    pub(crate) fn begin(&self, max_packet: usize) -> Result<Box<dyn EapMethod>, rustls::Error> {
-        Ok(match &self.0 {
-            Kind::Tls(config) => Box::new(EapTls::new(config, max_packet)?),
-            Kind::Ttls(config) => Box::new(EapTtls::new(config, max_packet)?),
+    /// Begins the method for the peer that gave this Identity. Also returns
+    /// the Type-Data of the first request.
+    pub(crate) fn begin(
+        &self,
+        identity: &[u8],
+        max_packet: usize,
+    ) -> Result<(Box<dyn EapMethod>, Vec<u8>), Refusal> {
+        let tls_failed = |e: rustls::Error| Refusal::new(Reason::TlsFailed, e.to_string());
+        let method: Box<dyn EapMethod> = match &self.0 {
+            Kind::Md5 => {
+                let (method, data) = EapMd5::start(identity)?;
+                return Ok((Box::new(method), data));
+            }
+            Kind::Tls(config) => Box::new(EapTls::new(config, max_packet).map_err(tls_failed)?),
+            Kind::Ttls(config) => Box::new(EapTtls::new(config, max_packet).map_err(tls_failed)?),
             Kind::Peap {
                 tls,
                 require_crypto_binding,
-            } => Box::new(EapPeap::new(tls, *require_crypto_binding, max_packet)?),
-        })
+            } => Box::new(
+                EapPeap::new(tls, *require_crypto_binding, max_packet).map_err(tls_failed)?,
+            ),
+        };
+        Ok((method, fragments::start()))
     }
 }
 
@@ -91,7 +118,8 @@ pub(crate) enum MethodStep {
     Request(Vec<u8>),
     Authenticate(Login),
     Success {
-        msk: Zeroizing<[u8; 64]>,
+        /// `None` if the method makes no keys.
+        msk: Option<Zeroizing<[u8; 64]>>,
         identity: Option<String>,
     },
     Failure {

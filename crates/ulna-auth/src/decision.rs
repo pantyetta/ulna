@@ -55,6 +55,11 @@ pub enum Method {
     EapTtlsEapMsChapV2,
     EapPeap,
     EapPeapMsChapV2,
+    /// Without a tunnel.
+    EapMd5,
+    MacPap,
+    MacChap,
+    MacEapMd5,
 }
 
 impl Method {
@@ -74,6 +79,10 @@ impl Method {
             Self::EapTtlsEapMsChapV2 => "eap-ttls/eap-mschapv2",
             Self::EapPeap => "eap-peap",
             Self::EapPeapMsChapV2 => "eap-peap/mschapv2",
+            Self::EapMd5 => "eap-md5",
+            Self::MacPap => "mac/pap",
+            Self::MacChap => "mac/chap",
+            Self::MacEapMd5 => "mac/eap-md5",
         }
     }
 }
@@ -83,6 +92,9 @@ pub enum Reason {
     Ok,
     UnknownUser,
     WrongPassword,
+    UnknownDevice,
+    /// Calling-Station-Id is missing or names another device.
+    MacMismatch,
     NoUserName,
     NoCredentials,
     AmbiguousCredentials,
@@ -109,6 +121,8 @@ impl Reason {
             Self::Ok => "ok",
             Self::UnknownUser => "unknown_user",
             Self::WrongPassword => "wrong_password",
+            Self::UnknownDevice => "unknown_device",
+            Self::MacMismatch => "mac_mismatch",
             Self::NoUserName => "no_user_name",
             Self::NoCredentials => "no_credentials",
             Self::AmbiguousCredentials => "ambiguous_credentials",

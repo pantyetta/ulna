@@ -12,6 +12,8 @@ mod eap_peap;
 mod eap_tls;
 mod eap_ttls;
 mod eapol;
+mod mac_authentication;
+mod radclient;
 mod reload;
 mod requests;
 mod server;

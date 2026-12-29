@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 mod conversation;
+mod eap_md5;
 mod eap_peap;
 mod eap_tls;
 mod eap_ttls;

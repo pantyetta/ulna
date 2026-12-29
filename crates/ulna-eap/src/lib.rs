@@ -5,8 +5,11 @@
 //! password needs I/O, so [`Step::Authenticate`] leaves that to the caller.
 
 mod inner;
+mod md5_challenge;
 mod method;
 mod packet;
+mod random;
+mod refusal;
 mod session;
 mod tls;
 

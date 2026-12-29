@@ -6,8 +6,10 @@ use zeroize::Zeroizing;
 
 use super::{binding::Binding, tlv};
 use crate::{
-    inner::{InnerEap, InnerStep, InnerType, Refusal, random},
+    inner::{InnerEap, InnerStep, InnerType},
     packet::{Response, TYPE_IDENTITY},
+    random::random,
+    refusal::Refusal,
 };
 
 pub(super) struct Phase2 {

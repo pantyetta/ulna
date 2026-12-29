@@ -1,11 +1,10 @@
-//! EAP MD5-Challenge (RFC 3748 section 5.4).
+//! MD5-Challenge (RFC 3748 section 5.4), inside a tunnel or without one.
 
 use ulna_auth::{Login, Proof, Reason};
 
-use super::{InnerStep, Refusal};
-use crate::packet::Response;
+use crate::{packet::Response, refusal::Refusal};
 
-pub(super) struct Md5Challenge {
+pub(crate) struct Md5Challenge {
     challenge: [u8; 16],
 }
 
@@ -15,7 +14,7 @@ impl Md5Challenge {
         (Self { challenge }, data)
     }
 
-    pub fn respond(&self, user: &[u8], response: &Response<'_>) -> Result<InnerStep, Refusal> {
+    pub fn respond(&self, user: &[u8], response: &Response<'_>) -> Result<Login, Refusal> {
         // Value-Size, the value, then an optional name.
         let answer = (response.data.split_first())
             .filter(|(size, _)| **size == 16)
@@ -31,8 +30,6 @@ impl Md5Challenge {
             challenge: self.challenge.to_vec(),
             response: *answer,
         };
-        Login::new(user, proof)
-            .map(InnerStep::Check)
-            .map_err(|reason| Refusal::new(reason, "unusable inner identity"))
+        Login::new(user, proof).map_err(|reason| Refusal::new(reason, "unusable identity"))
     }
 }

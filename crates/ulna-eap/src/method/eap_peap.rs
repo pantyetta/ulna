@@ -11,8 +11,8 @@ use zeroize::Zeroizing;
 use self::phase2::{Phase2, Phase2Step};
 use super::{EapMethod, MethodStep};
 use crate::{
-    inner::Refusal,
     packet::{Response, TYPE_PEAP},
+    refusal::Refusal,
     tls::{
         Event, Tls, TlsConfig, failure_reason,
         fragments::{Invalid, VERSION},
@@ -133,7 +133,10 @@ impl EapPeap {
             },
             Ok(Phase2Step::Check(login)) => MethodStep::Authenticate(login),
             Ok(Phase2Step::Success(msk)) => match msk.map_or_else(|| self.msk(), Ok) {
-                Ok(msk) => MethodStep::Success { msk, identity },
+                Ok(msk) => MethodStep::Success {
+                    msk: Some(msk),
+                    identity,
+                },
                 Err(e) => MethodStep::failure(Reason::TlsFailed, e.to_string()),
             },
             Err(refusal) => MethodStep::refusal(refusal, identity),

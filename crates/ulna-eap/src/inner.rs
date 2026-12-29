@@ -1,14 +1,18 @@
 //! EAP inside a tunnel: the Identity, then one method. How the packets travel
 //! is up to the tunnel (design 0008).
 
-mod md5_challenge;
 mod mschapv2;
 
 use ulna_auth::{Login, Reason, Verdict};
 use zeroize::Zeroizing;
 
-use self::{md5_challenge::Md5Challenge, mschapv2::MsChapV2};
-use crate::packet::{Response, TYPE_IDENTITY, TYPE_MD5_CHALLENGE, TYPE_MSCHAPV2, TYPE_NAK};
+use self::mschapv2::MsChapV2;
+use crate::{
+    md5_challenge::Md5Challenge,
+    packet::{Response, TYPE_IDENTITY, TYPE_MD5_CHALLENGE, TYPE_MSCHAPV2, TYPE_NAK},
+    random::random,
+    refusal::Refusal,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InnerType {
@@ -22,15 +26,6 @@ impl InnerType {
             Self::Md5Challenge => TYPE_MD5_CHALLENGE,
             Self::MsChapV2 => TYPE_MSCHAPV2,
         }
-    }
-}
-
-/// Why the authentication failed, and more for the log.
-pub(crate) struct Refusal(pub Reason, pub String);
-
-impl Refusal {
-    pub fn new(reason: Reason, detail: impl Into<String>) -> Self {
-        Self(reason, detail.into())
     }
 }
 
@@ -121,7 +116,9 @@ impl InnerEap {
             Phase::Method { method, begun } if Some(response.kind) == expected => {
                 *begun = true;
                 match method {
-                    Method::Md5Challenge(m) => m.respond(&self.user, response),
+                    Method::Md5Challenge(m) => {
+                        m.respond(&self.user, response).map(InnerStep::Check)
+                    }
                     Method::MsChapV2(m) => m.respond(&self.user, response.data),
                 }
             }
@@ -176,16 +173,5 @@ impl InnerEap {
             begun: false,
         };
         Ok(InnerStep::Request(offer.eap_type(), data))
-    }
-}
-
-pub(crate) fn random<const N: usize>() -> Result<[u8; N], Refusal> {
-    let mut octets = [0; N];
-    match getrandom::fill(&mut octets) {
-        Ok(()) => Ok(octets),
-        Err(e) => Err(Refusal::new(
-            Reason::TlsFailed,
-            format!("no random numbers: {e}"),
-        )),
     }
 }

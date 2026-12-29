@@ -19,8 +19,14 @@ fn authenticates_with_crypto_binding() {
     for tls13 in [false, true] {
         for user in ["alice", "windows"] {
             let network = network(dir.path(), user, "wonderland");
-            let (ok, output) =
-                eapol_test_with(dir.path(), address, &network, tls13, "crypto_binding=2");
+            let (ok, output) = eapol_test_with(
+                dir.path(),
+                address,
+                &network,
+                tls13,
+                "crypto_binding=2",
+                &[],
+            );
             // eapol_test compares its own key with the one in the Access-Accept.
             assert!(
                 ok && output.contains("MPPE keys OK: 1  mismatch: 0"),

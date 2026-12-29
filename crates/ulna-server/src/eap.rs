@@ -8,8 +8,9 @@ use secrecy::ExposeSecret;
 use tracing::Span;
 use ulna_auth::{
     Decision, Method, Outcome, PasswordAuthenticator, Reason, ReplyAttributes, StoreError,
+    claimed_device,
 };
-use ulna_eap::{Session, Step};
+use ulna_eap::{MethodConfig, Session, Step};
 use ulna_proto::{AttributeType, Attributes, MAX_VALUE_LEN, Packet, encrypt_msk};
 use ulna_telemetry::{metrics::Metrics, trace::TraceParent};
 
@@ -82,16 +83,41 @@ impl EapHandler {
             let step = stored.session.respond(&message);
             (stored, step)
         } else {
-            let Some(eap) = &config.eap else {
-                return Ok((refuse(&message, Reason::UnsupportedMethod), received));
+            let device = if client.mac_authentication {
+                claimed_device(attributes)
+            } else {
+                None
             };
-            let (session, step) = Session::start(&eap.session, &message, mtu_of(attributes));
+            let device = match device.transpose() {
+                Ok(device) => device,
+                Err(reason) => {
+                    let mut decision = refuse(&message, reason);
+                    decision.method = Method::MacEapMd5;
+                    return Ok((decision, received));
+                }
+            };
+            let devices_only;
+            let session_config = match (&config.eap, device) {
+                (_, Some(_)) => {
+                    devices_only = ulna_eap::Config {
+                        methods: vec![MethodConfig::md5()],
+                        fragment_size: MAX_VALUE_LEN,
+                    };
+                    &devices_only
+                }
+                (Some(eap), None) => &eap.session,
+                (None, None) => {
+                    return Ok((refuse(&message, Reason::UnsupportedMethod), received));
+                }
+            };
+            let (session, step) = Session::start(session_config, &message, mtu_of(attributes));
             let stored = Stored {
                 session,
                 client: Arc::clone(client),
                 started: received,
                 last_request: received,
                 trace: TraceParent::of(span),
+                device,
             };
             (stored, step)
         };
@@ -100,12 +126,15 @@ impl EapHandler {
         stored.last_request = received;
         let step = match step {
             Step::Authenticate(login) => {
-                let verdict = self.passwords.check(&config.users, &login).await?;
+                let verdict = match stored.device {
+                    Some(device) => config.devices.check(device, &login),
+                    None => self.passwords.check(&config.users, &login).await?,
+                };
                 stored.session.authenticated(verdict)
             }
             step => step,
         };
-        let method = stored.session.method();
+        let method = stored.method();
         let decision = match step {
             Step::Request(request) => self.challenge(stored, &request, false)?,
             Step::Repeat(request) => self.challenge(stored, &request, true)?,
@@ -115,12 +144,14 @@ impl EapHandler {
                 msk,
                 identity,
             } => {
-                let mut salt = [0; 2];
-                getrandom::fill(&mut salt).map_err(EapError::Random)?;
                 let mut reply = eap_message(&eap);
-                let secret = client.secret.expose_secret();
-                for value in encrypt_msk(&msk, secret, &packet.authenticator, salt) {
-                    reply.push((AttributeType::VENDOR_SPECIFIC, value));
+                if let Some(msk) = msk {
+                    let mut salt = [0; 2];
+                    getrandom::fill(&mut salt).map_err(EapError::Random)?;
+                    let secret = client.secret.expose_secret();
+                    for value in encrypt_msk(&msk, secret, &packet.authenticator, salt) {
+                        reply.push((AttributeType::VENDOR_SPECIFIC, value));
+                    }
                 }
                 Decision {
                     outcome: Outcome::Accept(reply),
@@ -152,7 +183,7 @@ impl EapHandler {
         request: &[u8],
         invalid: bool,
     ) -> Result<Decision, EapError> {
-        let method = stored.session.method();
+        let method = stored.method();
         let state = self.sessions.insert(stored)?;
         let mut reply = eap_message(request);
         reply.push((AttributeType::STATE, state.to_vec()));
@@ -209,7 +240,7 @@ mod tests {
     use super::{sessions::IDLE_TIMEOUT, *};
     use rcgen::{CertificateParams, KeyPair};
     use std::time::Duration;
-    use ulna_eap::{MethodConfig, ServerFiles};
+    use ulna_eap::ServerFiles;
     use ulna_proto::RequestBuilder;
 
     fn config() -> Config {
@@ -240,6 +271,7 @@ mod tests {
             network: "127.0.0.1/32".parse().unwrap(),
             secret: secret.as_bytes().to_vec().into(),
             require_message_authenticator: true,
+            mac_authentication: false,
         })
     }
 

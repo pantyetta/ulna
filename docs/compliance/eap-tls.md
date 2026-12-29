@@ -9,6 +9,7 @@ RFC 3748、5216、9190、2548のうち、サーバーに関係する主な要求
 | 3748 | 4.2 | SuccessとFailureのIdentifierは、直前の応答と同じ | MUST | ✅ | `eapol_test` が確認 |
 | 3748 | 5.3.1 | Nakを受けたら、別の方式を出すか終える | - | ✅ | `a_nak_selects_another_method_only_before_one_has_begun` |
 | 3748 | 2.1 | 方式が始まった後は、別の方式に替えない | MUST NOT | ✅ | 同上 |
+| 3748 | 5.4 | MD5-Challengeへの対応 | MUST | ✅ | `succeeds_without_keys`、`a_switch_may_use_eap_md5`。安全ではないので、ユーザーには設定したときだけ提案する(設計書0009) |
 | 5216 | 2.1.5 | 分割と組み立て | MUST | ✅ | `succeeds_with_every_version_and_fragment_size` |
 | 5216 | 2.1.5 | 分割した最初の断片にLを付ける | MUST | ✅ | 同上 |
 | 5216 | 2.1.5 | 組み立ての上限を設ける | 推奨 | ✅ | 64 KiB。`refuses_oversized_messages` |

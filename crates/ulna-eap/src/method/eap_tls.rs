@@ -99,7 +99,7 @@ impl EapMethod for EapTls {
                 identity: None,
             },
             (Event::Acknowledged, State::Established { msk, identity }) => MethodStep::Success {
-                msk: msk.clone(),
+                msk: Some(msk.clone()),
                 identity: identity.clone(),
             },
             (Event::Acknowledged, State::Handshake) => return Err(Invalid),

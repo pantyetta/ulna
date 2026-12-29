@@ -16,6 +16,7 @@ address = "127.0.0.1"       # an address or a network such as 192.0.2.0/24
 secret = "example-only-do-not-use"
 # secret_file = "secrets/localhost"   # instead of `secret`; relative to this file
 require_message_authenticator = true
+# mac_authentication = true   # for switches; see `devices` below
 
 # Users, until other sources are supported. Set one of:
 #   password_hash  from `ulna hash-password`. Best, but only for PAP, also
@@ -27,11 +28,19 @@ require_message_authenticator = true
 name = "alice"
 password = "example-only"
 
+# Devices without 802.1X, such as printers. A switch sends their MAC address as
+# the user name and the password. MAC addresses are easy to copy, so let the
+# switch confine these devices. Any notation will do.
+# [[devices]]
+# mac = "00:11:22:aa:bb:cc"
+
 # Wi-Fi and wired 802.1X.
 #   ttls: the users above, inside a TLS tunnel. Devices must be told which CA
 #         and server name to trust, or they give passwords to anyone who asks.
 #   peap: the same users, with MS-CHAP-V2. For devices without ttls.
 #   tls:  client certificates.
+#   md5:  wires only, with cleartext passwords. Protects nothing. Devices do not
+#         need it here.
 # [eap]
 # methods = ["ttls", "peap", "tls"]    # offered in this order
 # certificate_file = "server.pem"      # then its intermediates

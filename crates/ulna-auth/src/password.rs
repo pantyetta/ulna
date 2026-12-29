@@ -1,11 +1,11 @@
 //! Checking passwords (design 0003).
 
-mod chap;
+pub(crate) mod chap;
 mod hash;
 mod mschapv2;
 mod nt_hash;
 mod pap;
-mod request;
+pub(crate) mod request;
 
 use self::hash::HashChecker;
 pub use self::{hash::hash_password, nt_hash::nt_hash};

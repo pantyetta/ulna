@@ -8,6 +8,7 @@ use tempfile::TempDir;
 use crate::server::Server;
 
 const SECRET: &str = "0123456789abcdef";
+pub const DEVICE: &str = "02:00:5e:00:53:01";
 
 struct Ca(Certificate, Issuer<'static, KeyPair>);
 
@@ -79,6 +80,10 @@ include_user_name = true
 name = "ap"
 address = "127.0.0.1"
 secret = "{SECRET}"
+mac_authentication = true
+
+[[devices]]
+mac = "{DEVICE}"
 
 [[users]]
 name = "alice"
@@ -111,16 +116,17 @@ crl_files = ["ca.crl"]
 
 /// Runs one authentication with the settings of a wpa_supplicant network.
 pub fn eapol_test(dir: &Path, address: SocketAddr, network: &str, tls13: bool) -> (bool, String) {
-    eapol_test_with(dir, address, network, tls13, "")
+    eapol_test_with(dir, address, network, tls13, "", &[])
 }
 
-/// Adds `options` to the "phase1" setting.
+/// Adds `options` to the "phase1" setting, and `arguments` to the command line.
 pub fn eapol_test_with(
     dir: &Path,
     address: SocketAddr,
     network: &str,
     tls13: bool,
     options: &str,
+    arguments: &[&str],
 ) -> (bool, String) {
     let conf = dir.join("eapol_test.conf");
     let flag = u8::from(!tls13);
@@ -145,6 +151,7 @@ pub fn eapol_test_with(
             "-t",
             "10",
         ])
+        .args(arguments)
         .output()
         .expect("eapol_test is required: run `mise bootstrap packages apply`");
     (

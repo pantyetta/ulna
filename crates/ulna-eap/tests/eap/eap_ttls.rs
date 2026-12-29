@@ -119,7 +119,7 @@ fn succeeds_with_every_inner_method_version_and_fragment_size() {
                 let Step::Success { msk, identity, .. } = step else {
                     panic!("{:?}", failure(step))
                 };
-                assert_eq!(msk[..], peer.msk(b"ttls keying material"));
+                assert_eq!(msk.unwrap()[..], peer.msk(b"ttls keying material"));
                 assert_eq!(identity.as_deref(), Some("alice"));
             }
         }

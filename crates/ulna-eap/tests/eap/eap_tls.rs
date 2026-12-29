@@ -64,7 +64,7 @@ fn succeeds_with_every_version_and_fragment_size() {
                 } => {
                     assert_eq!((packet[0], packet.len()), (3, 4));
                     assert_eq!(
-                        msk[..],
+                        msk.unwrap()[..],
                         peer.msk(b"client EAP encryption"),
                         "both sides must derive the same key"
                     );

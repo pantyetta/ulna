@@ -1,17 +1,23 @@
 //! From the file to a usable configuration, reading the files it names.
 
-use std::{collections::HashSet, fs, net::IpAddr, path::Path, sync::Arc};
+use std::{
+    collections::HashSet,
+    fs,
+    net::IpAddr,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
-use ulna_auth::{Credential, StaticStore};
+use ulna_auth::{Credential, Devices, MacAddress, StaticStore};
 use ulna_eap::{ClientFiles, MethodConfig, ServerFiles};
 use ulna_proto::MAX_VALUE_LEN;
 use zeroize::Zeroizing;
 
 use super::{
     Client, Config, Eap,
-    file::{RawClient, RawConfig, RawEap, RawMethod, RawTls, RawUser},
+    file::{RawClient, RawConfig, RawDevice, RawEap, RawMethod, RawTls, RawUser},
 };
 
 /// Metric label for packets from unregistered addresses.
@@ -70,6 +76,15 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
         }
     }
 
+    let mut devices = Devices::default();
+    for RawDevice { mac } in raw.devices {
+        match MacAddress::parse(mac.as_bytes()) {
+            Some(device) if devices.insert(device) => {}
+            Some(_) => problems.push(format!("device {mac:?} is defined twice")),
+            None => problems.push(format!("device {mac:?}: not a MAC address")),
+        }
+    }
+
     let mut eap = None;
     if let Some(raw) = raw.eap {
         match raw.validate(base) {
@@ -83,6 +98,7 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
             server: raw.server,
             telemetry: raw.telemetry,
             users,
+            devices,
             eap,
             clients,
         })
@@ -113,6 +129,7 @@ impl RawClient {
             network,
             secret,
             require_message_authenticator: self.require_message_authenticator,
+            mac_authentication: self.mac_authentication,
         })
     }
 }
@@ -137,8 +154,14 @@ impl RawEap {
         if self.peap.is_some() && !self.methods.contains(&RawMethod::Peap) {
             return Err("[eap.peap] is of no use unless methods has \"peap\"".into());
         }
-        let certificate = read_eap_file(base, "certificate_file", &self.certificate_file)?;
-        let private_key = read_eap_file(base, "private_key_file", &self.private_key_file)?;
+        let needs_certificate = self.methods.iter().any(|m| *m != RawMethod::Md5);
+        let read_pem = |name: &str, file: &Option<PathBuf>| match file {
+            Some(file) => read_eap_file(base, name, file),
+            None if needs_certificate => Err(format!("{name} is missing")),
+            None => Ok(Zeroizing::default()),
+        };
+        let certificate = read_pem("certificate_file", &self.certificate_file)?;
+        let private_key = read_pem("private_key_file", &self.private_key_file)?;
         let ocsp_response = (self.ocsp_response_file.iter())
             .map(|file| read_eap_file(base, "ocsp_response_file", file))
             .next()
@@ -157,6 +180,7 @@ impl RawEap {
                         methods.push(tls.validate(base, &server)?);
                     }
                 }
+                RawMethod::Md5 => methods.push(MethodConfig::md5()),
                 RawMethod::Ttls => {
                     methods.push(MethodConfig::ttls(&server).map_err(|e| e.to_string())?);
                 }
@@ -172,6 +196,7 @@ impl RawEap {
                 methods,
                 fragment_size: self.fragment_size,
             },
+            offers_md5: self.methods.contains(&RawMethod::Md5),
             accepts_revoked: self.tls.is_some_and(|t| t.crl_files.is_empty()),
         })
     }

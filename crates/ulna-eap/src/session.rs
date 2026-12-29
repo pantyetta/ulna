@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 use crate::{
     method::{EapMethod, MethodConfig, MethodStep},
     packet::{self, Response, TYPE_IDENTITY, TYPE_NAK},
-    tls::fragments,
+    refusal::Refusal,
 };
 
 /// RFC 3579 section 2.2 recommends this limit.
@@ -27,6 +27,8 @@ pub struct Session {
     /// Methods not offered yet.
     methods: Vec<MethodConfig>,
     fragment_size: usize,
+    /// As the peer claims, unprotected.
+    identity: Vec<u8>,
     phase: Phase,
     identifier: u8,
     last_request: Vec<u8>,
@@ -54,7 +56,8 @@ pub enum Step {
     Authenticate(Login),
     Success {
         packet: Vec<u8>,
-        msk: Zeroizing<[u8; 64]>,
+        /// `None` if the method makes no keys.
+        msk: Option<Zeroizing<[u8; 64]>>,
         /// Who was authenticated, unlike the EAP Identity.
         identity: Option<String>,
     },
@@ -77,6 +80,7 @@ impl Session {
         let mut session = Self {
             methods: config.methods.clone(),
             fragment_size: fragment_size.max(MIN_PACKET),
+            identity: Vec::new(),
             phase: Phase::Identity,
             identifier: 0,
             last_request: Vec::new(),
@@ -89,6 +93,7 @@ impl Session {
             match Response::parse(first) {
                 Some(r) if r.kind == TYPE_IDENTITY => {
                     session.identifier = r.identifier;
+                    session.identity = r.data.to_vec();
                     session.offer(|_| true, "no EAP method is configured")
                 }
                 _ => {
@@ -135,6 +140,7 @@ impl Session {
         };
         match &mut self.phase {
             Phase::Identity if response.kind == TYPE_IDENTITY => {
+                self.identity = response.data.to_vec();
                 self.offer(|_| true, "no EAP method is configured")
             }
             // RFC 3748 section 2.1: no change of method once it has begun.
@@ -177,17 +183,17 @@ impl Session {
             return self.fail(Reason::MethodRefused, otherwise);
         };
         let config = self.methods.remove(next);
-        match config.begin(self.fragment_size) {
-            Ok(method) => {
+        match config.begin(&self.identity, self.fragment_size) {
+            Ok((method, data)) => {
                 let eap_type = config.eap_type();
                 self.phase = Phase::Method {
                     method,
                     eap_type,
                     begun: false,
                 };
-                self.request(eap_type, &fragments::start())
+                self.request(eap_type, &data)
             }
-            Err(e) => self.fail(Reason::TlsFailed, &e.to_string()),
+            Err(Refusal(reason, detail)) => self.fail(reason, &detail),
         }
     }
 

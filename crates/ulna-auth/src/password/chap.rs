@@ -20,12 +20,22 @@ pub(super) async fn check<S: CredentialStore>(
             Verdict::Wrong(Reason::IncompatiblePassword)
         }
         Some(Credential::Cleartext(password)) => {
-            let expected = Md5::new()
-                .chain_update([identifier])
-                .chain_update(password.expose_secret())
-                .chain_update(challenge)
-                .finalize();
-            Verdict::right_if(expected.as_slice().ct_eq(response).into())
+            let password = password.expose_secret();
+            Verdict::right_if(matches(password, identifier, challenge, response))
         }
     })
+}
+
+pub(crate) fn matches(
+    password: &[u8],
+    identifier: u8,
+    challenge: &[u8],
+    response: &[u8; 16],
+) -> bool {
+    let expected = Md5::new()
+        .chain_update([identifier])
+        .chain_update(password)
+        .chain_update(challenge)
+        .finalize();
+    expected.as_slice().ct_eq(response).into()
 }

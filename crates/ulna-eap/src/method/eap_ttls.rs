@@ -9,8 +9,8 @@ use ulna_auth::{Method, Reason, Verdict};
 use self::phase2::{Phase2, Phase2Step};
 use super::{EapMethod, MethodStep};
 use crate::{
-    inner::Refusal,
     packet::{Response, TYPE_TTLS},
+    refusal::Refusal,
     tls::{
         Event, Tls, TlsConfig, failure_reason,
         fragments::{self, Invalid, VERSION},
@@ -105,7 +105,10 @@ impl EapTtls {
             },
             Ok(Phase2Step::Check(login)) => MethodStep::Authenticate(login),
             Ok(Phase2Step::Success) => match self.tls.msk(TYPE_TTLS, b"ttls keying material") {
-                Ok(msk) => MethodStep::Success { msk, identity },
+                Ok(msk) => MethodStep::Success {
+                    msk: Some(msk),
+                    identity,
+                },
                 Err(e) => MethodStep::failure(Reason::TlsFailed, e.to_string()),
             },
             Err(refusal) => MethodStep::refusal(refusal, identity),

@@ -10,7 +10,9 @@ use std::{net::SocketAddr, sync::Arc, time::Instant};
 use secrecy::ExposeSecret;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, Span, field};
-use ulna_auth::{AccessRequest, Decision, Method, Outcome, PasswordAuthenticator, Reason};
+use ulna_auth::{
+    AccessRequest, Decision, Method, Outcome, PasswordAuthenticator, Reason, claimed_device,
+};
 use ulna_proto::{AttributeType, Attributes, Code, MessageAuthenticator, Packet};
 use ulna_telemetry::{metrics::Metrics, names};
 
@@ -262,6 +264,12 @@ impl Pipeline {
             authenticator: &packet.authenticator,
             secret: request.client.secret.expose_secret(),
         };
+        if request.client.mac_authentication
+            && let Some(claimed) = claimed_device(&access.attributes)
+        {
+            let decision = request.config.devices.authenticate(claimed, &access);
+            return Ok((decision, request.received));
+        }
         self.authenticator
             .authenticate(&request.config.users, &access)
             .await

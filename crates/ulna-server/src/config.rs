@@ -18,7 +18,7 @@ use std::{
 use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
 use serde::Deserialize;
-use ulna_auth::StaticStore;
+use ulna_auth::{Devices, StaticStore};
 use zeroize::Zeroizing;
 
 pub use self::error::{ConfigError, Problems};
@@ -32,7 +32,8 @@ pub struct Config {
     pub server: Server,
     pub telemetry: Telemetry,
     pub users: StaticStore,
-    /// `None` rejects every EAP request.
+    pub devices: Devices,
+    /// `None` rejects every EAP request but those of devices.
     pub eap: Option<Eap>,
     /// Longest prefix first, so the first match is the most specific.
     clients: Vec<Arc<Client>>,
@@ -69,6 +70,7 @@ impl Default for Telemetry {
 pub struct Eap {
     pub session: ulna_eap::Config,
     accepts_revoked: bool,
+    offers_md5: bool,
 }
 
 #[derive(Debug)]
@@ -77,6 +79,8 @@ pub struct Client {
     pub network: IpNet,
     pub secret: SecretSlice<u8>,
     pub require_message_authenticator: bool,
+    /// Whether a User-Name that is a MAC address means a device.
+    pub mac_authentication: bool,
 }
 
 fn default_max_inflight() -> NonZeroUsize {
@@ -94,9 +98,11 @@ impl Config {
             },
             telemetry: Telemetry::default(),
             users: StaticStore::default(),
+            devices: Devices::default(),
             eap: Some(Eap {
                 session,
                 accepts_revoked: false,
+                offers_md5: false,
             }),
             clients: Vec::new(),
         }
@@ -145,6 +151,15 @@ impl Config {
         }
         if self.eap.as_ref().is_some_and(|e| e.accepts_revoked) {
             warnings.push("eap.tls.crl_files is empty: revoked certificates are accepted".into());
+        }
+        if self.eap.as_ref().is_some_and(|e| e.offers_md5) {
+            warnings.push(
+                "eap.methods has \"md5\": it does not protect passwords; use it on wires only"
+                    .into(),
+            );
+        }
+        if !self.devices.is_empty() && !self.clients.iter().any(|c| c.mac_authentication) {
+            warnings.push("devices are of no use: no client has mac_authentication".into());
         }
         for c in &self.clients {
             if c.secret.expose_secret().len() < RECOMMENDED_SECRET_LEN {
@@ -294,6 +309,39 @@ mod tests {
         ))
         .unwrap();
         assert!(!format!("{config:?} {:?}", config.warnings()).contains("hunter2"));
+    }
+
+    #[test]
+    fn devices_need_a_client_that_vouches_for_them() {
+        let config = |devices: &str, enabled: bool| {
+            let client = client("a", "192.0.2.1");
+            load(&format!(
+                "{SERVER}{client}mac_authentication = {enabled}\n{devices}"
+            ))
+        };
+        let device = |mac: &str| format!("[[devices]]\nmac = \"{mac}\"\n");
+        let one = device("00:11:22:aa:bb:cc");
+        assert!(config(&one, true).unwrap().warnings().is_empty());
+        assert!(config(&one, false).unwrap().warnings()[0].contains("mac_authentication"));
+        for (devices, expected) in [
+            (
+                format!("{one}{}", device("0011.22AA.BBCC")),
+                "defined twice",
+            ),
+            (device("printer"), "not a MAC address"),
+        ] {
+            let error = config(&devices, true).unwrap_err().to_string();
+            assert!(error.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
+    fn md5_needs_no_certificate_but_a_warning() {
+        let config = load(&format!("{SERVER}[eap]\nmethods = [\"md5\"]\n")).unwrap();
+        assert!(config.warnings().iter().any(|w| w.contains("wires only")));
+        assert!(
+            error(&format!("{SERVER}[eap]\nmethods = [\"ttls\"]\n")).contains("certificate_file")
+        );
     }
 
     #[test]
