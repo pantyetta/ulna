@@ -29,7 +29,7 @@ depends = ["toolchain"]
 run = "cargo test --workspace --locked"
 
 [tasks.test-database]
-description = "Test users in a database, with PostgreSQL in a container"
+description = "Test ulna and ulna-api with PostgreSQL in a container"
 depends = ["toolchain"]
 run = "scripts/test-database.sh"
 
@@ -48,15 +48,18 @@ depends = ["toolchain"]
 run = "cargo run -p ulna-server -- --config config/ulna.example.toml"
 
 [tasks.image]
-description = "Build the container image as localhost/ulna:test"
-run = "podman build -q -f packaging/container/Containerfile -t localhost/ulna:test ."
+description = "Build the container images as localhost/ulna:test and localhost/ulna-api:test"
+run = [
+  "podman build -q -f packaging/container/Containerfile -t localhost/ulna:test .",
+  "podman build -q -f packaging/container/Containerfile --target api -t localhost/ulna-api:test .",
+]
 
 [tasks.test-packaging]
-description = "Test the container image and the systemd unit"
+description = "Test the container images and the systemd units"
 depends = ["image"]
 run = [
   "podman build -q -f packaging/test/Containerfile.systemd -t localhost/ulna-systemd:test .",
-  { tasks = ["test-container", "test-systemd"] },
+  { tasks = ["test-container", "test-systemd", "test-api-container", "test-api-systemd"] },
 ]
 
 [tasks.test-container]
@@ -66,6 +69,14 @@ run = "packaging/test/run.sh container"
 [tasks.test-systemd]
 hide = true
 run = "packaging/test/run.sh systemd"
+
+[tasks.test-api-container]
+hide = true
+run = "packaging/test/run-api.sh container"
+
+[tasks.test-api-systemd]
+hide = true
+run = "packaging/test/run-api.sh systemd"
 
 # Host packages. Install with `mise bootstrap packages apply` (needs sudo);
 # `mise install` skips them.

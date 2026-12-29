@@ -1,5 +1,7 @@
 # Build from the repository root:
 #   podman build -f packaging/container/Containerfile -t ulna .
+#   podman build -f packaging/container/Containerfile --target api -t ulna-api .
+# Two images, because ulna must not hold a program that changes the database.
 
 FROM docker.io/library/rust:1.101-slim-trixie AS build
 WORKDIR /src
@@ -8,12 +10,22 @@ COPY . .
 RUN rm rust-toolchain.toml
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p ulna-server && cp target/release/ulna /ulna
+    cargo build --release --locked -p ulna-server -p ulna-api && \
+    cp target/release/ulna target/release/ulna-api /
 
 # Same Debian release as the build stage, so the C library matches.
-FROM gcr.io/distroless/cc-debian13:nonroot
-COPY --from=build /ulna /usr/local/bin/ulna
+FROM gcr.io/distroless/cc-debian13:nonroot AS base
 COPY LICENSE /usr/share/doc/ulna/LICENSE
+
+FROM base AS api
+COPY --from=build /ulna-api /usr/local/bin/ulna-api
+EXPOSE 8080/tcp
+ENTRYPOINT ["/usr/local/bin/ulna-api"]
+CMD ["--config", "/etc/ulna-api/ulna-api.toml"]
+
+# The last one is the default.
+FROM base AS server
+COPY --from=build /ulna /usr/local/bin/ulna
 EXPOSE 1812/udp
 ENTRYPOINT ["/usr/local/bin/ulna"]
 CMD ["--config", "/etc/ulna/ulna.toml"]

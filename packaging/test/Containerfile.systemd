@@ -1,8 +1,12 @@
-# Runs the systemd unit under a real systemd, isolated from the host.
+# Runs the systemd units under a real systemd, isolated from the host.
 FROM docker.io/library/debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends procps systemd && rm -rf /var/lib/apt/lists/*
 COPY --from=localhost/ulna:test /usr/local/bin/ulna /usr/local/bin/ulna
+COPY --from=localhost/ulna-api:test /usr/local/bin/ulna-api /usr/local/bin/ulna-api
 COPY packaging/systemd/ulna.sysusers /usr/lib/sysusers.d/ulna.conf
-COPY packaging/systemd/ulna.service /etc/systemd/system/ulna.service
-RUN systemd-sysusers && install -d -o root -g ulna -m 0750 /etc/ulna && systemctl enable ulna
+COPY packaging/systemd/ulna-api.sysusers /usr/lib/sysusers.d/ulna-api.conf
+COPY packaging/systemd/ulna.service packaging/systemd/ulna-api.service /etc/systemd/system/
+RUN systemd-sysusers && \
+    install -d -o root -g ulna -m 0750 /etc/ulna && systemctl enable ulna && \
+    install -d -o root -g ulna-api -m 0750 /etc/ulna-api && systemctl enable ulna-api
 CMD ["/usr/lib/systemd/systemd"]

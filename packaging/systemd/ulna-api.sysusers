@@ -1,0 +1,2 @@
+# Not the user of ulna, which must not read the database password of the API.
+u ulna-api - "Management API of ulna"
