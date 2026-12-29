@@ -125,7 +125,7 @@ impl EapPeap {
         let step = advance(phase2, self.identifier);
         *checking = matches!(step, Ok(Phase2Step::Check(_)));
         let user = phase2.user();
-        let identity = (!user.is_empty()).then(|| user.escape_ascii().to_string());
+        let identity = (!user.is_empty()).then(|| ulna_auth::readable(user));
         match step {
             Ok(Phase2Step::Send(data)) => match self.tls.send(&data) {
                 Ok(()) => MethodStep::Request(self.tls.next_fragment()),

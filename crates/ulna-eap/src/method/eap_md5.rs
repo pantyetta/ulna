@@ -26,7 +26,7 @@ impl EapMd5 {
     }
 
     fn identity(&self) -> Option<String> {
-        Some(self.identity.escape_ascii().to_string())
+        Some(ulna_auth::readable(&self.identity))
     }
 }
 

@@ -8,6 +8,7 @@ mod login;
 mod mac;
 mod password;
 mod store;
+mod text;
 mod vlan;
 
 pub use credential::{Credential, CredentialError};
@@ -17,6 +18,7 @@ pub use login::{Checked, Login, MsChapV2Response, MsChapV2Success, Proof, Verdic
 pub use mac::MacAddress;
 pub use password::{AuthError, PasswordAuthenticator, carries_password, hash_password, nt_hash};
 pub use store::{CredentialStore, Device, DeviceStore, Devices, StaticStore, StoreError, User};
+pub use text::readable;
 use ulna_proto::{Attributes, Authenticator};
 pub use vlan::VlanId;
 

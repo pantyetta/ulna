@@ -6,7 +6,7 @@ use secrecy::ExposeSecret;
 use tracing::{Instrument, Span, field};
 use ulna_auth::{
     AccessRequest, AuthError, Decision, Method, Outcome, Reason, StoreError, authenticate_device,
-    claimed_device,
+    claimed_device, readable,
 };
 use ulna_proto::{AttributeType, Attributes, MessageAuthenticator, Packet};
 
@@ -121,7 +121,7 @@ impl Pipeline {
             .include_user_name
             .then(|| packet.attributes().ok()?.first(AttributeType::USER_NAME))
             .flatten()
-            .map(|name| name.escape_ascii().to_string());
+            .map(readable);
         // The one from inside EAP beats User-Name, which is often anonymous.
         let user = match &decision.identity {
             Some(identity) => user.map(|_| identity.clone()),
