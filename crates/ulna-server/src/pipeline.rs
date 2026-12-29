@@ -25,7 +25,8 @@ use self::{
     status::Status,
 };
 use crate::{
-    config::{Client, Config, SharedConfig},
+    clients::Client,
+    config::{Config, SharedConfig},
     eap::{Answer, EapError, EapHandler},
     health::Health,
     listener::socket::{Peer, Socket},
@@ -83,7 +84,7 @@ impl Pipeline {
         let received = Instant::now();
         // One snapshot for the whole request, whatever is reloaded meanwhile.
         let config = self.config.load_full();
-        let Some(client) = config.client_for(peer.address.ip()).cloned() else {
+        let Some(client) = config.clients.find(peer.address.ip()).cloned() else {
             // No span: anyone can send these.
             let reason = Discard::UnknownClient.as_str();
             tracing::debug!(peer = %peer.address, reason, "discarded");

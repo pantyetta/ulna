@@ -11,10 +11,7 @@ use secrecy::ExposeSecret;
 use ulna_proto::{Code, MessageAuthenticator, Packet, ResponseBuilder};
 
 use super::Discard;
-use crate::{
-    config::{Client, Config},
-    health::Health,
-};
+use crate::{clients::Client, config::Config, health::Health};
 
 const WINDOW: Duration = Duration::from_secs(1);
 const MAX_PER_WINDOW: u32 = 10;

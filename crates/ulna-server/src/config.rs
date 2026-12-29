@@ -7,26 +7,18 @@ mod error;
 mod file;
 mod validate;
 
-use std::{
-    fs,
-    net::{IpAddr, SocketAddr},
-    num::NonZeroUsize,
-    path::Path,
-    sync::Arc,
-};
+use std::{fs, net::SocketAddr, num::NonZeroUsize, path::Path, sync::Arc};
 
 use arc_swap::ArcSwap;
-use ipnet::IpNet;
-use secrecy::{ExposeSecret, SecretSlice};
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
 pub use self::error::{ConfigError, Problems};
 use self::file::RawConfig;
-use crate::directory::Directory;
-
-/// RFC 2865 section 3: secrets SHOULD be at least 16 octets.
-const RECOMMENDED_SECRET_LEN: usize = 16;
+use crate::{
+    clients::{ClientTable, RECOMMENDED_SECRET_LEN},
+    directory::Directory,
+};
 
 /// The configuration in use. Take one snapshot with `load_full` per packet and
 /// keep it until the reply is sent, so a reload never changes it midway.
@@ -40,8 +32,7 @@ pub struct Config {
     pub directory: Directory,
     /// `None` rejects every EAP request but those of devices.
     pub eap: Option<Eap>,
-    /// Longest prefix first, so the first match is the most specific.
-    clients: Vec<Arc<Client>>,
+    pub clients: ClientTable,
 }
 
 #[derive(Debug, Deserialize)]
@@ -88,18 +79,6 @@ pub struct Eap {
     offers_md5: bool,
 }
 
-#[derive(Debug)]
-pub struct Client {
-    pub name: String,
-    pub network: IpNet,
-    pub secret: SecretSlice<u8>,
-    pub require_message_authenticator: bool,
-    /// Whether a User-Name that is a MAC address means a device.
-    pub mac_authentication: bool,
-    /// Whether to answer its Status-Server.
-    pub status_server: bool,
-}
-
 fn default_true() -> bool {
     true
 }
@@ -126,7 +105,7 @@ impl Config {
                 accepts_revoked: false,
                 offers_md5: false,
             }),
-            clients: Vec::new(),
+            clients: ClientTable::default(),
         }
     }
 
@@ -149,19 +128,6 @@ impl Config {
                 problems: Problems(problems),
             }
         })
-    }
-
-    #[must_use]
-    pub fn clients(&self) -> &[Arc<Client>] {
-        &self.clients
-    }
-
-    /// The most specific client for a source address.
-    #[must_use]
-    pub fn client_for(&self, source: IpAddr) -> Option<&Arc<Client>> {
-        // Dual-stack sockets report IPv4 peers as ::ffff:a.b.c.d.
-        let source = source.to_canonical();
-        self.clients.iter().find(|c| c.network.contains(&source))
     }
 
     /// Settings that are valid but probably not what was meant.
@@ -190,13 +156,11 @@ impl Config {
         {
             warnings.push("devices are of no use: no client has mac_authentication".into());
         }
-        for c in &self.clients {
-            if c.secret.expose_secret().len() < RECOMMENDED_SECRET_LEN {
-                warnings.push(format!(
-                    "client {:?}: the secret is shorter than {RECOMMENDED_SECRET_LEN} octets",
-                    c.name
-                ));
-            }
+        for client in self.clients.iter().filter(|c| c.has_short_secret()) {
+            warnings.push(format!(
+                "client {:?}: the secret is shorter than {RECOMMENDED_SECRET_LEN} octets",
+                client.name
+            ));
         }
         warnings
     }
@@ -208,6 +172,8 @@ fn line_of(text: &str, offset: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use secrecy::ExposeSecret;
+
     use super::*;
 
     const SERVER: &str = "[server]\nlisten = [\"127.0.0.1:1812\"]\n";
@@ -243,27 +209,14 @@ mod tests {
     #[test]
     fn message_authenticator_is_required_by_default() {
         let config = load(&format!("{SERVER}{}", client("a", "192.0.2.1"))).unwrap();
-        assert!(config.clients()[0].require_message_authenticator);
-    }
-
-    #[test]
-    fn most_specific_client_wins() {
-        let text = [
-            SERVER,
-            &client("wide", "192.0.2.0/24"),
-            &client("host", "192.0.2.7"),
-        ]
-        .concat();
-        let config = load(&text).unwrap();
-        let name = |ip: &str| {
+        assert!(
             config
-                .client_for(ip.parse().unwrap())
-                .map(|c| c.name.as_str())
-        };
-        assert_eq!(name("192.0.2.7"), Some("host"));
-        assert_eq!(name("::ffff:192.0.2.7"), Some("host"));
-        assert_eq!(name("192.0.2.8"), Some("wide"));
-        assert_eq!(name("198.51.100.1"), None);
+                .clients
+                .iter()
+                .next()
+                .unwrap()
+                .require_message_authenticator
+        );
     }
 
     #[test]
@@ -273,7 +226,7 @@ mod tests {
         );
         let config = load(&text).unwrap();
         assert_eq!(
-            config.clients()[0].secret.expose_secret(),
+            config.clients.iter().next().unwrap().secret.expose_secret(),
             b"from-a-file-0123456789"
         );
     }

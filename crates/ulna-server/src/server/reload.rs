@@ -66,7 +66,7 @@ impl Reloader {
             tracing::warn!(setting, "changed, but takes effect only after a restart");
         }
         log_warnings(&config);
-        let clients = config.clients().len();
+        let clients = config.clients.len();
         self.current.store(Arc::new(config));
         self.health.check_now();
         listeners.switch(prepared);

@@ -15,7 +15,7 @@ use ulna_proto::{AttributeType, Attributes, MAX_VALUE_LEN, Packet, encrypt_mppe_
 use ulna_telemetry::{metrics::Metrics, trace::TraceParent};
 
 use self::sessions::{Sessions, State, Stored};
-use crate::config::{Client, Config};
+use crate::{clients::Client, config::Config};
 
 /// RFC 3579 section 2.2: "Invalid EAP Packet (Ignored)".
 const INVALID_EAP_PACKET_IGNORED: u32 = 202;

@@ -52,7 +52,7 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
     })?;
     log_warnings(&config);
 
-    let clients = config.clients().len();
+    let clients = config.clients.len();
     let current = Arc::new(ArcSwap::new(Arc::clone(&config)));
     let metrics = Metrics::new();
     let health = Arc::new(Health::new(&config));

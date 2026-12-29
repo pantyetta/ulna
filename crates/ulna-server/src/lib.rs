@@ -2,6 +2,7 @@
 //! lifecycle.
 
 pub mod cli;
+mod clients;
 mod config;
 mod directory;
 mod eap;

@@ -12,7 +12,7 @@ use ulna_eap::Session;
 use ulna_telemetry::{metrics::Metrics, names, trace::TraceParent};
 
 use super::EapError;
-use crate::config::Client;
+use crate::clients::Client;
 
 pub(super) const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 

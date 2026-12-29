@@ -3,13 +3,10 @@
 use std::{
     collections::HashSet,
     fs,
-    net::IpAddr,
     path::{Path, PathBuf},
-    sync::Arc,
     time::Duration,
 };
 
-use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
 use ulna_auth::{Credential, Device, Devices, MacAddress, StaticStore, User, VlanId};
 use ulna_database::{Database, Options, UrlError};
@@ -18,13 +15,13 @@ use ulna_proto::MAX_VALUE_LEN;
 use zeroize::Zeroizing;
 
 use super::{
-    Client, Config, Eap,
+    Config, Eap,
     file::{RawClient, RawConfig, RawDatabase, RawDevice, RawEap, RawMethod, RawTls, RawUser},
 };
-use crate::directory::Directory;
-
-/// Metric label for packets from unregistered addresses.
-const RESERVED_CLIENT_NAME: &str = "unknown";
+use crate::{
+    clients::{Client, ClientTable, parse_network},
+    directory::Directory,
+};
 
 /// Checks everything, and reports every problem at once.
 pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String>> {
@@ -43,20 +40,18 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
         problems.push(format!("telemetry.log_filter: {e}"));
     }
 
-    let mut clients = Vec::new();
+    let mut clients = ClientTable::default();
     let mut names = HashSet::new();
-    let mut networks = HashSet::new();
     for client in raw.clients {
         let name = client.name.clone();
         match client.validate(base) {
             Ok(client) => {
-                if !networks.insert(client.network) {
+                let network = client.network;
+                if !clients.insert(client) {
                     problems.push(format!(
-                        "client {name:?}: {} is already used by another client",
-                        client.network
+                        "client {name:?}: {network} is already used by another client"
                     ));
                 }
-                clients.push(Arc::new(client));
             }
             Err(e) => problems.push(format!("client {name:?}: {e}")),
         }
@@ -64,7 +59,6 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
             problems.push(format!("client {name:?} is defined twice"));
         }
     }
-    clients.sort_by_key(|c| std::cmp::Reverse(c.network.prefix_len()));
 
     let mut users = StaticStore::default();
     for user in raw.users {
@@ -128,29 +122,21 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
 
 impl RawClient {
     fn validate(self, base: &Path) -> Result<Client, String> {
-        if self.name.is_empty() || self.name == RESERVED_CLIENT_NAME {
-            return Err(format!(
-                "name must not be empty or {RESERVED_CLIENT_NAME:?}"
-            ));
-        }
         let network = parse_network(&self.address)?;
         let secret: SecretSlice<u8> = match (self.secret, self.secret_file) {
             (Some(s), None) => s.0.expose_secret().as_bytes().to_vec().into(),
             (None, Some(file)) => read_secret("secret_file", &base.join(file))?,
             _ => return Err("set exactly one of secret and secret_file".into()),
         };
-        // RFC 2865 section 3: the secret MUST NOT be empty.
-        if secret.expose_secret().is_empty() {
-            return Err("the secret is empty".into());
-        }
-        Ok(Client {
+        Client {
             name: self.name,
             network,
             secret,
             require_message_authenticator: self.require_message_authenticator,
             mac_authentication: self.mac_authentication,
             status_server: self.status_server,
-        })
+        }
+        .validate()
     }
 }
 
@@ -286,20 +272,6 @@ fn parse_vlan(number: Option<i64>) -> Result<Option<VlanId>, String> {
     number
         .map(|n| VlanId::new(n).ok_or_else(|| "vlan must be 1 to 4094".into()))
         .transpose()
-}
-
-fn parse_network(text: &str) -> Result<IpNet, String> {
-    let network = text
-        .parse::<IpNet>()
-        .or_else(|_| text.parse::<IpAddr>().map(IpNet::from))
-        .map_err(|_| format!("address {text:?} is not an IP address or network"))?;
-    if network != network.trunc() {
-        return Err(format!(
-            "address {text} has host bits set; did you mean {}?",
-            network.trunc()
-        ));
-    }
-    Ok(network)
 }
 
 /// May hold a private key.
