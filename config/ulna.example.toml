@@ -10,6 +10,8 @@ log_filter = "info"
 include_user_name = false   # user names are personal data
 # otlp_endpoint = "http://localhost:4317"   # Needs a restart.
 
+# Who asks this server: switches, access points and VPN servers (each a NAS), or
+# proxies. Not the PCs and phones behind them.
 [[clients]]
 name = "localhost"
 address = "127.0.0.1"       # an address or a network such as 192.0.2.0/24
