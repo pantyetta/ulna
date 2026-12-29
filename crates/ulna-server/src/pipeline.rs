@@ -116,6 +116,7 @@ impl Pipeline {
             radius.auth.method = field::Empty,
             radius.auth.result = field::Empty,
             radius.auth.reason = field::Empty,
+            radius.auth.vlan = field::Empty,
             radius.auth.duration_ms = field::Empty,
             user.name = field::Empty,
         );
@@ -239,7 +240,10 @@ impl Pipeline {
             .await?;
         let method = decision.method.as_str();
         self.record_decision(&packet, request, &decision, started);
-        let outcome = decision.outcome;
+        let mut outcome = decision.outcome;
+        if let (Outcome::Accept(attributes), Some(vlan)) = (&mut outcome, decision.vlan) {
+            attributes.extend(vlan.attributes());
+        }
         let (code, reply) = reply::build(&packet, outcome, request.client.secret.expose_secret())
             .map_err(|_| Discard::ReplyTooLong)?;
         let reply: Arc<[u8]> = reply.into();
@@ -355,6 +359,10 @@ impl Pipeline {
             None => user,
         };
         let detail = decision.detail.as_deref();
+        let vlan = decision.vlan.map(field::display);
+        if let Some(vlan) = &vlan {
+            span.record("radius.auth.vlan", vlan);
+        }
         let took = started.elapsed();
         span.record("radius.auth.duration_ms", took.as_millis() as u64);
         if let Some(user) = &user {
@@ -366,6 +374,7 @@ impl Pipeline {
             result,
             reason,
             user,
+            vlan,
             detail,
             "authentication"
         );

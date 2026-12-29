@@ -2,7 +2,8 @@
 //! in the database.
 
 use ulna_auth::{
-    Credential, CredentialStore, DeviceStore, Devices, MacAddress, StaticStore, StoreError,
+    Credential, CredentialStore, Device, DeviceStore, Devices, MacAddress, StaticStore, StoreError,
+    User,
 };
 use ulna_database::Database;
 
@@ -14,12 +15,12 @@ pub struct Directory {
 }
 
 impl CredentialStore for Directory {
-    async fn lookup(&self, user: &[u8]) -> Result<Option<Credential>, StoreError> {
-        if let Some(credential) = self.users.lookup(user).await? {
-            return Ok(Some(credential));
+    async fn lookup(&self, user: &[u8]) -> Result<Option<User>, StoreError> {
+        if let Some(user) = self.users.lookup(user).await? {
+            return Ok(Some(user));
         }
         match &self.database {
-            Some(database) => database.lookup(user).await,
+            Some(database) => CredentialStore::lookup(database, user).await,
             None => Ok(None),
         }
     }
@@ -32,13 +33,13 @@ impl CredentialStore for Directory {
 }
 
 impl DeviceStore for Directory {
-    async fn contains(&self, device: MacAddress) -> Result<bool, StoreError> {
-        if self.devices.contains(device).await? {
-            return Ok(true);
+    async fn lookup(&self, device: MacAddress) -> Result<Option<Device>, StoreError> {
+        if let Some(device) = self.devices.lookup(device).await? {
+            return Ok(Some(device));
         }
         match &self.database {
-            Some(database) => database.contains(device).await,
-            None => Ok(false),
+            Some(database) => DeviceStore::lookup(database, device).await,
+            None => Ok(None),
         }
     }
 }

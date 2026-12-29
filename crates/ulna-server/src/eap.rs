@@ -116,6 +116,7 @@ impl EapHandler {
                 last_request: received,
                 trace: TraceParent::of(span),
                 device,
+                vlan: None,
             };
             (stored, step)
         };
@@ -124,15 +125,17 @@ impl EapHandler {
         stored.last_request = received;
         let step = match step {
             Step::Authenticate(login) => {
-                let verdict = match stored.device {
+                let checked = match stored.device {
                     Some(device) => check_device(&config.directory, device, &login).await?,
                     None => self.passwords.check(&config.directory, &login).await?,
                 };
-                stored.session.authenticated(verdict)
+                stored.vlan = checked.vlan;
+                stored.session.authenticated(checked.verdict)
             }
             step => step,
         };
         let method = stored.method();
+        let vlan = stored.vlan;
         let decision = match step {
             Step::Request(request) => self.challenge(stored, &request, false)?,
             Step::Repeat(request) => self.challenge(stored, &request, true)?,
@@ -157,6 +160,7 @@ impl EapHandler {
                     outcome: Outcome::Accept(reply),
                     method,
                     reason: Reason::Ok,
+                    vlan,
                     identity,
                     detail: None,
                 }
@@ -170,6 +174,7 @@ impl EapHandler {
                 outcome: Outcome::Reject(eap_message(&eap)),
                 method,
                 reason,
+                vlan: None,
                 identity,
                 detail,
             },
@@ -195,6 +200,7 @@ impl EapHandler {
             outcome: Outcome::Challenge(reply),
             method,
             reason: Reason::InProgress,
+            vlan: None,
             identity: None,
             detail: None,
         })

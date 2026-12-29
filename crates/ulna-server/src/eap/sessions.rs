@@ -7,7 +7,7 @@ use std::{
 };
 
 use secrecy::ExposeSecret;
-use ulna_auth::{MacAddress, Method, Reason};
+use ulna_auth::{MacAddress, Method, Reason, VlanId};
 use ulna_eap::Session;
 use ulna_telemetry::{metrics::Metrics, names, trace::TraceParent};
 
@@ -33,6 +33,9 @@ pub(super) struct Stored {
     pub trace: TraceParent,
     /// The device to authenticate, if it is one rather than a user.
     pub device: Option<MacAddress>,
+    /// Where to put the user, once a login was right. The conversation can
+    /// still fail.
+    pub vlan: Option<VlanId>,
 }
 
 impl Stored {

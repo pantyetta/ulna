@@ -11,7 +11,7 @@ pub(crate) mod request;
 use self::hash::HashChecker;
 pub use self::{hash::hash_password, nt_hash::nt_hash, request::carries_password};
 use crate::{
-    AccessRequest, CredentialStore, Decision, Login, Method, Outcome, Proof, Reason,
+    AccessRequest, Checked, CredentialStore, Decision, Login, Method, Outcome, Proof, Reason,
     ReplyAttributes, StoreError, Verdict,
 };
 
@@ -50,9 +50,9 @@ impl PasswordAuthenticator {
         request: &AccessRequest<'_>,
     ) -> Result<Decision, AuthError> {
         let (method, login) = request::login(request);
-        let verdict = match login {
+        let Checked { verdict, vlan } = match login {
             Ok(login) => self.check(store, &login).await?,
-            Err(reason) => Verdict::Wrong(reason),
+            Err(reason) => Checked::wrong(reason),
         };
         let reason = verdict.reason();
         let outcome = match verdict {
@@ -67,6 +67,7 @@ impl PasswordAuthenticator {
             outcome,
             method,
             reason,
+            vlan,
             identity: None,
             detail: None,
         })
@@ -76,21 +77,24 @@ impl PasswordAuthenticator {
         &self,
         store: &S,
         login: &Login,
-    ) -> Result<Verdict, StoreError> {
+    ) -> Result<Checked, StoreError> {
+        let user = match store.lookup(&login.user).await {
+            Err(StoreError::InvalidEntry) => return Ok(Checked::wrong(Reason::InvalidEntry)),
+            user => user?,
+        };
+        let vlan = user.as_ref().and_then(|u| u.vlan);
+        let credential = user.map(|u| u.credential);
         let verdict = match &login.proof {
             Proof::Password(password) => {
-                pap::check(&self.hashes, store, &login.user, password).await
+                pap::check(&self.hashes, credential, || store.decoy(), password).await?
             }
             Proof::Challenge {
                 identifier,
                 challenge,
                 response,
-            } => chap::check(store, &login.user, *identifier, challenge, response).await,
-            Proof::MsChapV2(response) => mschapv2::check(store, &login.user, response).await,
+            } => chap::check(credential.as_ref(), *identifier, challenge, response),
+            Proof::MsChapV2(response) => mschapv2::check(credential.as_ref(), response),
         };
-        match verdict {
-            Err(StoreError::InvalidEntry) => Ok(Verdict::Wrong(Reason::InvalidUserEntry)),
-            verdict => verdict,
-        }
+        Ok(Checked::new(verdict, vlan))
     }
 }

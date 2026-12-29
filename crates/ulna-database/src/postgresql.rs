@@ -14,8 +14,8 @@ use zeroize::Zeroizing;
 use crate::{UrlError, UserRow};
 
 const USERS: &str =
-    "SELECT password_hash, nt_hash, password FROM ulna_users WHERE name = $1 LIMIT 2";
-const DEVICES: &str = "SELECT EXISTS (SELECT 1 FROM ulna_devices WHERE mac = $1)";
+    "SELECT password_hash, nt_hash, password, vlan FROM ulna_users WHERE name = $1 LIMIT 2";
+const DEVICES: &str = "SELECT vlan FROM ulna_devices WHERE mac = $1 LIMIT 2";
 
 pub(crate) struct PostgreSql {
     options: PgConnectOptions,
@@ -31,7 +31,7 @@ impl std::fmt::Debug for PostgreSql {
     }
 }
 
-type Row = (Option<String>, Option<String>, Option<String>);
+type Row = (Option<String>, Option<String>, Option<String>, Option<i32>);
 
 impl PostgreSql {
     pub fn new(url: &str, max_connections: NonZeroU32) -> Result<Self, UrlError> {
@@ -72,18 +72,20 @@ impl PostgreSql {
             .await?;
         Ok(rows
             .into_iter()
-            .map(|(password_hash, nt_hash, password)| UserRow {
+            .map(|(password_hash, nt_hash, password, vlan)| UserRow {
                 password_hash: password_hash.map(Zeroizing::new),
                 nt_hash: nt_hash.map(Zeroizing::new),
                 password: password.map(Zeroizing::new),
+                vlan,
             })
             .collect())
     }
 
-    pub async fn has_device(&self, mac: &str) -> Result<bool, sqlx::Error> {
+    /// The VLAN in each row: up to two rows, as above.
+    pub async fn devices(&self, mac: &str) -> Result<Vec<Option<i32>>, sqlx::Error> {
         sqlx::query_scalar(DEVICES)
             .bind(mac)
-            .fetch_one(self.pool())
+            .fetch_all(self.pool())
             .instrument(span("ulna_devices"))
             .await
     }
@@ -91,7 +93,7 @@ impl PostgreSql {
     pub async fn probe(&self) -> Result<(), sqlx::Error> {
         // Neither can exist.
         self.users("").await?;
-        self.has_device("").await?;
+        self.devices("").await?;
         Ok(())
     }
 }

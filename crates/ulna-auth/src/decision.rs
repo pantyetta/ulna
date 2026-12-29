@@ -2,6 +2,8 @@
 
 use ulna_proto::AttributeType;
 
+use crate::VlanId;
+
 /// Attributes to add to a reply, in order.
 pub type ReplyAttributes = Vec<(AttributeType, Vec<u8>)>;
 
@@ -19,6 +21,8 @@ pub struct Decision {
     pub method: Method,
     /// For operators only, never sent to the client.
     pub reason: Reason,
+    /// Where to put the user, with an Accept.
+    pub vlan: Option<VlanId>,
     /// Who it was, where that is known better than from User-Name.
     pub identity: Option<String>,
     /// More about the reason, for the log.
@@ -32,6 +36,7 @@ impl Decision {
             outcome: Outcome::Reject(ReplyAttributes::new()),
             method,
             reason,
+            vlan: None,
             identity: None,
             detail: None,
         }
@@ -98,7 +103,7 @@ pub enum Reason {
     UnknownUser,
     WrongPassword,
     /// What the user store holds makes no sense.
-    InvalidUserEntry,
+    InvalidEntry,
     UnknownDevice,
     /// Calling-Station-Id is missing or names another device.
     MacMismatch,
@@ -128,7 +133,7 @@ impl Reason {
             Self::Ok => "ok",
             Self::UnknownUser => "unknown_user",
             Self::WrongPassword => "wrong_password",
-            Self::InvalidUserEntry => "invalid_user_entry",
+            Self::InvalidEntry => "invalid_entry",
             Self::UnknownDevice => "unknown_device",
             Self::MacMismatch => "mac_mismatch",
             Self::NoUserName => "no_user_name",

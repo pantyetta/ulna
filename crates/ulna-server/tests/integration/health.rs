@@ -80,8 +80,9 @@ fn a_server_without_its_database_is_alive_but_not_ready() {
     sql("postgres", "CREATE DATABASE health");
     sql(
         "health",
-        "CREATE TABLE ulna_users (name text, password_hash text, nt_hash text, password text);
-         CREATE TABLE ulna_devices (mac text);
+        "CREATE TABLE ulna_users (name text, password_hash text, nt_hash text, password text,
+             vlan integer);
+         CREATE TABLE ulna_devices (mac text, vlan integer);
          GRANT SELECT ON ulna_users, ulna_devices TO ulna",
     );
     let dir = tempfile::tempdir().unwrap();

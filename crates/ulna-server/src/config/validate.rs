@@ -11,7 +11,7 @@ use std::{
 
 use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
-use ulna_auth::{Credential, Devices, MacAddress, StaticStore};
+use ulna_auth::{Credential, Device, Devices, MacAddress, StaticStore, User, VlanId};
 use ulna_database::{Database, Options, UrlError};
 use ulna_eap::{ClientFiles, MethodConfig, ServerFiles};
 use ulna_proto::MAX_VALUE_LEN;
@@ -70,8 +70,8 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
     for user in raw.users {
         let name = user.name.clone();
         match user.validate() {
-            Ok(credential) => {
-                if !users.insert(name.as_bytes(), credential) {
+            Ok(user) => {
+                if !users.insert(name.as_bytes(), user) {
                     problems.push(format!("user {name:?} is defined twice"));
                 }
             }
@@ -80,11 +80,15 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
     }
 
     let mut devices = Devices::default();
-    for RawDevice { mac } in raw.devices {
-        match MacAddress::parse(mac.as_bytes()) {
-            Some(device) if devices.insert(device) => {}
-            Some(_) => problems.push(format!("device {mac:?} is defined twice")),
-            None => problems.push(format!("device {mac:?}: not a MAC address")),
+    for device in raw.devices {
+        let name = device.mac.clone();
+        match device.validate() {
+            Ok((mac, device)) => {
+                if !devices.insert(mac, device) {
+                    problems.push(format!("device {name:?} is defined twice"));
+                }
+            }
+            Err(e) => problems.push(format!("device {name:?}: {e}")),
         }
     }
 
@@ -254,18 +258,34 @@ impl RawTls {
 }
 
 impl RawUser {
-    fn validate(self) -> Result<Credential, String> {
+    fn validate(self) -> Result<User, String> {
         if self.name.is_empty() || self.name.len() > MAX_VALUE_LEN {
             return Err(format!("name must be 1 to {MAX_VALUE_LEN} octets"));
         }
-        match (self.password, self.password_hash, self.nt_hash) {
+        let vlan = parse_vlan(self.vlan)?;
+        let credential = match (self.password, self.password_hash, self.nt_hash) {
             (Some(p), None, None) => Credential::cleartext(p.0.expose_secret().as_bytes()),
             (None, Some(h), None) => Credential::password_hash(h.0.expose_secret()),
             (None, None, Some(h)) => Credential::nt_hash(h.0.expose_secret()),
             _ => return Err("set exactly one of password, password_hash and nt_hash".into()),
         }
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        Ok(User { credential, vlan })
     }
+}
+
+impl RawDevice {
+    fn validate(self) -> Result<(MacAddress, Device), String> {
+        let mac = MacAddress::parse(self.mac.as_bytes()).ok_or("not a MAC address")?;
+        let vlan = parse_vlan(self.vlan)?;
+        Ok((mac, Device { vlan }))
+    }
+}
+
+fn parse_vlan(number: Option<i64>) -> Result<Option<VlanId>, String> {
+    number
+        .map(|n| VlanId::new(n).ok_or_else(|| "vlan must be 1 to 4094".into()))
+        .transpose()
 }
 
 fn parse_network(text: &str) -> Result<IpNet, String> {

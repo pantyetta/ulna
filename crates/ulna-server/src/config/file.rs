@@ -97,12 +97,14 @@ pub(super) struct RawUser {
     pub password: Option<RawSecret>,
     pub password_hash: Option<RawSecret>,
     pub nt_hash: Option<RawSecret>,
+    pub vlan: Option<i64>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RawDevice {
     pub mac: String,
+    pub vlan: Option<i64>,
 }
 
 pub(super) struct RawSecret(pub SecretString);

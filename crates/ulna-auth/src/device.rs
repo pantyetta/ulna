@@ -5,8 +5,8 @@ use subtle::ConstantTimeEq;
 use ulna_proto::{AttributeType, Attributes};
 
 use crate::{
-    AccessRequest, Decision, DeviceStore, Login, MacAddress, Method, Outcome, Proof, Reason,
-    ReplyAttributes, StoreError, Verdict,
+    AccessRequest, Checked, Decision, DeviceStore, Login, MacAddress, Method, Outcome, Proof,
+    Reason, ReplyAttributes, StoreError, Verdict,
     password::{chap, request},
 };
 
@@ -39,17 +39,19 @@ pub async fn authenticate_device<S: DeviceStore>(
         Method::Chap => Method::MacChap,
         other => other,
     };
-    let reason = match (claimed, login) {
-        (Err(reason), _) | (_, Err(reason)) => reason,
-        (Ok(device), Ok(login)) => check_device(store, device, &login).await?.reason(),
+    let Checked { verdict, vlan } = match (claimed, login) {
+        (Err(reason), _) | (_, Err(reason)) => Checked::wrong(reason),
+        (Ok(device), Ok(login)) => check_device(store, device, &login).await?,
     };
-    if reason != Reason::Ok {
-        return Ok(Decision::reject(method, reason));
-    }
+    let outcome = match verdict {
+        Verdict::Right(_) => Outcome::Accept(ReplyAttributes::new()),
+        Verdict::Wrong(_) => Outcome::Reject(ReplyAttributes::new()),
+    };
     Ok(Decision {
-        outcome: Outcome::Accept(ReplyAttributes::new()),
+        outcome,
         method,
-        reason,
+        reason: verdict.reason(),
+        vlan,
         identity: None,
         detail: None,
     })
@@ -60,14 +62,17 @@ pub async fn check_device<S: DeviceStore>(
     store: &S,
     device: MacAddress,
     login: &Login,
-) -> Result<Verdict, StoreError> {
+) -> Result<Checked, StoreError> {
     if MacAddress::parse(&login.user) != Some(device) {
-        return Ok(Verdict::Wrong(Reason::MacMismatch));
+        return Ok(Checked::wrong(Reason::MacMismatch));
     }
-    if !store.contains(device).await? {
-        return Ok(Verdict::Wrong(Reason::UnknownDevice));
-    }
-    Ok(match &login.proof {
+    let known = match store.lookup(device).await {
+        Err(StoreError::InvalidEntry) => return Ok(Checked::wrong(Reason::InvalidEntry)),
+        Ok(None) => return Ok(Checked::wrong(Reason::UnknownDevice)),
+        Ok(Some(known)) => known,
+        Err(error) => return Err(error),
+    };
+    let verdict = match &login.proof {
         Proof::Password(password) => {
             Verdict::right_if(password.as_slice().ct_eq(&login.user).into())
         }
@@ -77,5 +82,6 @@ pub async fn check_device<S: DeviceStore>(
             response,
         } => Verdict::right_if(chap::matches(&login.user, *identifier, challenge, response)),
         Proof::MsChapV2(_) => Verdict::Wrong(Reason::UnsupportedMethod),
-    })
+    };
+    Ok(Checked::new(verdict, known.vlan))
 }

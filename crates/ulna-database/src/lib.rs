@@ -8,7 +8,9 @@ mod postgresql;
 use std::{num::NonZeroU32, time::Duration};
 
 use secrecy::{ExposeSecret, SecretString};
-use ulna_auth::{Credential, CredentialStore, DeviceStore, MacAddress, StoreError};
+use ulna_auth::{
+    Credential, CredentialStore, Device, DeviceStore, MacAddress, StoreError, User, VlanId,
+};
 use zeroize::Zeroizing;
 
 pub use self::migration::{MigrationError, Versions};
@@ -45,6 +47,7 @@ struct UserRow {
     password_hash: Option<Zeroizing<String>>,
     nt_hash: Option<Zeroizing<String>>,
     password: Option<Zeroizing<String>>,
+    vlan: Option<i32>,
 }
 
 impl Database {
@@ -87,17 +90,13 @@ impl Database {
 }
 
 impl CredentialStore for Database {
-    async fn lookup(&self, user: &[u8]) -> Result<Option<Credential>, StoreError> {
+    async fn lookup(&self, user: &[u8]) -> Result<Option<User>, StoreError> {
         // No row can have such a name, and the database would report an error.
         let Some(name) = std::str::from_utf8(user).ok().filter(|n| !n.contains('\0')) else {
             return Ok(None);
         };
-        let mut rows = self.in_time(self.postgresql.users(name)).await?;
-        let row = rows.pop();
-        if !rows.is_empty() {
-            return Err(invalid_entry("the user has several rows"));
-        }
-        row.map(credential).transpose()
+        let rows = self.in_time(self.postgresql.users(name)).await?;
+        only(rows)?.map(from_row).transpose()
     }
 
     fn decoy(&self) -> Option<Credential> {
@@ -106,14 +105,33 @@ impl CredentialStore for Database {
 }
 
 impl DeviceStore for Database {
-    async fn contains(&self, device: MacAddress) -> Result<bool, StoreError> {
+    async fn lookup(&self, device: MacAddress) -> Result<Option<Device>, StoreError> {
         let mac = device.to_string();
-        self.in_time(self.postgresql.has_device(&mac)).await
+        let rows = self.in_time(self.postgresql.devices(&mac)).await?;
+        let device = |number| vlan(number).map(|vlan| Device { vlan });
+        only(rows)?.map(device).transpose()
     }
 }
 
-fn credential(row: UserRow) -> Result<Credential, StoreError> {
-    match (row.password_hash, row.nt_hash, row.password) {
+fn only<T>(mut rows: Vec<T>) -> Result<Option<T>, StoreError> {
+    let row = rows.pop();
+    if rows.is_empty() {
+        Ok(row)
+    } else {
+        Err(invalid_entry("there are several rows for one name"))
+    }
+}
+
+/// A number that is not a VLAN must not lead to the default one.
+fn vlan(number: Option<i32>) -> Result<Option<VlanId>, StoreError> {
+    number
+        .map(|n| VlanId::new(n.into()).ok_or_else(|| invalid_entry("vlan is not 1 to 4094")))
+        .transpose()
+}
+
+fn from_row(row: UserRow) -> Result<User, StoreError> {
+    let vlan = vlan(row.vlan)?;
+    let credential = match (row.password_hash, row.nt_hash, row.password) {
         (Some(hash), None, None) => Credential::password_hash(&hash),
         (None, Some(hash), None) => Credential::nt_hash(&hash),
         (None, None, Some(password)) => Credential::cleartext(password.as_bytes()),
@@ -123,12 +141,13 @@ fn credential(row: UserRow) -> Result<Credential, StoreError> {
             ));
         }
     }
-    .map_err(|e| invalid_entry(&e.to_string()))
+    .map_err(|e| invalid_entry(&e.to_string()))?;
+    Ok(User { credential, vlan })
 }
 
 /// The log of the authentication says who it was, if names are to be logged.
 fn invalid_entry(problem: &str) -> StoreError {
-    tracing::error!(problem, "invalid user in the database");
+    tracing::error!(problem, "invalid entry in the database");
     StoreError::InvalidEntry
 }
 
@@ -188,11 +207,13 @@ mod tests {
     fn rows_need_exactly_one_valid_credential() {
         let row = |hash: Option<&str>, nt: Option<&str>, password: Option<&str>| {
             let own = |s: Option<&str>| s.map(|s| Zeroizing::new(s.to_owned()));
-            credential(UserRow {
+            from_row(UserRow {
                 password_hash: own(hash),
                 nt_hash: own(nt),
                 password: own(password),
+                vlan: None,
             })
+            .map(|user| user.credential)
         };
         let nt = "44ebba8d5312b8d611474411f56989ae";
         assert!(matches!(
@@ -215,6 +236,15 @@ mod tests {
             row(None, None, Some("")),
         ] {
             assert!(matches!(bad, Err(StoreError::InvalidEntry)));
+        }
+    }
+
+    #[test]
+    fn a_wrong_vlan_is_not_the_default_one() {
+        assert!(matches!(vlan(None), Ok(None)));
+        assert!(matches!(vlan(Some(30)), Ok(Some(_))));
+        for number in [-1, 0, 4095] {
+            assert!(matches!(vlan(Some(number)), Err(StoreError::InvalidEntry)));
         }
     }
 }

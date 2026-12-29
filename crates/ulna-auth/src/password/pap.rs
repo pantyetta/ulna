@@ -5,17 +5,16 @@ use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 use super::{hash::HashChecker, nt_hash::nt_password_hash};
-use crate::{Credential, CredentialStore, Reason, StoreError, Verdict};
+use crate::{Credential, Reason, StoreError, Verdict};
 
-pub(super) async fn check<S: CredentialStore>(
+pub(super) async fn check(
     hashes: &HashChecker,
-    store: &S,
-    user: &[u8],
+    credential: Option<Credential>,
+    decoy: impl FnOnce() -> Option<Credential>,
     password: &Zeroizing<Vec<u8>>,
 ) -> Result<Verdict, StoreError> {
-    let credential = store.lookup(user).await?;
     let known = credential.is_some();
-    let Some(credential) = credential.or_else(|| store.decoy()) else {
+    let Some(credential) = credential.or_else(decoy) else {
         return Ok(Verdict::Wrong(Reason::UnknownUser));
     };
     let matches = match credential {

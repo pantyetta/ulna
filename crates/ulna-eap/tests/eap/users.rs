@@ -11,4 +11,5 @@ pub fn check(login: &Login) -> Verdict {
         .unwrap()
         .block_on(PasswordAuthenticator::new().check(&store, login))
         .unwrap()
+        .verdict
 }

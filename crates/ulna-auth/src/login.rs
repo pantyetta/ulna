@@ -3,7 +3,7 @@
 use ulna_proto::MAX_VALUE_LEN;
 use zeroize::Zeroizing;
 
-use crate::Reason;
+use crate::{Reason, VlanId};
 
 pub struct Login {
     pub user: Vec<u8>,
@@ -48,7 +48,25 @@ pub struct MsChapV2Response {
     pub nt_response: [u8; 24],
 }
 
-/// The result of checking a [`Login`].
+/// What became of a [`Login`].
+pub struct Checked {
+    pub verdict: Verdict,
+    /// Where to put the user. Only if the login was right.
+    pub vlan: Option<VlanId>,
+}
+
+impl Checked {
+    pub(crate) fn new(verdict: Verdict, vlan: Option<VlanId>) -> Self {
+        let vlan = vlan.filter(|_| verdict.reason() == Reason::Ok);
+        Self { verdict, vlan }
+    }
+
+    pub(crate) fn wrong(reason: Reason) -> Self {
+        Self::new(Verdict::Wrong(reason), None)
+    }
+}
+
+/// Whether a [`Login`] was right.
 pub enum Verdict {
     /// MS-CHAP-V2 also proves the server to the user.
     Right(Option<MsChapV2Success>),

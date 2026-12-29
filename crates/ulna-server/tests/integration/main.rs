@@ -22,3 +22,4 @@ mod reload;
 mod requests;
 mod server;
 mod traces;
+mod vlan;

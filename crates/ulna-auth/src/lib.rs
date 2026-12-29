@@ -8,15 +8,17 @@ mod login;
 mod mac;
 mod password;
 mod store;
+mod vlan;
 
 pub use credential::{Credential, CredentialError};
 pub use decision::{Decision, Method, Outcome, Reason, ReplyAttributes};
 pub use device::{authenticate_device, check_device, claimed_device};
-pub use login::{Login, MsChapV2Response, MsChapV2Success, Proof, Verdict};
+pub use login::{Checked, Login, MsChapV2Response, MsChapV2Success, Proof, Verdict};
 pub use mac::MacAddress;
 pub use password::{AuthError, PasswordAuthenticator, carries_password, hash_password, nt_hash};
-pub use store::{CredentialStore, DeviceStore, Devices, StaticStore, StoreError};
+pub use store::{CredentialStore, Device, DeviceStore, Devices, StaticStore, StoreError, User};
 use ulna_proto::{Attributes, Authenticator};
+pub use vlan::VlanId;
 
 /// A request that has passed verification.
 pub struct AccessRequest<'a> {

@@ -1,33 +1,34 @@
 //! Users and devices held in memory, from the configuration file.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use super::{CredentialStore, DeviceStore, StoreError};
+use super::{CredentialStore, Device, DeviceStore, StoreError, User};
 use crate::{Credential, MacAddress};
 
 /// Users held in memory.
 #[derive(Debug, Default)]
 pub struct StaticStore {
-    users: HashMap<Vec<u8>, Credential>,
+    users: HashMap<Vec<u8>, User>,
     decoy: Option<Credential>,
 }
 
 impl StaticStore {
     /// Returns false, changing nothing, if the user already exists.
-    pub fn insert(&mut self, user: &[u8], credential: Credential) -> bool {
-        if self.users.contains_key(user) {
+    pub fn insert(&mut self, name: &[u8], user: impl Into<User>) -> bool {
+        if self.users.contains_key(name) {
             return false;
         }
-        if self.decoy.is_none() && matches!(credential, Credential::PasswordHash(_)) {
-            self.decoy = Some(credential.clone());
+        let user = user.into();
+        if self.decoy.is_none() && matches!(user.credential, Credential::PasswordHash(_)) {
+            self.decoy = Some(user.credential.clone());
         }
-        self.users.insert(user.to_vec(), credential);
+        self.users.insert(name.to_vec(), user);
         true
     }
 }
 
 impl CredentialStore for StaticStore {
-    async fn lookup(&self, user: &[u8]) -> Result<Option<Credential>, StoreError> {
+    async fn lookup(&self, user: &[u8]) -> Result<Option<User>, StoreError> {
         Ok(self.users.get(user).cloned())
     }
 
@@ -38,12 +39,16 @@ impl CredentialStore for StaticStore {
 
 /// Devices held in memory.
 #[derive(Debug, Default)]
-pub struct Devices(HashSet<MacAddress>);
+pub struct Devices(HashMap<MacAddress, Device>);
 
 impl Devices {
-    /// Returns whether the device is new.
-    pub fn insert(&mut self, device: MacAddress) -> bool {
-        self.0.insert(device)
+    /// Returns false, changing nothing, if the device already exists.
+    pub fn insert(&mut self, mac: MacAddress, device: Device) -> bool {
+        if self.0.contains_key(&mac) {
+            return false;
+        }
+        self.0.insert(mac, device);
+        true
     }
 
     #[must_use]
@@ -53,7 +58,7 @@ impl Devices {
 }
 
 impl DeviceStore for Devices {
-    async fn contains(&self, device: MacAddress) -> Result<bool, StoreError> {
-        Ok(self.0.contains(&device))
+    async fn lookup(&self, device: MacAddress) -> Result<Option<Device>, StoreError> {
+        Ok(self.0.get(&device).copied())
     }
 }

@@ -120,9 +120,14 @@ fn devices_come_from_the_database() {
     server.wait_for("reason=\"unknown_device\"");
     sql(
         "radius",
-        "INSERT INTO ulna_devices VALUES ('02:00:5e:00:53:10')",
+        "INSERT INTO ulna_devices VALUES ('02:00:5e:00:53:10', 30)",
     );
-    assert!(radclient(address, &login).contains("Received Access-Accept"));
+    let output = radclient(address, &login);
+    assert!(output.contains("Received Access-Accept"), "{output}");
+    assert!(
+        output.contains("Tunnel-Private-Group-Id:0 = \"30\""),
+        "{output}"
+    );
 }
 
 #[test]
@@ -157,14 +162,15 @@ fn an_existing_table_needs_only_a_view() {
     sql(
         "legacy",
         &format!(
-            "CREATE TABLE employees (login text, argon2 text, retired_at date);
+            "CREATE TABLE employees (login text, argon2 text, vlan integer, retired_at date);
              INSERT INTO employees (login, argon2) VALUES ('works', '{hash}'), ('twice', '{hash}'),
                  ('twice', '{hash}'), ('broken', 'md5abc'), ('empty', NULL);
-             INSERT INTO employees VALUES ('retired', '{hash}', '2026-01-01');
+             INSERT INTO employees VALUES ('retired', '{hash}', NULL, '2026-01-01'),
+                 ('lost', '{hash}', 5000, NULL);
              CREATE VIEW ulna_users AS SELECT login AS name, argon2 AS password_hash,
-                 NULL::text AS nt_hash, NULL::text AS password
+                 NULL::text AS nt_hash, NULL::text AS password, vlan
                  FROM employees WHERE retired_at IS NULL;
-             CREATE VIEW ulna_devices AS SELECT NULL::text AS mac WHERE false;
+             CREATE VIEW ulna_devices AS SELECT NULL::text AS mac, NULL::integer AS vlan WHERE false;
              GRANT SELECT ON ulna_users, ulna_devices TO ulna;"
         ),
     );
@@ -175,9 +181,10 @@ fn an_existing_table_needs_only_a_view() {
         ("works", "Accept", "ok"),
         ("retired", "Reject", "unknown_user"),
         // One bad row must not look like a broken server.
-        ("twice", "Reject", "invalid_user_entry"),
-        ("broken", "Reject", "invalid_user_entry"),
-        ("empty", "Reject", "invalid_user_entry"),
+        ("twice", "Reject", "invalid_entry"),
+        ("broken", "Reject", "invalid_entry"),
+        ("empty", "Reject", "invalid_entry"),
+        ("lost", "Reject", "invalid_entry"),
     ] {
         let output = pap(address, user, "s3cret");
         assert!(

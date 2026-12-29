@@ -23,7 +23,10 @@ impl AttributeType {
     pub const NAS_IDENTIFIER: Self = Self(32);
     pub const PROXY_STATE: Self = Self(33);
     pub const CHAP_CHALLENGE: Self = Self(60);
+    pub const TUNNEL_TYPE: Self = Self(64);
+    pub const TUNNEL_MEDIUM_TYPE: Self = Self(65);
     pub const EAP_MESSAGE: Self = Self(79);
+    pub const TUNNEL_PRIVATE_GROUP_ID: Self = Self(81);
     pub const MESSAGE_AUTHENTICATOR: Self = Self(80);
     /// RFC 3576.
     pub const ERROR_CAUSE: Self = Self(101);

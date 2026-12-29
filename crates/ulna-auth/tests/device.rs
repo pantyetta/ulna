@@ -9,8 +9,14 @@ const DEVICE: &str = "001122aabbcc";
 
 fn devices() -> Devices {
     let mut devices = Devices::default();
-    assert!(devices.insert(MacAddress::parse(b"00:11:22:AA:BB:CC").unwrap()));
-    assert!(!devices.insert(MacAddress::parse(DEVICE.as_bytes()).unwrap()));
+    assert!(devices.insert(
+        MacAddress::parse(b"00:11:22:AA:BB:CC").unwrap(),
+        Device { vlan: None }
+    ));
+    assert!(!devices.insert(
+        MacAddress::parse(DEVICE.as_bytes()).unwrap(),
+        Device { vlan: None }
+    ));
     devices
 }
 

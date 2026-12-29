@@ -45,12 +45,14 @@ require_message_authenticator = true
 [[users]]
 name = "alice"
 password = "example-only"
+# vlan = 10                  # 1 to 4094; otherwise the switch decides
 
 # Devices without 802.1X, such as printers. A switch sends their MAC address as
 # the user name and the password. MAC addresses are easy to copy, so let the
 # switch confine these devices. Any notation will do.
 # [[devices]]
 # mac = "00:11:22:aa:bb:cc"
+# vlan = 30
 
 # Wi-Fi and wired 802.1X.
 #   ttls: the users above, inside a TLS tunnel. Devices must be told which CA

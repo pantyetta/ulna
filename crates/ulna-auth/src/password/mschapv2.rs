@@ -11,25 +11,19 @@ use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 use super::nt_hash::nt_password_hash;
-use crate::{
-    Credential, CredentialStore, MsChapV2Response, MsChapV2Success, Reason, StoreError, Verdict,
-};
+use crate::{Credential, MsChapV2Response, MsChapV2Success, Reason, Verdict};
 
-pub(super) async fn check<S: CredentialStore>(
-    store: &S,
-    user: &[u8],
-    response: &MsChapV2Response,
-) -> Result<Verdict, StoreError> {
-    let hash = match store.lookup(user).await? {
-        None => return Ok(Verdict::Wrong(Reason::UnknownUser)),
-        Some(Credential::NtHash(hash)) => Some((*hash).clone()),
+pub(super) fn check(credential: Option<&Credential>, response: &MsChapV2Response) -> Verdict {
+    let hash = match credential {
+        None => return Verdict::Wrong(Reason::UnknownUser),
+        Some(Credential::NtHash(hash)) => Some((**hash).clone()),
         Some(Credential::Cleartext(password)) => nt_password_hash(password.expose_secret()),
         Some(Credential::PasswordHash(_)) => None,
     };
-    Ok(match hash {
+    match hash {
         None => Verdict::Wrong(Reason::IncompatiblePassword),
         Some(hash) => verify(&hash, response),
-    })
+    }
 }
 
 fn verify(password_hash: &[u8; 16], response: &MsChapV2Response) -> Verdict {

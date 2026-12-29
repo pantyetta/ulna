@@ -81,13 +81,15 @@ fn goes_up_and_down_step_by_step() {
             .contains("from version 0 to 1")
     );
     tables.sql("INSERT INTO ulna_users (name, password) VALUES ('kept', 'x')");
-    assert!(tables.succeeds("migrate").contains("from version 1 to 2"));
+    assert!(tables.succeeds("migrate").contains("from version 1 to 3"));
     tables.sql("INSERT INTO ulna_devices VALUES ('02:00:5e:00:53:01')");
-    assert!(tables.succeeds("migrate").contains("already at version 2"));
+    assert!(tables.succeeds("migrate").contains("already at version 3"));
 
     let refusal = tables.fails("migrate --to 1");
     assert!(refusal.contains("--allow-data-loss"), "{refusal}");
-    assert_eq!(tables.version(), "2");
+    assert_eq!(tables.version(), "3");
+    tables.succeeds("migrate --to 2 --allow-data-loss");
+    tables.sql("INSERT INTO ulna_devices VALUES ('02:00:5e:00:53:02')");
     tables.succeeds("migrate --to 1 --allow-data-loss");
     assert_eq!(tables.version(), "1");
     // Fails unless the user is still there and the devices are gone.
@@ -100,7 +102,7 @@ fn goes_up_and_down_step_by_step() {
     tables.succeeds("migrate --to 0 --allow-data-loss");
     assert_eq!(tables.version(), "0");
     tables.succeeds("migrate");
-    assert_eq!(tables.version(), "2");
+    assert_eq!(tables.version(), "3");
 }
 
 #[test]
@@ -113,7 +115,7 @@ fn a_failed_version_leaves_the_one_before() {
     assert_eq!(tables.version(), "1");
     tables.sql("DROP TABLE ulna_devices");
     tables.succeeds("migrate");
-    assert_eq!(tables.version(), "2");
+    assert_eq!(tables.version(), "3");
 }
 
 #[test]
@@ -127,7 +129,7 @@ fn several_at_once_take_turns() {
         let (ok, output) = text(&child.wait_with_output().unwrap());
         assert!(ok, "{output}");
     }
-    assert_eq!(tables.version(), "2");
+    assert_eq!(tables.version(), "3");
 }
 
 #[test]

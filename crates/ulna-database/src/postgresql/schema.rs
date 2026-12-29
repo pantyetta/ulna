@@ -28,7 +28,11 @@ macro_rules! version {
 }
 
 /// In order; the first is version 1.
-const VERSIONS: &[Version] = &[version!("0001_users"), version!("0002_devices")];
+const VERSIONS: &[Version] = &[
+    version!("0001_users"),
+    version!("0002_devices"),
+    version!("0003_vlan"),
+];
 
 fn migrator() -> Migrator {
     let migration = |number, version: &Version, kind, sql| {
