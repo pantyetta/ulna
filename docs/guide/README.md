@@ -19,7 +19,7 @@ ulnaを**使う人**のための説明。なぜそう作ったかは [設計書]
 | 誰がいつつないだかを残す | [接続の履歴](accounting.md) |
 | NASとの通信を暗号化する | [RadSec](radsec.md) |
 | 動いているかを見張る | [監視](monitoring.md) |
-| 何人まで使えるかを知る | [性能の目安](performance.md) |
+| 何人まで使えるかを知る | [性能の目安](performance.md)、[ベンチマーク](benchmark.md) |
 | **つながらない** | [困ったとき](troubleshooting.md) |
 
 すべての設定項目は、説明付きの設定例にある: [ulna.example.toml](../../config/ulna.example.toml)、[ulna-api.example.toml](../../config/ulna-api.example.toml)
