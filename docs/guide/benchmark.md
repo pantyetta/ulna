@@ -11,6 +11,7 @@ ULNA_CORES=4 mise run benchmark                  # ulnaに4コアを使わせる
 mise run benchmark -- --concurrency 256          # 同時に256人
 mise run benchmark -- --transport radsec         # UDPの代わりにRadSec
 mise run benchmark -- --tls 1.2                  # 端末がTLS 1.2を使う
+ULNA_OTLP=http://127.0.0.1:4317 mise run benchmark  # テレメトリを送りながら測る
 ULNA_KEY=p256 mise run benchmark                 # P-256の証明書。rsaならRSA 2048ビット。指定しなければP-384
 ```
 
@@ -142,3 +143,17 @@ RadSec, most memory of ulna in MB
 | `failed` | 失敗した認証。0でなければ、ほかの数字も当てにならない |
 
 `CPUs busy` でulnaが割り当てを使い切っていなければ、測れているのはulnaではなく、負荷をかける側かDBの限界。残りのコアを負荷とDBに使うので、ulnaには全体の3分の1までにする。
+
+### テレメトリを送ると
+
+2026-12-30。2コア、UDP、同時に64人。3秒の測定を3回した平均で、1秒あたりの認証の数。受けるVectorなども同じPCで動かしたので、負荷をかける側とCPUを取り合っている。
+
+| 方式 | 送らない | すべて送る | トレースは2%だけ |
+|---|---|---|---|
+| EAP-MD5 | 42597 | 20594 | 23606 |
+| PEAP/MS-CHAP-V2 | 6830 | 4861 | 5229 |
+| EAP-TLS | 4056 | 3269 | 3558 |
+| EAP-TTLS/MS-CHAP-V2 | 7769 | 5631 | 5770 |
+| EAP-TTLS/PAP(argon2) | 135 | 121 | 115 |
+
+すべて送ると、待ち行列があふれてトレースの4割以上が欠けた。2%では1つも欠けなかった。速さはあまり戻らない。

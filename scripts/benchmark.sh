@@ -4,6 +4,9 @@
 #        scripts/benchmark.sh all [arguments of ulna-bench] about six: 1, 2
 #                                             and 4 cores, with UDP and RadSec
 #
+# With ULNA_OTLP=http://127.0.0.1:4317 ulna sends its telemetry there: to look at
+# it under load, and to see what it costs.
+#
 # Certificates have ECDSA P-384 keys, or others with ULNA_KEY=p256 or rsa.
 #
 # ulna gets two cores (or ULNA_CORES), the load and the database share the
@@ -94,11 +97,12 @@ start_servers() { # CPUs
       printf '[radsec]\nlisten = ["127.0.0.1:%s"]\ncertificate_file = "server.pem"\n' "$radsec_port"
       printf 'private_key_file = "server.key"\nclient_ca_file = "ca.pem"\n'
       printf '[[radsec.clients]]\nname = "bench-radsec"\ncertificate_name = "device.example.com"\n'
+      if [ -n "${ULNA_OTLP:-}" ]; then printf '[telemetry]\notlp_endpoint = "%s"\n' "$ULNA_OTLP"; fi
       printf '[database]\nurl_file = "url"\n[eap]\nmethods = ["%s"]\n' "$method"
       if [ "$method" != md5 ]; then printf 'certificate_file = "server.pem"\nprivate_key_file = "server.key"\n'; fi
       if [ "$method" = tls ]; then printf '[eap.tls]\nclient_ca_file = "ca.pem"\n'; fi
     } >"$file.toml"
-    taskset -c "$1" "$ulna" --config "$file.toml" 2>"$file.log" &
+    OTEL_METRIC_EXPORT_INTERVAL=5000 taskset -c "$1" "$ulna" --config "$file.toml" 2>"$file.log" &
     servers+=($!)
     arguments+=(--server "$server_name,127.0.0.1:$port,127.0.0.1:$radsec_port,$!")
     for _ in $(seq 100); do if grep -q 'database ready' "$file.log"; then break; fi; sleep 0.1; done
