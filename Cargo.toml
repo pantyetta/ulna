@@ -21,22 +21,27 @@ indexing_slicing = "warn"
 
 [workspace.dependencies]
 ulna-auth = { path = "crates/ulna-auth" }
+ulna-eap = { path = "crates/ulna-eap" }
 ulna-proto = { path = "crates/ulna-proto" }
 ulna-telemetry = { path = "crates/ulna-telemetry" }
 
 arc-swap = "1.9"
 argon2 = "0.6"
+getrandom = "0.4"
 hmac = "0.13"
 ipnet = "2"
 md-5 = "0.11"
 nix = { version = "0.32", features = ["net", "socket", "uio"] }
 proptest = "1.12"
+rcgen = "0.14"
 rpassword = "8"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 secrecy = "0.10"
 socket2 = "0.6"
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"
 toml = "1.2"
+x509-parser = "0.18"
 zeroize = "1.9"
 opentelemetry = "0.33.1"
 opentelemetry-appender-tracing = "0.33.1"

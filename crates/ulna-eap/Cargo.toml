@@ -11,3 +11,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+rustls.workspace = true
+thiserror.workspace = true
+x509-parser.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rcgen.workspace = true
