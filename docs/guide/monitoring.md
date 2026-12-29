@@ -47,7 +47,7 @@ OpenTelemetryのCollectorに、OTLP(gRPC)で送る。変えたら再起動が要
 otlp_endpoint = "https://otel.example.com:4317"
 ```
 
-自前のCAなら、環境変数 `SSL_CERT_FILE` で指定する。トレースでは、1回の認証が端末との往復ごと1本にまとまり、どこで時間がかかったかが分かる。
+自前のCAなら、環境変数 `SSL_CERT_FILE` で指定する。トレースでは、1回の認証が端末との往復ごと1本にまとまり、どこで時間がかかったかが分かる。`password.wait`(パスワードの計算の順番待ち)が出るようなら、CPUか台数が足りない。
 
 ### 見張るとよいもの
 

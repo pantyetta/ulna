@@ -64,6 +64,9 @@ impl Tls {
     /// Feeds a whole message to TLS and queues what it answers, which on an
     /// error is an alert.
     pub fn process(&mut self, mut message: &[u8]) -> Result<(), Error> {
+        // The certificates and keys. What comes later is quick.
+        let _span = (self.connection.is_handshaking())
+            .then(|| tracing::info_span!("tls.handshake").entered());
         let mut result = Ok(());
         while !message.is_empty() && result.is_ok() {
             // Reading from a slice cannot fail; a full buffer is an error.

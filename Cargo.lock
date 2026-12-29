@@ -2669,6 +2669,7 @@ dependencies = [
  "subtle",
  "thiserror",
  "tokio",
+ "tracing",
  "ulna-proto",
  "zeroize",
 ]
@@ -2720,6 +2721,7 @@ dependencies = [
  "subtle",
  "thiserror",
  "tokio",
+ "tracing",
  "ulna-auth",
  "ulna-proto",
  "zeroize",

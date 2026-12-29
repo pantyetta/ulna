@@ -7,6 +7,7 @@ use argon2::{
     password_hash::{self, PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 use tokio::sync::Semaphore;
+use tracing::Instrument;
 use zeroize::Zeroizing;
 
 use crate::StoreError;
@@ -34,13 +35,21 @@ impl HashChecker {
         let failed = |e: &dyn std::fmt::Display| {
             StoreError::Unavailable(format!("cannot check a hash: {e}"))
         };
-        let permit = Arc::clone(&self.slots)
-            .acquire_owned()
-            .await
-            .map_err(|e| failed(&e))?;
+        let slots = Arc::clone(&self.slots);
+        let permit = match Arc::clone(&slots).try_acquire_owned() {
+            Ok(permit) => permit,
+            // Only seen in a trace when there is a wait: more CPUs would help.
+            Err(_) => slots
+                .acquire_owned()
+                .instrument(tracing::info_span!("password.wait"))
+                .await
+                .map_err(|e| failed(&e))?,
+        };
+        let span = tracing::info_span!("password.verify");
         tokio::task::spawn_blocking(move || {
             // Held until the work ends, even if the request is abandoned.
             let _permit = permit;
+            let _entered = span.entered();
             Argon2::default().verify_password(&password, &*hash).is_ok()
         })
         .await

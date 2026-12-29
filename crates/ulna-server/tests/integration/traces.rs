@@ -68,6 +68,8 @@ async fn one_authentication_is_one_trace() {
                 .0
             );
         }
+        let output = radclient(address, "User-Name = hashed\nUser-Password = wonderland");
+        assert!(output.contains("Received Access-Accept"), "{output}");
         server.signal("-TERM");
         server.child.wait().unwrap();
     })
@@ -83,8 +85,17 @@ async fn one_authentication_is_one_trace() {
         .iter()
         .filter(|s| s.parent_span_id.is_empty())
         .collect();
-    assert_eq!(roots.len(), 2, "one root for each authentication");
-    for root in roots {
+    assert_eq!(roots.len(), 3, "one root for each authentication");
+    let named = |name, root: &Span| {
+        let mut spans = spans.iter().filter(|s| s.trace_id == root.trace_id);
+        spans.any(|s| s.name == name && !s.parent_span_id.is_empty())
+    };
+    let (with_password, with_eap): (Vec<_>, Vec<_>) =
+        (roots.into_iter()).partition(|root| named("password.verify", root));
+    assert_eq!((with_password.len(), with_eap.len()), (1, 2));
+    assert!(!named("tls.handshake", with_password[0]));
+    for root in with_eap {
+        assert!(named("tls.handshake", root));
         let trace: Vec<_> = requests
             .iter()
             .filter(|s| s.trace_id == root.trace_id)

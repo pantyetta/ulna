@@ -55,7 +55,15 @@
 
 ## 8. 可観測性
 
-- spanは `radius.request` と、その子の `authenticate` だけにする。解析や検証はマイクロ秒で終わり、分ける価値がない(0001 §3を置き換える)。
+- spanは `radius.request` と、その子の `authenticate`、さらに下の**待つ所と重い計算**だけにする。解析や検証はマイクロ秒で終わり、分ける価値がない(0001 §3を置き換える)。
+
+  | span | 分かること |
+  |---|---|
+  | `SELECT ulna_users` など | DBを待った時間(0005 §4) |
+  | `password.wait` | argon2の順番待ち。待ったときだけ出る。長ければCPUか台数を増やす |
+  | `password.verify` | argon2の計算。`password_hash` のユーザーだけ |
+  | `tls.handshake` | EAPの中のTLSの計算。端末からのメッセージ1つにつき1つ |
+
 - 未登録の送信元にはspanを作らない。偽のパケットを大量に送るだけで、トレースを溢れさせられるため。
 - 破棄はすべて `radius.server.discards` に理由付きで数え、`debug` でログに出す。
 - `log_filter` はログだけに効く。`warn` にしてもトレースは残る。
