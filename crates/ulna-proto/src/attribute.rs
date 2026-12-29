@@ -12,6 +12,7 @@ impl AttributeType {
     pub const NAS_IP_ADDRESS: Self = Self(4);
     pub const NAS_PORT: Self = Self(5);
     pub const SERVICE_TYPE: Self = Self(6);
+    pub const FRAMED_MTU: Self = Self(12);
     pub const REPLY_MESSAGE: Self = Self(18);
     pub const STATE: Self = Self(24);
     pub const CLASS: Self = Self(25);
@@ -24,6 +25,8 @@ impl AttributeType {
     pub const CHAP_CHALLENGE: Self = Self(60);
     pub const EAP_MESSAGE: Self = Self(79);
     pub const MESSAGE_AUTHENTICATOR: Self = Self(80);
+    /// RFC 3576.
+    pub const ERROR_CAUSE: Self = Self(101);
     pub const NAS_IPV6_ADDRESS: Self = Self(95);
 }
 

@@ -5,11 +5,13 @@
 
 pub mod attribute;
 mod crypto;
+mod mppe;
 mod packet;
 mod password;
 mod response;
 
 pub use attribute::{AttributeType, Attributes, MalformedAttributes};
+pub use mppe::encrypt_msk;
 pub use packet::{Authenticator, Code, IntegrityError, MessageAuthenticator, Packet, PacketError};
 pub use password::{PasswordError, decrypt_user_password, encrypt_user_password};
 pub use response::{BuildError, RequestBuilder, ResponseBuilder, verify_response};
