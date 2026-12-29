@@ -19,6 +19,8 @@ ulna-admin ┘            └→ VictoriaTraces(トレース)    ┘
 | Logs | 認証1回につき1行。管理者の操作。行を開くとすべての項目が出る |
 | Traces | 名前を押すと、どこに時間がかかったかが見える。画面の操作からulna-apiまで1本 |
 
+認証のトレースは、大元が `radius.request`。開くと、`eap-ttls: tls handshake` や `eap-ttls/pap: login` のように、したことが順に並ぶ。許可か拒否かは「Authentication log」で見る。
+
 トレースの1本1本の棒(span)のうち、時間がかかりやすいもの:
 
 | 名前 | 長いとき |

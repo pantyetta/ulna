@@ -72,7 +72,7 @@ observe() {
   victoria metrics 8428 victoria-metrics:v1.159.0 -vmui.defaultTimezone=Local -search.latencyOffset=5s \
     -opentelemetry.usePrometheusNaming -opentelemetry.promoteScopeMetadata=false
   victoria logs 9428 victoria-logs:v1.57.0
-  victoria traces 10428 victoria-traces:v0.13.0 -search.latencyOffset=5s
+  victoria traces 10428 victoria-traces:v0.13.0 -search.latencyOffset=5s -insert.indexFlushInterval=2s
   podman run -d --name ulna-demo-vector --network host --read-only --cap-drop all --tmpfs /var/lib/vector \
     -v "$PWD/config/observability/vector.yaml:/etc/vector/vector.yaml:ro" \
     docker.io/timberio/vector:0.64.0-distroless-static >/dev/null
