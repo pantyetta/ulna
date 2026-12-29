@@ -18,6 +18,7 @@ workspace = true
 arc-swap.workspace = true
 ipnet.workspace = true
 nix.workspace = true
+rpassword.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 socket2.workspace = true

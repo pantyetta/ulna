@@ -25,11 +25,13 @@ ulna-proto = { path = "crates/ulna-proto" }
 ulna-telemetry = { path = "crates/ulna-telemetry" }
 
 arc-swap = "1.9"
+argon2 = "0.6"
 hmac = "0.13"
 ipnet = "2"
 md-5 = "0.11"
 nix = { version = "0.32", features = ["net", "socket", "uio"] }
 proptest = "1.12"
+rpassword = "8"
 secrecy = "0.10"
 socket2 = "0.6"
 serde = { version = "1", features = ["derive"] }
@@ -41,6 +43,7 @@ opentelemetry-appender-tracing = "0.33.1"
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["grpc-tonic", "trace", "metrics", "logs", "internal-logs"] }
 opentelemetry-proto = { version = "0.33", features = ["gen-tonic", "trace", "metrics", "logs"] }
 opentelemetry_sdk = "0.33.1"
+subtle = "2.6"
 thiserror = "2"
 tokio = "1.55"
 tokio-stream = "0.1"
@@ -49,3 +52,7 @@ tonic = "0.14"
 tracing = "0.1.45"
 tracing-opentelemetry = "0.34"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+# Password hashing is unusably slow without optimisation.
+[profile.dev.package."*"]
+opt-level = 2

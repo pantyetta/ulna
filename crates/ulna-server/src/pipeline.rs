@@ -12,7 +12,7 @@ use std::{
 use secrecy::ExposeSecret;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, Span, field};
-use ulna_auth::{Outcome, ReplyAttributes};
+use ulna_auth::{AccessRequest, Decision, Method, Outcome, PasswordAuthenticator, Reason};
 use ulna_proto::{
     AttributeType, Attributes, BuildError, Code, MessageAuthenticator, Packet, ResponseBuilder,
 };
@@ -32,6 +32,7 @@ pub struct Pipeline {
     metrics: Metrics,
     dedup: Dedup,
     limiter: Limiter,
+    authenticator: PasswordAuthenticator,
     /// Requests being processed; waited for at shutdown.
     pub tasks: TaskTracker,
 }
@@ -49,6 +50,7 @@ enum Discard {
     Superseded,
     ReplyTooLong,
     SendFailed,
+    UserStoreFailed,
 }
 
 impl Discard {
@@ -64,6 +66,7 @@ impl Discard {
             Self::Superseded => "superseded",
             Self::ReplyTooLong => "reply_too_long",
             Self::SendFailed => "send_failed",
+            Self::UserStoreFailed => "user_store_failed",
         }
     }
 }
@@ -72,6 +75,7 @@ impl Discard {
 struct Request {
     datagram: Vec<u8>,
     received: Instant,
+    config: Arc<Config>,
     client: Arc<Client>,
     socket: Arc<Socket>,
     peer: Peer,
@@ -87,6 +91,7 @@ impl Pipeline {
                 metrics: metrics.clone(),
             },
             metrics,
+            authenticator: PasswordAuthenticator::new(),
             dedup: Dedup::new(MAX_REMEMBERED_REQUESTS),
             tasks: TaskTracker::new(),
         }
@@ -120,27 +125,27 @@ impl Pipeline {
             radius.response.code = field::Empty,
             radius.discard.reason = field::Empty,
             radius.duplicate = field::Empty,
+            radius.auth.method = field::Empty,
+            radius.auth.result = field::Empty,
+            radius.auth.reason = field::Empty,
+            user.name = field::Empty,
         )
         .entered();
         let request = Request {
             datagram: datagram.to_vec(),
             received,
+            config,
             client: Arc::clone(&client),
             socket: Arc::clone(socket),
             peer,
         };
-        if let Err(reason) = self.admit(request, &config, listener) {
+        if let Err(reason) = self.admit(request, listener) {
             self.discard(&client, reason);
         }
     }
 
     /// Verifies a request and starts processing it.
-    fn admit(
-        self: &Arc<Self>,
-        request: Request,
-        config: &Arc<Config>,
-        listener: SocketAddr,
-    ) -> Result<(), Discard> {
+    fn admit(self: &Arc<Self>, request: Request, listener: SocketAddr) -> Result<(), Discard> {
         let client = &request.client;
         let packet = Packet::parse(&request.datagram).map_err(|_| Discard::MalformedPacket)?;
         let code = code_name(packet.code);
@@ -191,7 +196,7 @@ impl Pipeline {
         };
         let slot = self
             .limiter
-            .acquire(config.server.max_inflight.get(), continues)
+            .acquire(request.config.server.max_inflight.get(), continues)
             .ok_or(Discard::Overloaded)?;
 
         let pipeline = Arc::clone(self);
@@ -209,9 +214,13 @@ impl Pipeline {
 
     async fn process(&self, request: &Request, ticket: Ticket) -> Result<(), Discard> {
         let packet = Packet::parse(&request.datagram).map_err(|_| Discard::MalformedPacket)?;
-        let outcome = authenticate()
+        let decision = self
+            .authenticate(&packet, request)
             .instrument(tracing::info_span!("authenticate"))
-            .await;
+            .await?;
+        let method = decision.method.as_str();
+        self.record_decision(&packet, request, &decision);
+        let outcome = decision.outcome;
         let (code, reply) = build_reply(&packet, outcome, request.client.secret.expose_secret())
             .map_err(|_| Discard::ReplyTooLong)?;
         let reply: Arc<[u8]> = reply.into();
@@ -231,10 +240,67 @@ impl Pipeline {
         self.metrics.response(
             &request.client.name,
             code,
-            "none",
+            method,
             request.received.elapsed(),
         );
         Ok(())
+    }
+
+    async fn authenticate(
+        &self,
+        packet: &Packet<'_>,
+        request: &Request,
+    ) -> Result<Decision, Discard> {
+        let Ok(attributes) = packet.attributes() else {
+            return Ok(Decision::reject(Method::None, Reason::MalformedCredentials));
+        };
+        let access = AccessRequest {
+            attributes,
+            authenticator: &packet.authenticator,
+            secret: request.client.secret.expose_secret(),
+        };
+        self.authenticator
+            .authenticate(&request.config.users, &access)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "cannot check the user, not answering");
+                Discard::UserStoreFailed
+            })
+    }
+
+    fn record_decision(&self, packet: &Packet<'_>, request: &Request, decision: &Decision) {
+        let result = match decision.outcome {
+            Outcome::Accept(_) => "accept",
+            Outcome::Reject(_) => "reject",
+            Outcome::Challenge(_) => return,
+        };
+        let method = decision.method.as_str();
+        let reason = decision.reason.as_str();
+        let span = Span::current();
+        span.record("radius.auth.method", method);
+        span.record("radius.auth.result", result);
+        span.record("radius.auth.reason", reason);
+        // Personal data: only on request.
+        let user = request
+            .config
+            .telemetry
+            .include_user_name
+            .then(|| packet.attributes().ok()?.first(AttributeType::USER_NAME))
+            .flatten()
+            .map(|name| name.escape_ascii().to_string());
+        if let Some(user) = &user {
+            span.record("user.name", user);
+        }
+        tracing::info!(
+            client = request.client.name,
+            method,
+            result,
+            reason,
+            user,
+            "authentication"
+        );
+        self.metrics
+            .authentication(method, result, request.received.elapsed());
     }
 
     fn discard(&self, client: &Client, reason: Discard) {
@@ -307,12 +373,6 @@ fn verify(
         Ok(MessageAuthenticator::Missing) => Ok(()),
         Err(_) => Err(Discard::InvalidMessageAuthenticator),
     }
-}
-
-/// Rejects everyone until PAP and CHAP exist. For EAP that is also what
-/// RFC 3579 section 3.1 requires of a server without EAP support.
-async fn authenticate() -> Outcome {
-    Outcome::Reject(ReplyAttributes::new())
 }
 
 fn build_reply(

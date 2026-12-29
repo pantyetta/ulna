@@ -1,5 +1,6 @@
 use std::{
     error::Error,
+    io::IsTerminal,
     path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
@@ -11,28 +12,34 @@ use ulna_server::{
     reload::{Reloader, log_warnings},
 };
 use ulna_telemetry::metrics::Metrics;
+use zeroize::Zeroizing;
 
 const DEFAULT_CONFIG: &str = "/etc/ulna/ulna.toml";
 const REQUEST_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 const TELEMETRY_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 const USAGE: &str = "\
 Usage: ulna [--config FILE] [--check]
+       ulna hash-password
 
   --config FILE  configuration file (default: /etc/ulna/ulna.toml)
   --check        validate the configuration and exit
   --version      print the version and exit
-  --help         print this help and exit";
+  --help         print this help and exit
+
+  hash-password  read a password and print its hash for the configuration";
 
 enum Command {
     Run(PathBuf),
     Check(PathBuf),
     Print(String),
+    HashPassword,
 }
 
 fn main() -> ExitCode {
     let result = match parse_args() {
         Ok(Command::Run(path)) => run(path),
         Ok(Command::Check(path)) => check(&path),
+        Ok(Command::HashPassword) => hash_password(),
         Ok(Command::Print(text)) => {
             println!("{text}");
             Ok(())
@@ -61,6 +68,7 @@ fn parse_args() -> Result<Command, String> {
                     concat!("ulna ", env!("CARGO_PKG_VERSION")).into(),
                 ));
             }
+            Some("hash-password") => return Ok(Command::HashPassword),
             Some("--help") => return Ok(Command::Print(USAGE.into())),
             _ => return Err(format!("unknown argument {arg:?}")),
         }
@@ -77,6 +85,20 @@ fn check(path: &Path) -> Result<(), Box<dyn Error>> {
         eprintln!("warning: {warning}");
     }
     println!("{}: OK", path.display());
+    Ok(())
+}
+
+fn hash_password() -> Result<(), Box<dyn Error>> {
+    // Hides what is typed at a terminal; otherwise reads one line.
+    let password = Zeroizing::new(if std::io::stdin().is_terminal() {
+        rpassword::prompt_password("Password: ")?
+    } else {
+        let mut line = String::new();
+        std::io::stdin().read_line(&mut line)?;
+        line
+    });
+    let password = password.trim_end_matches(['\r', '\n']);
+    println!("{}", ulna_auth::hash_password(password.as_bytes())?);
     Ok(())
 }
 

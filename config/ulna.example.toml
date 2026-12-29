@@ -16,3 +16,9 @@ address = "127.0.0.1"       # an address or a network such as 192.0.2.0/24
 secret = "example-only-do-not-use"
 # secret_file = "secrets/localhost"   # instead of `secret`; relative to this file
 require_message_authenticator = true
+
+# Users, until other sources are supported. Prefer a hash, made with
+# `ulna hash-password`. CHAP works only with a cleartext password.
+[[users]]
+name = "alice"
+password = "example-only"

@@ -15,6 +15,8 @@ use std::{
 use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice, SecretString};
 use serde::{Deserialize, Deserializer, de::Error as _};
+use ulna_auth::{Credential, StaticStore};
+use ulna_proto::MAX_VALUE_LEN;
 use zeroize::Zeroizing;
 
 /// RFC 2865 section 3: secrets SHOULD be at least 16 octets.
@@ -26,6 +28,7 @@ const RESERVED_CLIENT_NAME: &str = "unknown";
 pub struct Config {
     pub server: Server,
     pub telemetry: Telemetry,
+    pub users: StaticStore,
     /// Longest prefix first, so the first match is the most specific.
     clients: Vec<Arc<Client>>,
 }
@@ -73,6 +76,8 @@ struct RawConfig {
     telemetry: Telemetry,
     #[serde(default)]
     clients: Vec<RawClient>,
+    #[serde(default)]
+    users: Vec<RawUser>,
 }
 
 #[derive(Deserialize)]
@@ -86,6 +91,14 @@ struct RawClient {
     require_message_authenticator: bool,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawUser {
+    name: String,
+    password: Option<RawSecret>,
+    password_hash: Option<RawSecret>,
+}
+
 struct RawSecret(SecretString);
 
 impl<'de> Deserialize<'de> for RawSecret {
@@ -93,7 +106,7 @@ impl<'de> Deserialize<'de> for RawSecret {
         // The default error quotes the value.
         String::deserialize(d)
             .map(|s| Self(s.into()))
-            .map_err(|_| D::Error::custom("`secret` must be a string"))
+            .map_err(|_| D::Error::custom("expected a string"))
     }
 }
 
@@ -190,10 +203,24 @@ impl Config {
         }
         clients.sort_by_key(|c| std::cmp::Reverse(c.network.prefix_len()));
 
+        let mut users = StaticStore::default();
+        for user in raw.users {
+            let name = user.name.clone();
+            match user.validate() {
+                Ok(credential) => {
+                    if !users.insert(name.as_bytes(), credential) {
+                        problems.push(format!("user {name:?} is defined twice"));
+                    }
+                }
+                Err(e) => problems.push(format!("user {name:?}: {e}")),
+            }
+        }
+
         if problems.is_empty() {
             Ok(Self {
                 server: raw.server,
                 telemetry: raw.telemetry,
+                users,
                 clients,
             })
         } else {
@@ -256,6 +283,20 @@ impl RawClient {
             secret,
             require_message_authenticator: self.require_message_authenticator,
         })
+    }
+}
+
+impl RawUser {
+    fn validate(self) -> Result<Credential, String> {
+        if self.name.is_empty() || self.name.len() > MAX_VALUE_LEN {
+            return Err(format!("name must be 1 to {MAX_VALUE_LEN} octets"));
+        }
+        match (self.password, self.password_hash) {
+            (Some(p), None) => Credential::cleartext(p.0.expose_secret().as_bytes()),
+            (None, Some(h)) => Credential::password_hash(h.0.expose_secret()),
+            _ => return Err("set exactly one of password and password_hash".into()),
+        }
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -408,11 +449,16 @@ mod tests {
             "secret = [\"hunter2\"]",
             "secret = hunter2",
             "secret = { hunter2 = 1 }",
+            "secret = \"x\"\n[[users]]\nname = \"u\"\npassword_hash = \"hunter2\"",
+            "secret = \"x\"\n[[users]]\nname = \"u\"\npassword = [\"hunter2\"]",
         ] {
             let e = load(&format!("{head}{line}\n")).unwrap_err();
             assert!(!format!("{e} {e:?}").contains("hunter2"), "{line}: {e:?}");
         }
-        let config = load(&format!("{head}secret = \"hunter2\"\n")).unwrap();
+        let config = load(&format!(
+            "{head}secret = \"hunter2\"\n[[users]]\nname = \"u\"\npassword = \"hunter2\"\n"
+        ))
+        .unwrap();
         assert!(!format!("{config:?} {:?}", config.warnings()).contains("hunter2"));
     }
 }
