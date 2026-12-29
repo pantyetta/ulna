@@ -40,6 +40,18 @@ sudo systemctl enable --now ulna
 | 2083/tcp | [RadSec](radsec.md) |
 | `[health] listen` に書いたもの/tcp | [監視](monitoring.md)。外に出さない |
 
+## 一斉接続に備える
+
+停電の後などに要求が一気に届くと、ulnaが読む前にLinuxが捨てることがある。ulnaは4MBの受信バッファを求めるが、Linuxの上限が小さければ、そこまでしか使えない。NASが多いなら確かめる。
+
+```bash
+sysctl net.core.rmem_max      # 4194304より小さければ広げる
+echo 'net.core.rmem_max = 4194304' | sudo tee /etc/sysctl.d/90-ulna.conf
+sudo sysctl --system          # その後、ulnaを再起動する
+```
+
+コンテナでも、ホストの側で設定する。
+
 ## 設定を変える
 
 | | 確認 | 再読み込み |

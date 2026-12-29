@@ -23,7 +23,7 @@ ulnaは、信用できない相手や、判断できないときには**黙る**
 
 | `reason` | 原因と直し方 |
 |---|---|
-| (理由も出ない) | 届いていない。ファイアウォール、ポート、`server.listen` を確かめる。`sudo tcpdump -ni any udp port 1812` で見る |
+| (理由も出ない) | 届いていない。ファイアウォール、ポート、`server.listen` を確かめる。`sudo tcpdump -ni any udp port 1812` で見る。混んだときだけなら、`nstat -az UdpRcvbufErrors` が増えていないかを見て、[受信バッファ](install.md#一斉接続に備える) を広げる |
 | `unknown_client` | 送信元が `[[clients]]` にない。`peer=` のアドレスを登録する。NATやコンテナのネットワークで書き換わっていないかも見る |
 | `invalid_message_authenticator` | **共有シークレットが違う** |
 | `missing_message_authenticator` | 古いNAS。[対処](nas.md#message-authenticatorを送らない古い機器) |

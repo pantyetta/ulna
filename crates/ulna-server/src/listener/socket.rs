@@ -16,6 +16,11 @@ use nix::{
 use socket2::{Domain, Protocol, Type};
 use tokio::{io::Interest, net::UdpSocket};
 
+/// Holds the requests that arrive at once, such as when access points come back
+/// after a power failure. The usual 208 KiB are full after 100 to 300 of them,
+/// and the kernel drops the others. It gives no more than `net.core.rmem_max`.
+const RECEIVE_BUFFER: usize = 4 << 20;
+
 pub struct Socket {
     inner: UdpSocket,
 }
@@ -48,6 +53,7 @@ impl Socket {
         } else {
             setsockopt(&socket, sockopt::Ipv4PacketInfo, &true)?;
         }
+        socket.set_recv_buffer_size(RECEIVE_BUFFER)?;
         socket.bind(&address.into())?;
         Ok(Self {
             inner: UdpSocket::from_std(socket.into())?,
@@ -148,6 +154,25 @@ mod tests {
         server.send(b"pong", &peer).await.unwrap();
         let (_, from) = client.recv_from(&mut buffer).await.unwrap();
         assert_eq!(from, SocketAddr::from(([127, 0, 0, 2], port)));
+    }
+
+    #[tokio::test]
+    async fn a_burst_waits_until_it_is_read() {
+        const BURST: usize = 400;
+        let server = Socket::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        client.connect(server.local_addr().unwrap()).await.unwrap();
+        for _ in 0..BURST {
+            client.send(&[0; 100]).await.unwrap();
+        }
+        let mut buffer = [0; 100];
+        let read = async {
+            for _ in 0..BURST {
+                server.recv(&mut buffer).await.unwrap();
+            }
+        };
+        let limit = std::time::Duration::from_secs(5);
+        tokio::time::timeout(limit, read).await.unwrap();
     }
 
     #[tokio::test]
