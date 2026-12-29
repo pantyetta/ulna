@@ -3,11 +3,13 @@
 
 mod credential;
 mod decision;
+mod login;
 mod password;
 mod store;
 
 pub use credential::{Credential, CredentialError};
 pub use decision::{Decision, Method, Outcome, Reason, ReplyAttributes};
+pub use login::{Login, Proof};
 pub use password::{PasswordAuthenticator, hash_password};
 pub use store::{CredentialStore, StaticStore, StoreError};
 use ulna_proto::{Attributes, Authenticator};

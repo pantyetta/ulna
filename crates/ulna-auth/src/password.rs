@@ -1,15 +1,15 @@
-//! Requests that carry a password: chooses between PAP and CHAP.
+//! Checking passwords (design 0003).
 
 mod chap;
 mod hash;
 mod pap;
-
-use ulna_proto::AttributeType;
+mod request;
 
 use self::hash::HashChecker;
 pub use self::hash::hash_password;
 use crate::{
-    AccessRequest, CredentialStore, Decision, Method, Outcome, Reason, ReplyAttributes, StoreError,
+    AccessRequest, CredentialStore, Decision, Login, Outcome, Proof, Reason, ReplyAttributes,
+    StoreError,
 };
 
 #[derive(Debug)]
@@ -31,25 +31,16 @@ impl PasswordAuthenticator {
         }
     }
 
+    /// Decides a request that carries a password in its own attributes.
     pub async fn authenticate<S: CredentialStore>(
         &self,
         store: &S,
         request: &AccessRequest<'_>,
     ) -> Result<Decision, StoreError> {
-        let attributes = &request.attributes;
-        let mut pap = attributes.all(AttributeType::USER_PASSWORD);
-        let mut chap = attributes.all(AttributeType::CHAP_PASSWORD);
-        let (method, reason) = match (pap.next(), chap.next()) {
-            _ if pap.next().is_some() || chap.next().is_some() => {
-                (Method::None, Reason::AmbiguousCredentials)
-            }
-            (Some(_), Some(_)) => (Method::None, Reason::AmbiguousCredentials),
-            (None, None) => (Method::None, Reason::NoCredentials),
-            (Some(hidden), None) => (
-                Method::Pap,
-                pap::check(&self.hashes, store, request, hidden).await?,
-            ),
-            (None, Some(response)) => (Method::Chap, chap::check(store, request, response).await?),
+        let (method, login) = request::login(request);
+        let reason = match login {
+            Ok(login) => self.check(store, &login).await?,
+            Err(reason) => reason,
         };
         Ok(match reason {
             Reason::Ok => Decision {
@@ -61,5 +52,23 @@ impl PasswordAuthenticator {
             },
             _ => Decision::reject(method, reason),
         })
+    }
+
+    /// [`Reason::Ok`] only if the login is right.
+    pub async fn check<S: CredentialStore>(
+        &self,
+        store: &S,
+        login: &Login,
+    ) -> Result<Reason, StoreError> {
+        match &login.proof {
+            Proof::Password(password) => {
+                pap::check(&self.hashes, store, &login.user, password).await
+            }
+            Proof::Challenge {
+                identifier,
+                challenge,
+                response,
+            } => chap::check(store, &login.user, *identifier, challenge, response).await,
+        }
     }
 }

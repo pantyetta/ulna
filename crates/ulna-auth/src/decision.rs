@@ -19,7 +19,7 @@ pub struct Decision {
     pub method: Method,
     /// For operators only, never sent to the client.
     pub reason: Reason,
-    /// Who was authenticated, where that differs from User-Name.
+    /// Who it was, where that is known better than from User-Name.
     pub identity: Option<String>,
     /// More about the reason, for the log.
     pub detail: Option<String>,
@@ -46,6 +46,11 @@ pub enum Method {
     Chap,
     Eap,
     EapTls,
+    /// The method inside the tunnel is not known yet.
+    EapTtls,
+    EapTtlsPap,
+    EapTtlsChap,
+    EapTtlsMd5,
 }
 
 impl Method {
@@ -57,6 +62,10 @@ impl Method {
             Self::Chap => "chap",
             Self::Eap => "eap",
             Self::EapTls => "eap-tls",
+            Self::EapTtls => "eap-ttls",
+            Self::EapTtlsPap => "eap-ttls/pap",
+            Self::EapTtlsChap => "eap-ttls/chap",
+            Self::EapTtlsMd5 => "eap-ttls/md5",
         }
     }
 }
