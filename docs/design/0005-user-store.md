@@ -17,7 +17,9 @@ ulnaは、次の名前の関係(テーブルかビュー)だけを読む。
 |---|---|---|
 | `ulna_users` | `name` | 送られてくるユーザー名。大文字と小文字を区別する |
 | | `password_hash`、`nt_hash`、`password` | どれか1つだけに値を入れ、残りはNULL |
+| | `vlan` | VLAN番号。NULLなら割り当てない([0013](0013-vlan.md)) |
 | `ulna_devices` | `mac` | `00:11:22:aa:bb:cc` の形の小文字の文字列 |
+| | `vlan` | 同上 |
 
 新しく作る場合は `ulna database migrate` を使う([0011](0011-migrations.md))。列は自由に足してよい。
 
@@ -25,7 +27,8 @@ ulnaは、次の名前の関係(テーブルかビュー)だけを読む。
 
 ```sql
 CREATE VIEW ulna_users AS
-SELECT login AS name, argon2 AS password_hash, NULL::text AS nt_hash, NULL::text AS password
+SELECT login AS name, argon2 AS password_hash, NULL::text AS nt_hash, NULL::text AS password,
+       NULL::integer AS vlan
 FROM employees WHERE retired_at IS NULL;
 ```
 
@@ -50,7 +53,7 @@ URLの例: `postgres://ulna:password@db.example.com/radius?sslmode=verify-full`
 |---|---|
 | DBにつながらない、`timeout_ms` を過ぎた、表や権限がない | **応答しない**。NASが別のRADIUSサーバーに切り替えられる(0002)。`user_store_failed` を数える |
 | 起動時にDBが落ちている | 起動はする。エラーを記録し、つながり次第、認証できる |
-| 行の中身がおかしい(値が2つ、壊れたハッシュ、同じ名前が2行) | そのユーザーだけ**拒否**する。`invalid_user_entry` |
+| 行の中身がおかしい(値が2つ、壊れたハッシュ、同じ名前が2行) | そのユーザーだけ**拒否**する。`invalid_entry` |
 | 名前がUTF-8でない、NULを含む | DBに聞かず `unknown_user` |
 
 行の異常で無応答にすると、1人分の間違いでNASがサーバー全体を故障とみなす。
