@@ -27,6 +27,7 @@ pub struct Metrics {
     inflight: UpDownCounter<i64>,
     request_duration: Histogram<f64>,
     auth_duration: Histogram<f64>,
+    eap_sessions: UpDownCounter<i64>,
 }
 
 impl Metrics {
@@ -57,6 +58,10 @@ impl Metrics {
             inflight: meter
                 .i64_up_down_counter(metric::SERVER_INFLIGHT)
                 .with_description("Requests being processed")
+                .build(),
+            eap_sessions: meter
+                .i64_up_down_counter(metric::EAP_SESSIONS)
+                .with_description("EAP conversations waiting for the peer")
                 .build(),
             auth_duration: meter
                 .f64_histogram(metric::AUTH_DURATION)
@@ -115,6 +120,10 @@ impl Metrics {
             1,
             &[label("client", client), KeyValue::new("action", action)],
         );
+    }
+
+    pub fn eap_sessions(&self, change: i64) {
+        self.eap_sessions.add(change, &[]);
     }
 
     pub fn inflight(&self, change: i64) {

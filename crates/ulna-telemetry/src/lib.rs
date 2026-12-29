@@ -3,6 +3,7 @@
 
 pub mod metrics;
 pub mod names;
+pub mod trace;
 
 use std::{io::IsTerminal, time::Duration};
 
