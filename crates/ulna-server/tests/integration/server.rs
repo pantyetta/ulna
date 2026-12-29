@@ -80,5 +80,9 @@ impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if std::thread::panicking() {
+            let rest: Vec<_> = self.lines.iter().collect();
+            eprintln!("ulna said:\n{}{}", self.seen, rest.join("\n"));
+        }
     }
 }
