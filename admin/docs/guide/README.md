@@ -110,7 +110,7 @@ DELETE FROM actions WHERE at < now() - interval '1 year';
 | `/live` | 動いていれば200 |
 | `/ready` | 自分のDBと `ulna-api` が使えれば200。だめなら503で、どちらかが分かる |
 
-`[telemetry]` の `otlp_endpoint` で、トレース、メトリクス、ログをOpenTelemetryで送る。`ulna-api` まで1本のトレースになる。
+`[telemetry]` の `otlp_endpoint` で、トレース、メトリクス、ログをOpenTelemetryで送る。`ulna-api` まで1本のトレースになる。受ける側の例は [ようすを見る](observability.md)。
 
 ## 更新する
 

@@ -1,0 +1,834 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "overview",
+    "project": "ulna"
+  },
+  "spec": {
+    "display": {
+      "name": "ulna"
+    },
+    "duration": "15m",
+    "refreshInterval": "10s",
+    "variables": [],
+    "panels": {
+      "ready": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Authentication",
+            "description": "If this stays Down, the database has a problem."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last-number",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "1",
+                    "result": {
+                      "value": "Ready",
+                      "color": "#00752f"
+                    }
+                  }
+                },
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "0",
+                    "result": {
+                      "value": "Down",
+                      "color": "#c8102e"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "min(radius_server_ready)",
+                    "minStep": "10s"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "accounting": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Accounting",
+            "description": "While Down, NASes get no answer to accounting. Authentication is not affected."
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last-number",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "mappings": [
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "1",
+                    "result": {
+                      "value": "Ready",
+                      "color": "#00752f"
+                    }
+                  }
+                },
+                {
+                  "kind": "Value",
+                  "spec": {
+                    "value": "0",
+                    "result": {
+                      "value": "Down",
+                      "color": "#c8102e"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "min(radius_accounting_ready)",
+                    "minStep": "10s"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "accepted": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Accepted (time range)"
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last-number",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "thresholds": {
+                "defaultColor": "#00752f"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum(increase(radius_auth_duration_seconds_count{result=\"accept\"}[$__range])) or vector(0)",
+                    "minStep": "10s"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "rejected": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Rejected (time range)"
+          },
+          "plugin": {
+            "kind": "StatChart",
+            "spec": {
+              "calculation": "last-number",
+              "format": {
+                "unit": "decimal",
+                "decimalPlaces": 0
+              },
+              "thresholds": {
+                "defaultColor": "#c8102e"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum(increase(radius_auth_duration_seconds_count{result=\"reject\"}[$__range])) or vector(0)",
+                    "minStep": "10s"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "results": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Results (per minute)",
+            "description": "A sudden rise of rejected: guessing of passwords, or passwords or certificates that expired together. Abandoned: often devices that do not trust the server certificate."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "yAxis": {
+                "min": 0,
+                "format": {
+                  "unit": "decimal",
+                  "shortValues": true
+                }
+              },
+              "visual": {
+                "lineWidth": 2,
+                "areaOpacity": 0.1
+              },
+              "querySettings": [
+                {
+                  "queryIndex": 0,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#00752f"
+                },
+                {
+                  "queryIndex": 1,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#c8102e"
+                },
+                {
+                  "queryIndex": 2,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#b25e00"
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum(increase(radius_auth_duration_seconds_count{result=\"accept\"}[1m]))",
+                    "minStep": "10s",
+                    "seriesNameFormat": "accepted"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum(increase(radius_auth_duration_seconds_count{result=\"reject\"}[1m]))",
+                    "minStep": "10s",
+                    "seriesNameFormat": "rejected"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum(increase(radius_auth_duration_seconds_count{result=\"abandoned\"}[1m]))",
+                    "minStep": "10s",
+                    "seriesNameFormat": "abandoned"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "duration": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Duration",
+            "description": "Includes the round trips to the device. Above 1 second, suspect the database or the CPU."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "yAxis": {
+                "min": 0,
+                "format": {
+                  "unit": "seconds"
+                }
+              },
+              "visual": {
+                "lineWidth": 2
+              },
+              "querySettings": [
+                {
+                  "queryIndex": 0,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#0b3fae"
+                },
+                {
+                  "queryIndex": 1,
+                  "colorMode": "fixed-single",
+                  "colorValue": "#b25e00"
+                }
+              ]
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "histogram_quantile(0.5, sum(increase(radius_auth_duration_seconds_bucket[5m])) by (le))",
+                    "minStep": "10s",
+                    "seriesNameFormat": "p50"
+                  }
+                }
+              }
+            },
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "histogram_quantile(0.95, sum(increase(radius_auth_duration_seconds_bucket[5m])) by (le))",
+                    "minStep": "10s",
+                    "seriesNameFormat": "p95"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "methods": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "By method (per minute)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "yAxis": {
+                "min": 0,
+                "format": {
+                  "unit": "decimal",
+                  "shortValues": true
+                }
+              },
+              "visual": {
+                "lineWidth": 2
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum(increase(radius_auth_duration_seconds_count[1m])) by (method)",
+                    "minStep": "10s",
+                    "seriesNameFormat": "{{method}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "clients": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Requests by NAS (per minute)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "yAxis": {
+                "min": 0,
+                "format": {
+                  "unit": "decimal",
+                  "shortValues": true
+                }
+              },
+              "visual": {
+                "lineWidth": 2
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum(increase(radius_server_requests_total[1m])) by (client)",
+                    "minStep": "10s",
+                    "seriesNameFormat": "{{client}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "discards": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Discarded requests (per minute)",
+            "description": "By reason. Normally empty."
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "yAxis": {
+                "min": 0,
+                "format": {
+                  "unit": "decimal",
+                  "shortValues": true
+                }
+              },
+              "visual": {
+                "lineWidth": 2
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum(increase(radius_server_discards_total[1m])) by (reason)",
+                    "minStep": "10s",
+                    "seriesNameFormat": "{{reason}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "http": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Management requests (per minute)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {
+              "legend": {
+                "position": "bottom",
+                "mode": "list"
+              },
+              "yAxis": {
+                "min": 0,
+                "format": {
+                  "unit": "decimal",
+                  "shortValues": true
+                }
+              },
+              "visual": {
+                "lineWidth": 2
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum(increase(http_server_request_duration_seconds_count[1m])) by (service_name, http_response_status_code)",
+                    "minStep": "10s",
+                    "seriesNameFormat": "{{service_name}} {{http_response_status_code}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "authlog": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Authentication log",
+            "description": "Open a line to see all fields and the trace ID."
+          },
+          "plugin": {
+            "kind": "LogsTable",
+            "spec": {
+              "showTime": true,
+              "enableDetails": true,
+              "allowWrap": true
+            }
+          },
+          "queries": [
+            {
+              "kind": "LogQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "VictoriaLogsLogQuery",
+                  "spec": {
+                    "query": "service.name:ulna authentication | format \"<result>  <client>  <method>  <reason>\" as _msg"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "adminlog": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Administrator actions"
+          },
+          "plugin": {
+            "kind": "LogsTable",
+            "spec": {
+              "showTime": true,
+              "enableDetails": true,
+              "allowWrap": true
+            }
+          },
+          "queries": [
+            {
+              "kind": "LogQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "VictoriaLogsLogQuery",
+                  "spec": {
+                    "query": "service.name:ulna-admin action:* | format \"<administrator>  <action>  <kind>  <name>  <result>\" as _msg"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "authtraces": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Authentication traces",
+            "description": "Click a name to see where the time went."
+          },
+          "plugin": {
+            "kind": "TraceTable",
+            "spec": {
+              "links": {
+                "trace": "/projects/ulna/dashboards/trace?var-id=${traceId}"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TraceQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "JaegerTraceQuery",
+                  "spec": {
+                    "service": "ulna",
+                    "limit": 50
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "admintraces": {
+        "kind": "Panel",
+        "spec": {
+          "display": {
+            "name": "Management traces",
+            "description": "Click a name to see where the time went."
+          },
+          "plugin": {
+            "kind": "TraceTable",
+            "spec": {
+              "links": {
+                "trace": "/projects/ulna/dashboards/trace?var-id=${traceId}"
+              }
+            }
+          },
+          "queries": [
+            {
+              "kind": "TraceQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "JaegerTraceQuery",
+                  "spec": {
+                    "service": "ulna-admin",
+                    "limit": 50
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Now",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 6,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/ready"
+              }
+            },
+            {
+              "x": 6,
+              "y": 0,
+              "width": 6,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/accounting"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 6,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/accepted"
+              }
+            },
+            {
+              "x": 18,
+              "y": 0,
+              "width": 6,
+              "height": 5,
+              "content": {
+                "$ref": "#/spec/panels/rejected"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Authentication",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 9,
+              "content": {
+                "$ref": "#/spec/panels/results"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 9,
+              "content": {
+                "$ref": "#/spec/panels/duration"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Breakdown",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 6,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/methods"
+              }
+            },
+            {
+              "x": 6,
+              "y": 0,
+              "width": 6,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/clients"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 6,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/discards"
+              }
+            },
+            {
+              "x": 18,
+              "y": 0,
+              "width": 6,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/http"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Logs",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 10,
+              "content": {
+                "$ref": "#/spec/panels/authlog"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 10,
+              "content": {
+                "$ref": "#/spec/panels/adminlog"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "kind": "Grid",
+        "spec": {
+          "display": {
+            "title": "Traces",
+            "collapse": {
+              "open": true
+            }
+          },
+          "items": [
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 12,
+              "content": {
+                "$ref": "#/spec/panels/authtraces"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 12,
+              "content": {
+                "$ref": "#/spec/panels/admintraces"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
