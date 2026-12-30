@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then systemctl daemon-reload; fi
+if [ "$1" = purge ]; then
+  # Not when removed: installed again, what was disabled stays disabled.
+  systemctl disable --quiet ulna-setup.timer ulna-setup.service ulna-admin ulna-api ulna 2>/dev/null || true
+  echo "ulna: kept the databases radius and ulna-admin, /etc/ulna, /etc/ulna-api," \
+    "/etc/ulna-admin, /var/lib/ulna-setup and /var/backups/ulna"
+fi

@@ -1,0 +1,14 @@
+[Unit]
+Description=Set up ulna, its databases and its certificates
+Documentation=file:/usr/share/doc/ulna/README.md
+Wants=postgresql.service network-online.target
+After=postgresql.service network-online.target
+Before=ulna.service ulna-api.service ulna-admin.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ulna-setup
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

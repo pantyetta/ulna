@@ -1,0 +1,20 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+
+systemd-sysusers ulna.conf ulna-api.conf ulna-admin.conf
+services="ulna ulna-api ulna-admin"
+# Only the first time: later it is the administrator who decides.
+if [ -z "$2" ]; then
+  systemctl enable --quiet $services ulna-setup.service ulna-setup.timer
+fi
+# While an image is built nothing runs. Then the first start does the rest.
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  systemctl restart ulna-setup.service
+  for service in $services; do
+    if systemctl is-enabled --quiet "$service"; then systemctl restart "$service"; fi
+  done
+  if systemctl is-enabled --quiet ulna-setup.timer; then systemctl restart ulna-setup.timer; fi
+  ulna-setup status
+fi

@@ -1,0 +1,25 @@
+# Everything that can be set: /usr/share/doc/ulna/ulna.example.toml
+# After changes: systemctl reload ulna
+
+[server]
+listen = ["0.0.0.0:1812"]
+
+[database]
+url = "postgres://ulna@localhost/radius?host=/run/postgresql"
+clients_key_file = "secrets/clients-key"
+
+# Who was connected, from when to when. This is personal data: keep it only for
+# as long as you need it.
+[accounting]
+listen = ["0.0.0.0:1813"]
+keep_days = 180
+
+[eap]
+methods = ["ttls", "peap"]
+certificate_file = "eap.pem"
+private_key_file = "eap.key"
+
+[telemetry]
+log_filter = "info"
+# Where your monitoring takes OpenTelemetry (gRPC). Needs a restart.
+# otlp_endpoint = "https://collector.example.com:4317"

@@ -1,0 +1,6 @@
+# A Debian 13 with systemd, as in an LXC. What the package needs is there
+# already, so that the test needs no network, and what a switch and a PC use.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl eapoltest freeradius-utils openssl postgresql procps systemd && rm -rf /var/lib/apt/lists/*
+CMD ["/usr/lib/systemd/systemd"]

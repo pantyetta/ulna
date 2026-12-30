@@ -1,0 +1,21 @@
+# Everything that can be set: /usr/share/doc/ulna/ulna-admin.example.toml
+# After changes: systemctl restart ulna-admin
+
+[server]
+listen = "0.0.0.0:8443"
+# What browsers call it. Change it with `ulna-setup name`.
+public_url = "https://@NAME@:8443"
+certificate_file = "admin.pem"
+private_key_file = "admin.key"
+web_directory = "/usr/share/ulna-admin/web"
+
+[database]
+url = "postgres://ulna-admin@localhost/ulna-admin?host=/run/postgresql"
+
+[ulna_api]
+url = "http://127.0.0.1:8080"
+token_file = "secrets/ulna-api-token"
+
+[telemetry]
+log_filter = "info"
+# otlp_endpoint = "https://collector.example.com:4317"
