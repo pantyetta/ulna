@@ -1,0 +1,12 @@
+# The actions are pinned to commits, so that nobody can change them behind our
+# back. This proposes newer ones, a week after they came out.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
