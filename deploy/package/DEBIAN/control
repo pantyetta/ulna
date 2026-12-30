@@ -1,0 +1,11 @@
+Package: ulna
+Version: @VERSION@
+Architecture: @ARCHITECTURE@
+Maintainer: The ulna authors <ulna@localhost>
+Section: net
+Priority: optional
+Depends: libc6 (>= 2.41), libgcc-s1, openssl, postgresql, systemd
+Description: RADIUS server with its management pages, on one machine
+ The RADIUS server ulna, its management API ulna-api and its management
+ service ulna-admin, set up to work together with the PostgreSQL of the same
+ machine or container.

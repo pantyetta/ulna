@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew the certificates of ulna before they end
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

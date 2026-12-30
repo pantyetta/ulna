@@ -1,0 +1,11 @@
+[tasks.build]
+description = "Make the package from the images of ulna and ulna-admin"
+run = "scripts/build.sh"
+
+[tasks.lint]
+description = "Look for mistakes in the scripts"
+run = "podman run --rm -v \"$PWD:/mnt:ro\" docker.io/koalaman/shellcheck:v0.11.0 -S warning scripts/build.sh test/run.sh package/usr/sbin/ulna-setup package/DEBIAN/postinst package/DEBIAN/prerm package/DEBIAN/postrm"
+
+[tasks.test]
+description = "Install, use, restart, update and remove the package in a container"
+run = "test/run.sh"

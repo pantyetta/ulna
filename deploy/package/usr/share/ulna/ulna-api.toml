@@ -1,0 +1,17 @@
+# Everything that can be set: /usr/share/doc/ulna/ulna-api.example.toml
+# After changes: systemctl restart ulna-api
+
+[server]
+listen = "127.0.0.1:8080"
+
+[database]
+url = "postgres://ulna-api@localhost/radius?host=/run/postgresql"
+clients_key_file = "secrets/clients-key"
+
+[[tokens]]
+name = "ulna-admin"
+sha256 = "@TOKEN_SHA256@"
+
+[telemetry]
+log_filter = "info"
+# otlp_endpoint = "https://collector.example.com:4317"

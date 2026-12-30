@@ -1,0 +1,186 @@
+#!/bin/bash
+# Sets up ulna, ulna-api and ulna-admin on one machine. Runs when the package is
+# installed, at every start and once a day. It makes what is missing, and never
+# changes a configuration file that is there, except for `name`.
+set -euo pipefail
+umask 077
+
+share=/usr/share/ulna
+state=/var/lib/ulna-setup
+backups=/var/backups/ulna
+admin_config=/etc/ulna-admin/ulna-admin.toml
+
+usage() {
+  cat <<'USAGE'
+Usage: ulna-setup                       make what is missing, renew certificates
+       ulna-setup status                where the pages are and what is running
+       ulna-setup administrator NAME    let someone log in to the pages
+       ulna-setup name NAME             the name or IPv4 address that browsers use
+       ulna-setup ca                    print the CA certificate for devices
+USAGE
+}
+fail() { echo "ulna-setup: $*" >&2; exit 1; }
+
+# File from standard input, readable by one service. In one step, so that no
+# half of it is ever seen.
+put() { # group, file
+  local new
+  new=$(mktemp "$2.XXXXXX")
+  cat >"$new"
+  chown "root:$1" "$new"
+  chmod 640 "$new"
+  mv "$new" "$2"
+}
+
+name() { sed -nE 's|^public_url *= *"https://([^:/"]+).*|\1|p' "$admin_config"; }
+is_address() { [[ $1 =~ ^[0-9]+(\.[0-9]+){3}$ ]]; }
+
+configure() {
+  local service address
+  for service in ulna ulna-api ulna-admin; do
+    install -d -o root -g $service -m 750 /etc/$service /etc/$service/secrets
+  done
+  if [ ! -e /etc/ulna/secrets/clients-key ]; then
+    # Another key could not read the secrets that are in the database.
+    if [ -e /etc/ulna-api/secrets/clients-key ]; then
+      put ulna /etc/ulna/secrets/clients-key </etc/ulna-api/secrets/clients-key
+    else
+      openssl rand -base64 32 | put ulna /etc/ulna/secrets/clients-key
+    fi
+  fi
+  [ -e /etc/ulna-api/secrets/clients-key ] ||
+    put ulna-api /etc/ulna-api/secrets/clients-key </etc/ulna/secrets/clients-key
+  local token=/etc/ulna-admin/secrets/ulna-api-token
+  [ -e $token ] || echo "ulna_$(openssl rand -hex 32)" | put ulna-admin $token
+
+  [ -e /etc/ulna/ulna.toml ] || put ulna /etc/ulna/ulna.toml <$share/ulna.toml
+  [ -e /etc/ulna-api/ulna-api.toml ] ||
+    sed "s/@TOKEN_SHA256@/$(tr -d '\n' <$token | sha256sum | cut -d' ' -f1)/" $share/ulna-api.toml |
+    put ulna-api /etc/ulna-api/ulna-api.toml
+  if [ ! -e $admin_config ]; then
+    address=$(hostname -I | awk '{ for (i = 1; i <= NF; i++) if ($i !~ /:/) { print $i; exit } }')
+    address=${address:-$(hostname)}
+    sed "s/@NAME@/$address/" $share/ulna-admin.toml | put ulna-admin $admin_config
+  fi
+}
+
+as_postgres() { (cd / && runuser -u postgres -- "$@"); }
+
+databases() {
+  local version file database
+  for _ in $(seq 60); do as_postgres pg_isready -q && break; sleep 1; done
+  as_postgres pg_isready -q || fail "PostgreSQL does not answer"
+  as_postgres psql -qX -v ON_ERROR_STOP=1 -f $share/roles.sql
+
+  # A newer version may change the tables. Not the first time: they are empty.
+  version=$(dpkg-query -W -f '${Version}' ulna)
+  if [ -e $state/version ] && [ "$(cat $state/version)" != "$version" ]; then
+    install -d -m 700 $backups
+    for database in radius ulna-admin; do
+      file=$backups/$database-$(cat $state/version)-$(date +%Y%m%dT%H%M%S).dump
+      as_postgres pg_dump -Fc "$database" >"$file.part"
+      mv "$file.part" "$file"
+      # They hold personal data. The three newest are enough.
+      ls -1t $backups/$database-[0-9]*.dump | tail -n +4 | xargs -r rm --
+    done
+  fi
+  as_postgres ulna database migrate --url-file $share/migrate-url
+  as_postgres psql -qX -v ON_ERROR_STOP=1 -d radius -f $share/rights.sql
+  (cd / && runuser -u ulna-admin -- ulna-admin database migrate)
+  echo "$version" >$state/version
+}
+
+new=(openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -sha384 -nodes)
+
+authority() {
+  [ ! -e $state/ca.pem ] || return 0
+  "${new[@]}" -days 3650 -subj "/CN=ulna CA of $(hostname)" -addext keyUsage=critical,keyCertSign,cRLSign \
+    -keyout $state/ca.key -out $state/ca.new 2>/dev/null
+  mv $state/ca.new $state/ca.pem
+}
+
+ours() { openssl verify -CAfile $state/ca.pem -no_check_time "$1" >/dev/null 2>&1; }
+
+# Makes a certificate if there is none, or if one of ours ends within 30 days or
+# has another name. Leaves alone what the administrator put there. `renewed` says
+# which: called in a condition, it would go on after an error.
+certificate() { # service, file without extension, name
+  local file=/etc/$1/$2 kind=DNS option=-checkhost
+  renewed=
+  if is_address "$3"; then kind=IP option=-checkip; fi
+  if [ -e "$file.pem" ]; then
+    ours "$file.pem" || return 0
+    if openssl x509 -in "$file.pem" -noout -checkend $((30 * 86400)) >/dev/null &&
+      openssl x509 -in "$file.pem" -noout $option "$3" | grep -q 'does match'; then return 0; fi
+  fi
+  "${new[@]}" -days 397 -subj "/CN=$3" -addext "subjectAltName=$kind:$3" \
+    -addext basicConstraints=critical,CA:FALSE -addext extendedKeyUsage=serverAuth \
+    -CA $state/ca.pem -CAkey $state/ca.key -keyout $state/leaf.key -out $state/leaf.pem 2>/dev/null
+  put "$1" "$file.key" <$state/leaf.key
+  put "$1" "$file.pem" <$state/leaf.pem
+  rm $state/leaf.key $state/leaf.pem
+  renewed=1
+}
+
+certificates() {
+  local called device_name renewed
+  authority
+  called=$(name)
+  [ -n "$called" ] || fail "no https public_url in $admin_config"
+  # Devices compare this with a name, never with an address.
+  device_name=$called
+  if is_address "$called"; then device_name=$(hostname); fi
+  # Not started by us if they do not run: at the start systemd does that. Nor do
+  # we wait: they come after ulna-setup.service, so that would be forever.
+  certificate ulna eap "$device_name"
+  if [ -n "$renewed" ] && systemctl is-active --quiet ulna; then
+    systemctl --no-block reload ulna
+  fi
+  certificate ulna-admin admin "$called"
+  if [ -n "$renewed" ] && systemctl is-active --quiet ulna-admin; then
+    systemctl --no-block restart ulna-admin
+  fi
+}
+
+status() {
+  local service
+  echo "pages:        https://$(name):8443"
+  for service in postgresql ulna ulna-api ulna-admin; do
+    printf '%-13s %s\n' "$service:" "$(systemctl is-active $service || true)"
+  done
+  if [ -z "$(cd / && runuser -u ulna-admin -- ulna-admin administrator list)" ]; then
+    echo "Nobody can log in yet. Next: ulna-setup administrator NAME"
+  fi
+}
+
+[ "$(id -u)" = 0 ] || fail "only for root"
+install -d -m 700 $state
+exec 9>$state/lock
+case ${1:-} in
+  '')
+    flock 9
+    configure
+    databases
+    certificates
+    ;;
+  status) status ;;
+  administrator)
+    [ $# = 2 ] || { usage >&2; exit 2; }
+    cd /
+    exec 9>&-
+    exec runuser -u ulna-admin -- ulna-admin administrator add "$2"
+    ;;
+  name)
+    [ $# = 2 ] || { usage >&2; exit 2; }
+    [[ $2 =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || fail "not a name or an IPv4 address: $2"
+    [ -n "$(name)" ] || fail "no https public_url in $admin_config"
+    flock 9
+    sed -E "s|^(public_url *= *\"https://)[^:/\"]+|\1$2|" $admin_config | put ulna-admin $admin_config
+    certificates
+    systemctl restart ulna-admin
+    status
+    ;;
+  ca) cat $state/ca.pem ;;
+  -h | --help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac
