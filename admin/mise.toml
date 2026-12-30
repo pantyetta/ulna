@@ -1,0 +1,121 @@
+# Rust itself is managed by rustup through rust-toolchain.toml. Do not add
+# `rust` here: the version would then be defined in two places.
+[tools]
+cargo-deny = "0.22.3"
+node = "26.15.1" # only to build and test the pages
+
+[tasks.toolchain]
+description = "Install the Rust toolchain once, before tasks run in parallel"
+hide = true
+run = "rustup show active-toolchain || rustup toolchain install"
+
+[tasks.install]
+description = "Install what web/package-lock.json says"
+hide = true
+dir = "web"
+run = "npm ci --no-fund --no-audit"
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json"]
+
+[tasks.fmt]
+description = "Format the code"
+depends = ["toolchain", "install"]
+run = ["cargo fmt --all", "cd web && npx prettier --write ."]
+
+[tasks.fmt-check]
+description = "Check formatting"
+depends = ["toolchain", "install"]
+run = ["cargo fmt --all --check", "cd web && npx prettier --check ."]
+
+[tasks.lint]
+description = "Run clippy, treating warnings as errors"
+depends = ["toolchain"]
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+[tasks.types]
+description = "Check the types of the pages"
+depends = ["install"]
+dir = "web"
+run = "npx svelte-kit sync && npx svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+
+[tasks.test-server]
+description = "Run the tests of the server that need nothing else"
+depends = ["toolchain"]
+run = "cargo test --workspace --locked"
+
+[tasks.test-web]
+description = "Run the tests of the pages that need nothing else"
+depends = ["install"]
+dir = "web"
+run = "node --test 'src/**/*.test.ts'"
+
+[tasks.deny]
+description = "Check dependency licenses, advisories and sources"
+depends = ["toolchain"]
+run = "cargo deny check"
+
+[tasks.audit]
+description = "Look for known vulnerabilities in what builds the pages"
+depends = ["install"]
+dir = "web"
+run = "npm audit"
+
+[tasks.licenses]
+description = "Write THIRD-PARTY-LICENSES anew, after dependencies changed"
+depends = ["toolchain"]
+run = "scripts/third-party-licenses.py"
+
+[tasks.licenses-check]
+description = "Check that THIRD-PARTY-LICENSES is up to date"
+depends = ["toolchain"]
+run = "scripts/third-party-licenses.py --check"
+
+[tasks.check]
+description = "Everything that needs no containers"
+depends = [
+  "fmt-check",
+  "lint",
+  "types",
+  "test-server",
+  "test-web",
+  "deny",
+  "audit",
+  "licenses-check",
+]
+
+[tasks.build-web]
+description = "Build the pages into web/build/"
+depends = ["install"]
+dir = "web"
+run = "npx vite build"
+
+[tasks.dev-web]
+description = "Serve the pages while working on them; ULNA_ADMIN_URL is where the server is"
+depends = ["install"]
+dir = "web"
+run = "npx vite dev"
+
+[tasks.image]
+description = "Build the container image as localhost/ulna-admin:test"
+run = "podman build -q -f packaging/container/Containerfile -t localhost/ulna-admin:test ."
+
+[tasks.test-system]
+description = "Use the image with a browser, a real ulna-api and PostgreSQL in containers"
+depends = ["install", "image"]
+run = "test/system.sh"
+
+[tasks.test-packaging]
+description = "Test the container image and the systemd unit"
+depends = ["image"]
+run = [
+  "podman build -q -f packaging/test/Containerfile.systemd -t localhost/ulna-admin-systemd:test .",
+  { tasks = ["test-container", "test-systemd"] },
+]
+
+[tasks.test-container]
+hide = true
+run = "packaging/test/run.sh container"
+
+[tasks.test-systemd]
+hide = true
+run = "packaging/test/run.sh systemd"

@@ -1,0 +1,11 @@
+[workspace]
+resolver = "3"
+members = ["server"]
+
+# Password hashing is unusably slow without optimisation.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ulna 見た目の見本</title>
+<style>
+:root{color-scheme:light dark;--text:light-dark(#111,#f2f2f2);--page:light-dark(#fff,#111);--quiet:light-dark(#4a4a4a,#b8b8b8);--line:light-dark(#767676,#8a8a8a);--rule:light-dark(#c4c4c4,#444);--accent:light-dark(#0b3fae,#8ab4ff);--on:#fff;--accent-fill:light-dark(#0b3fae,#1f5fe0);--danger-fill:light-dark(#b00020,#c8102e);--good-fill:light-dark(#00602b,#00752f);--danger:light-dark(#b00020,#ff8a80);font:15px/1.6 system-ui,sans-serif;color:var(--text);background:var(--page)}
+*{box-sizing:border-box}body{margin:0;display:grid;grid-template-columns:200px minmax(0,1fr);min-height:100vh}
+nav{background:#111;color:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 0}
+nav b{font-size:20px;padding:0 16px 16px}nav a{color:#fff;text-decoration:none;padding:8px 16px}nav a:hover{text-decoration:underline}
+nav a[aria-current]{background:#fff;color:#111;font-weight:700}nav button{margin:auto 16px 0;color:#fff;border-color:#fff}
+main{padding:24px 32px;max-width:1080px}section+section{margin-top:56px}
+h1{font-size:22px;line-height:1.3;margin:0}.head{display:flex;flex-wrap:wrap;align-items:end;gap:16px;margin-bottom:16px}.head h1{margin-right:auto}
+a{color:var(--accent)}button{border-radius:4px;font:inherit;font-weight:700;padding:5px 16px;border:1px solid var(--text);background:transparent;color:var(--text);cursor:pointer}
+button.main{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on)}button.danger{border-color:var(--danger);color:var(--danger)}button.sure{background:var(--danger-fill);border-color:var(--danger-fill);color:var(--on)}
+input,select,button{height:36px}input,select{border-radius:4px;font:inherit;padding:5px 8px;border:1px solid var(--line);background:var(--page);color:inherit;width:100%}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.find{display:flex;align-items:end}.find label{font-size:13px}.find input{border-radius:4px 0 0 4px}.find button{border-radius:0 4px 4px 0;border-left:0;border-color:var(--line)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 16px 5px 0;height:36px;border-bottom:1px solid var(--rule);white-space:nowrap}
+thead th{font-size:13px;color:var(--quiet);border-bottom:2px solid var(--text)}code,.mono{font-family:ui-monospace,monospace;font-size:14px}
+.next{text-align:right}.bar{border-radius:4px;padding:8px 16px;margin:0 0 16px;font-weight:700;color:var(--on);background:var(--good-fill)}.bar.bad{background:var(--danger-fill)}
+.row{display:grid;grid-template-columns:180px minmax(0,420px);gap:0 24px;padding:12px 0;border-bottom:1px solid var(--rule)}.row>span{font-weight:700;padding-top:5px}.row small{color:var(--quiet);font-size:13px;display:block;margin-top:4px}
+.row input[type=checkbox]{appearance:auto;width:18px;height:18px;margin:8px 8px 0 0;vertical-align:-3px;accent-color:var(--accent)}section>form>.main{margin-top:16px}
+.remove{margin-top:40px}dialog{color:inherit;background:light-dark(#fff,#1c1c1c);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px rgb(0 0 0/.35);padding:24px;max-width:440px}dialog::backdrop{background:rgb(0 0 0/.5)}dialog h2{font-size:18px;margin:0 0 8px}dialog p{margin:0 0 24px}dialog div{display:flex;justify-content:flex-end;gap:8px}
+@media(max-width:760px){body{display:block}nav{flex-flow:row wrap;padding:8px}nav b{width:100%;padding:0 8px 4px}nav a{padding:4px 8px}nav button{margin:0 0 0 auto}main{padding:16px}.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<nav aria-label="メニュー"><b>ulna</b><a href="#" aria-current="page">ユーザー</a><a href="#">端末</a><a href="#">NAS(RADIUS)</a><a href="#">NAS(RadSec)</a><a href="#">接続</a><a href="#">操作の記録</a><button>ログアウト</button></nav>
+<main>
+<section>
+<p class="bar">追加しました。</p>
+<div class="head"><h1>ユーザー</h1><div class="find"><label>名前(完全一致)<input /></label><button>開く</button></div><button class="main">追加</button></div>
+<div class="scroll"><table><thead><tr><th>名前</th><th>パスワードの形</th><th>VLAN</th></tr></thead><tbody>
+<tr><th scope="row"><a href="#">alice</a></th><td>Argon2</td><td>10</td></tr><tr><th><a href="#">bob</a></th><td>NTハッシュ</td><td>指定なし</td></tr><tr><th><a href="#">山田 太郎</a></th><td>Argon2</td><td>20</td></tr></tbody></table></div>
+<p class="next"><a href="#">次へ</a></p>
+</section>
+<section>
+<p class="bar bad" role="alert">同じアドレスのNASが、すでにあります。</p>
+<div class="head"><h1>switch-1</h1><a href="#">接続の履歴</a></div>
+<form onsubmit="return false">
+<label class="row"><span>アドレス</span><div><input class="mono" value="192.0.2.10/32" /><small>192.0.2.0/24のような範囲でも書けます。</small></div></label>
+<div class="row"><span>共有シークレット</span><div><input type="password" aria-label="共有シークレット" /><small>空なら変えません。</small><button style="margin-top:8px">安全なものを作る</button></div></div>
+<div class="row"><span>許すこと</span><div><label><input type="checkbox" checked />MAC認証</label><br /><label><input type="checkbox" checked />死活確認に答える</label></div></div>
+<button class="main">変更する</button>
+</form>
+<div class="remove"><button class="danger" onclick="ask.showModal()">削除する</button></div>
+<dialog id="ask" aria-labelledby="q"><h2 id="q">switch-1を削除しますか?</h2><p>このNASからの認証が、すべて通らなくなります。</p><form method="dialog"><div><button autofocus>やめる</button><button class="sure">削除する</button></div></form></dialog>
+</section>
+</main>
+</body>
+</html>

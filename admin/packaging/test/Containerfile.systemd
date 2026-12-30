@@ -1,0 +1,10 @@
+# Runs the systemd unit under a real systemd, isolated from the host.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends procps systemd && rm -rf /var/lib/apt/lists/*
+COPY --from=localhost/ulna-admin:test /usr/local/bin/ulna-admin /usr/local/bin/ulna-admin
+COPY --from=localhost/ulna-admin:test /usr/share/ulna-admin /usr/share/ulna-admin
+COPY packaging/systemd/ulna-admin.sysusers /usr/lib/sysusers.d/ulna-admin.conf
+COPY packaging/systemd/ulna-admin.service /etc/systemd/system/
+RUN systemd-sysusers && \
+    install -d -o root -g ulna-admin -m 0750 /etc/ulna-admin && systemctl enable ulna-admin
+CMD ["/usr/lib/systemd/systemd"]

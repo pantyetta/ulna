@@ -1,0 +1,41 @@
+# Takes what ulna, ulna-api and ulna-admin send (OTLP), and hands it to
+# VictoriaMetrics, VictoriaLogs and VictoriaTraces as it came. One place to add
+# filters, more receivers or, with several hosts, a buffer on disk.
+# Has no TLS and no password: only for one computer. See docs/guide/observability.md.
+
+sources:
+  ulna:
+    type: opentelemetry
+    grpc:
+      address: 127.0.0.1:4317
+    http:
+      address: 127.0.0.1:4318
+    decoding:
+      codec: otlp
+
+sinks:
+  metrics:
+    type: opentelemetry
+    inputs: [ulna.metrics]
+    protocol: http
+    uri: http://127.0.0.1:8428/opentelemetry/v1/metrics
+    encoding:
+      codec: otlp
+  logs:
+    type: opentelemetry
+    inputs: [ulna.logs]
+    protocol: http
+    uri: http://127.0.0.1:9428/insert/opentelemetry/v1/logs
+    encoding:
+      codec: otlp
+    request:
+      headers:
+        # What tells one series of logs from another.
+        VL-Stream-Fields: service.name
+  traces:
+    type: opentelemetry
+    inputs: [ulna.traces]
+    protocol: http
+    uri: http://127.0.0.1:10428/insert/opentelemetry/v1/traces
+    encoding:
+      codec: otlp
