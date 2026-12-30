@@ -1,0 +1,35 @@
+# Grafana asks them itself, so browsers need to reach only Grafana.
+apiVersion: 1
+datasources:
+  - name: Metrics
+    uid: metrics
+    type: prometheus
+    url: http://127.0.0.1:8428
+    isDefault: true
+    jsonData:
+      timeInterval: 10s
+  - name: Logs
+    uid: logs
+    type: victoriametrics-logs-datasource
+    url: http://127.0.0.1:9428
+    jsonData:
+      # From a line of the log to its trace.
+      derivedFields:
+        - name: Trace
+          matcherType: label
+          matcherRegex: trace_id
+          datasourceUid: traces
+          url: $${__value.raw}
+          urlDisplayLabel: Open the trace
+  - name: Traces
+    uid: traces
+    type: jaeger
+    url: http://127.0.0.1:10428/select/jaeger
+    jsonData:
+      # And back.
+      tracesToLogsV2:
+        datasourceUid: logs
+        spanStartTimeShift: -1m
+        spanEndTimeShift: 1m
+        customQuery: true
+        query: trace_id:$${__trace.traceId}

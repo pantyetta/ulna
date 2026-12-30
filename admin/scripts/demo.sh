@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs ulna, ulna-api, ulna-admin and PostgreSQL on this computer, to look around,
-# with Vector, VictoriaMetrics, VictoriaLogs, VictoriaTraces and Perses to watch them.
+# with Vector, VictoriaMetrics, VictoriaLogs, VictoriaTraces and Grafana to watch them.
 # Only this computer can reach them. Stopping throws everything away.
 #
 #   scripts/demo.sh start
@@ -23,10 +23,10 @@ secret=demo-secret-for-this-computer
 db=postgres://postgres:demo@127.0.0.1:15432
 
 stop() {
-  podman rm -f -t 5 ulna-demo-{admin,api,radius,db,vector,metrics,logs,traces,perses} >/dev/null 2>&1 || true
+  podman rm -f -t 5 ulna-demo-{admin,api,radius,db,vector,metrics,logs,traces,grafana} >/dev/null 2>&1 || true
   rm -rf "$dir"
 }
-wait_for() { for _ in $(seq 100); do if "$@" >/dev/null 2>&1; then return; fi; sleep 0.2; done; echo "gave up: $*" >&2; return 1; }
+wait_for() { for _ in $(seq 300); do if "$@" >/dev/null 2>&1; then return; fi; sleep 0.2; done; echo "gave up: $*" >&2; return 1; }
 # Metrics every 10 seconds, not every minute: nobody wants to wait here.
 run() {
   podman run -d --name "$1" --network host --read-only --cap-drop all -v "$2:$3:ro" \
@@ -41,7 +41,7 @@ victoria() {
 }
 
 links() {
-  echo "dashboard: http://127.0.0.1:8090/projects/ulna/dashboards/overview"
+  echo "dashboard: http://127.0.0.1:8091/d/ulna-overview"
   echo "metrics:   http://127.0.0.1:8428/vmui/"
   echo "logs:      http://127.0.0.1:9428/select/vmui/"
   echo "traces:    http://127.0.0.1:10428/select/vmui/"
@@ -76,18 +76,24 @@ observe() {
   podman run -d --name ulna-demo-vector --network host --read-only --cap-drop all --tmpfs /var/lib/vector \
     -v "$PWD/config/observability/vector.yaml:/etc/vector/vector.yaml:ro" \
     docker.io/timberio/vector:0.64.0-distroless-static >/dev/null
-  # It unpacks its plugins when it starts.
-  podman run -d --name ulna-demo-perses --network host --read-only --cap-drop all \
-    --tmpfs /perses:mode=1777 --tmpfs /etc/perses/plugins:mode=1777 --tmpfs /tmp \
-    -v "$PWD/config/observability/perses/config.yaml:/etc/perses/config.yaml:ro" \
-    -v "$PWD/config/observability/perses/provisioning:/etc/perses/provisioning:ro" \
-    docker.io/persesdev/perses:v0.55.2 --config=/etc/perses/config.yaml --web.listen-address=127.0.0.1:8090 >/dev/null
-  wait_for curl -fsS http://127.0.0.1:8090/api/v1/projects/ulna/dashboards/overview
+  # Downloads the plugin for VictoriaLogs when it starts. Without a login, because
+  # only this computer can reach it.
+  podman run -d --name ulna-demo-grafana --network host --read-only --cap-drop all \
+    --tmpfs /var/lib/grafana:mode=1777 --tmpfs /tmp \
+    -e GF_SERVER_HTTP_ADDR=127.0.0.1 -e GF_SERVER_HTTP_PORT=8091 \
+    -e GF_AUTH_ANONYMOUS_ENABLED=true -e GF_AUTH_ANONYMOUS_ORG_ROLE=Admin -e GF_AUTH_DISABLE_LOGIN_FORM=true \
+    -e GF_ANALYTICS_REPORTING_ENABLED=false -e GF_ANALYTICS_CHECK_FOR_UPDATES=false \
+    -e GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES=false -e GF_NEWS_NEWS_FEED_ENABLED=false \
+    -e GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/provisioning/dashboards/overview.json \
+    -e GF_PLUGINS_PREINSTALL_SYNC=victoriametrics-logs-datasource@0.36.1 \
+    -v "$PWD/config/observability/grafana/provisioning:/etc/grafana/provisioning:ro" \
+    docker.io/grafana/grafana:13.4.1 >/dev/null
+  wait_for curl -fsS http://127.0.0.1:8091/api/dashboards/uid/ulna-overview
 }
 
 start() {
   if podman container exists ulna-demo-db; then echo "it runs already: scripts/demo.sh stop" >&2; exit 1; fi
-  trap 'echo "it did not start" >&2; for c in radius api admin vector perses; do podman logs --tail 5 ulna-demo-$c >&2 2>&1 || true; done; stop' ERR
+  trap 'echo "it did not start" >&2; for c in radius api admin vector grafana; do podman logs --tail 5 ulna-demo-$c >&2 2>&1 || true; done; stop' ERR
   mkdir -p "$dir"/{ulna,api,admin}
   podman run -d --name ulna-demo-db --network host --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=demo \
     docker.io/library/postgres:18 -c listen_addresses=127.0.0.1 -c port=15432 >/dev/null
