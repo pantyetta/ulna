@@ -7,6 +7,7 @@ mod mschapv2;
 mod nt_hash;
 mod pap;
 pub(crate) mod request;
+mod workspace;
 
 use self::hash::HashChecker;
 pub use self::{hash::hash_password, nt_hash::nt_hash, request::carries_password};
