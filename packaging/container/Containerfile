@@ -1,7 +1,15 @@
 # Build from the repository root:
 #   podman build -f packaging/container/Containerfile -t ulna .
 #   podman build -f packaging/container/Containerfile --target api -t ulna-api .
-# Two images, because ulna must not hold a program that changes the database.
+#   podman build -f packaging/container/Containerfile --target admin -t ulna-admin .
+# Not one image, because ulna must not hold a program that changes the database.
+
+FROM docker.io/library/node:26-slim AS web
+WORKDIR /src
+COPY web/package.json web/package-lock.json web/.npmrc ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-fund --no-audit
+COPY web .
+RUN npx vite build
 
 FROM docker.io/library/rust:1.101-slim-trixie AS build
 WORKDIR /src
@@ -10,8 +18,8 @@ COPY . .
 RUN rm rust-toolchain.toml
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p ulna-server -p ulna-api && \
-    cp target/release/ulna target/release/ulna-api / && \
+    cargo build --release --locked -p ulna-server -p ulna-api -p ulna-admin && \
+    cp target/release/ulna target/release/ulna-api target/release/ulna-admin / && \
     cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /
 
 # Same Debian release as the build stage, so the C library matches.
@@ -24,6 +32,14 @@ COPY --from=build /ulna-api /usr/local/bin/ulna-api
 EXPOSE 8080/tcp
 ENTRYPOINT ["/usr/local/bin/ulna-api"]
 CMD ["--config", "/etc/ulna-api/ulna-api.toml"]
+
+FROM base AS admin
+COPY --from=web /src/build /usr/share/ulna-admin/web
+COPY --from=build /ulna-admin /usr/local/bin/ulna-admin
+EXPOSE 3000/tcp
+ENTRYPOINT ["/usr/local/bin/ulna-admin"]
+# Arguments after the image, such as "database status", still find the file:
+# it is where the program looks by default.
 
 # The last one is the default.
 FROM base AS server

@@ -21,7 +21,7 @@ systemdに固有のAPI(`sd_notify` など)は使わない。このため、syste
 
 ## 3. テスト
 
-`packaging/test/run.sh` が両方に同じ手順を行う。
+`packaging/test/ulna.sh` が両方に同じ手順を行う。
 
 1. 起動して、`radclient` で合格と拒否を確認
 2. 設定を変えて再読み込みし、新しいユーザーで合格

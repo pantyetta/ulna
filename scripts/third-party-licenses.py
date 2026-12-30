@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Collects the licences of all that is linked into ulna and ulna-api.
+"""Collects the licences of all that is linked into ulna, ulna-api and ulna-admin.
 
 Usage: scripts/third-party-licenses.py [--check]
 
 Writes THIRD-PARTY-LICENSES, or only checks that it is up to date.
 The standard library is not in it: Rust brings share/doc/rust/COPYRIGHT-library.html.
+Neither is what the pages contain: their build writes licenses.md next to them.
 """
 
 import collections
@@ -17,7 +18,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "THIRD-PARTY-LICENSES"
-PROGRAMS = ["ulna-server", "ulna-api"]
+PROGRAMS = ["ulna-server", "ulna-api", "ulna-admin"]
 TARGETS = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 LICENSE_FILE = re.compile(r"(licen[cs]e|copying|notice|copyright|unlicense)", re.I)
 NOT_TEXT = {".rs", ".py", ".go", ".c", ".h", ".toml", ".json", ".html"}
@@ -78,7 +79,7 @@ def collect():
                 users[text].append(label)
 
     parts = [
-        "ulna and ulna-api contain the work of others, under the licences below.\n"
+        "ulna, ulna-api and ulna-admin contain the work of others, under the licences below.\n"
         "Written by scripts/third-party-licenses.py; do not edit.",
         "\n".join(f"{p['name']} {p['version']}: {p['license']}" for p in packages),
     ]

@@ -2,21 +2,36 @@
 # `rust` here: the version would then be defined in two places.
 [tools]
 cargo-deny = "0.22.3"
+node = "26.15.1" # only to build and test the pages
 
 [tasks.toolchain]
 description = "Install the Rust toolchain once, before tasks run in parallel"
 hide = true
 run = "rustup show active-toolchain || rustup toolchain install"
 
+[tasks.install]
+description = "Install what web/package-lock.json says"
+hide = true
+dir = "web"
+run = "npm ci --no-fund --no-audit"
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json"]
+
 [tasks.fmt]
 description = "Format the code"
-depends = ["toolchain"]
-run = "cargo fmt --all"
+depends = ["toolchain", "install"]
+run = ["cargo fmt --all", "cd web && npx prettier --write ."]
 
 [tasks.fmt-check]
 description = "Check formatting"
 depends = ["toolchain"]
 run = "cargo fmt --all --check"
+
+[tasks.fmt-check-web]
+description = "Check formatting of the pages"
+depends = ["install"]
+dir = "web"
+run = "npx prettier --check ."
 
 [tasks.lint]
 description = "Run clippy, treating warnings as errors"
@@ -27,6 +42,36 @@ run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
 description = "Run all tests"
 depends = ["toolchain"]
 run = "cargo test --workspace --locked"
+
+[tasks.types]
+description = "Check the types of the pages"
+depends = ["install"]
+dir = "web"
+run = "npx svelte-kit sync && npx svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+
+[tasks.test-web]
+description = "Run the tests of the pages that need nothing else"
+depends = ["install"]
+dir = "web"
+run = "node --test 'src/**/*.test.ts'"
+
+[tasks.audit]
+description = "Look for known vulnerabilities in what builds the pages"
+depends = ["install"]
+dir = "web"
+run = "npm audit"
+
+[tasks.build-web]
+description = "Build the pages into web/build/"
+depends = ["install"]
+dir = "web"
+run = "npx vite build"
+
+[tasks.dev-web]
+description = "Serve the pages while working on them; ULNA_ADMIN_URL is where the server is"
+depends = ["install"]
+dir = "web"
+run = "npx vite dev"
 
 [tasks.test-database]
 description = "Test ulna and ulna-api with PostgreSQL in a container"
@@ -64,8 +109,16 @@ depends = ["toolchain"]
 run = "scripts/third-party-licenses.py --check"
 
 [tasks.check]
-description = "Everything CI runs without containers"
+description = "Everything that needs no containers"
+depends = ["check-rust", "check-web"]
+
+[tasks.check-rust]
+description = "The part of it for the programs"
 depends = ["fmt-check", "lint", "test", "deny", "licenses-check"]
+
+[tasks.check-web]
+description = "The part of it for the pages"
+depends = ["fmt-check-web", "types", "test-web", "audit"]
 
 [tasks.run]
 description = "Run the server with the example configuration"
@@ -73,10 +126,11 @@ depends = ["toolchain"]
 run = "cargo run -p ulna-server -- --config config/ulna.example.toml"
 
 [tasks.image]
-description = "Build the container images as localhost/ulna:test and localhost/ulna-api:test"
+description = "Build the container images as localhost/{ulna,ulna-api,ulna-admin}:test"
 run = [
   "podman build -q -f packaging/container/Containerfile -t localhost/ulna:test .",
   "podman build -q -f packaging/container/Containerfile --target api -t localhost/ulna-api:test .",
+  "podman build -q -f packaging/container/Containerfile --target admin -t localhost/ulna-admin:test .",
 ]
 
 [tasks.test-packaging]
@@ -84,24 +138,51 @@ description = "Test the container images and the systemd units"
 depends = ["image"]
 run = [
   "podman build -q -f packaging/test/Containerfile.systemd -t localhost/ulna-systemd:test .",
-  { tasks = ["test-container", "test-systemd", "test-api-container", "test-api-systemd"] },
+  { tasks = ["test-container", "test-systemd", "test-api-container", "test-api-systemd", "test-admin-container", "test-admin-systemd"] },
 ]
 
 [tasks.test-container]
 hide = true
-run = "packaging/test/run.sh container"
+run = "packaging/test/ulna.sh container"
 
 [tasks.test-systemd]
 hide = true
-run = "packaging/test/run.sh systemd"
+run = "packaging/test/ulna.sh systemd"
 
 [tasks.test-api-container]
 hide = true
-run = "packaging/test/run-api.sh container"
+run = "packaging/test/ulna-api.sh container"
 
 [tasks.test-api-systemd]
 hide = true
-run = "packaging/test/run-api.sh systemd"
+run = "packaging/test/ulna-api.sh systemd"
+
+[tasks.test-admin-container]
+hide = true
+run = "packaging/test/ulna-admin.sh container"
+
+[tasks.test-admin-systemd]
+hide = true
+run = "packaging/test/ulna-admin.sh systemd"
+
+[tasks.test-system]
+description = "Use the management pages with a browser, a real ulna-api and PostgreSQL"
+depends = ["install", "image"]
+run = "scripts/test-system.sh"
+
+[tasks.deb]
+description = "Make the package for one machine, target/ulna_*.deb"
+depends = ["image"]
+run = "packaging/deb/build.sh"
+
+[tasks.test-deb]
+description = "Install, use, restart, update and remove the package in a container"
+depends = ["image"]
+run = "packaging/test/deb.sh"
+
+[tasks.lint-scripts]
+description = "Look for mistakes in the scripts"
+run = "podman run --rm -v \"$PWD:/mnt:ro\" docker.io/koalaman/shellcheck:v0.11.0 -S warning $(git ls-files '*.sh') packaging/deb/root/usr/sbin/ulna-setup packaging/deb/root/DEBIAN/p*"
 
 # Host packages. Install with `mise bootstrap packages apply` (needs sudo);
 # `mise install` skips them.

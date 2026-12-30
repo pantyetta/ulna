@@ -121,6 +121,7 @@ group=$(podman inspect -f '{{.State.CgroupPath}}' "$name")
 # The processes of PostgreSQL, and those that they start later.
 move_database() { # CPUs
   local pid
+  # shellcheck disable=SC2046 # one for each file
   for pid in $(cat "/sys/fs/cgroup$group/cgroup.procs" $(find "/sys/fs/cgroup$group" -mindepth 2 -name cgroup.procs)); do
     taskset -apc "$1" "$pid" >/dev/null 2>&1 || true
   done
