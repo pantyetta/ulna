@@ -3,8 +3,12 @@
 use axum::http::HeaderName;
 
 use crate::{
-    cookie::LoginCookie, password::Passwords, store::Store, telemetry::HttpMetrics,
-    ulna_api::UlnaApi, web::Web,
+    cookie::LoginCookie,
+    password::Passwords,
+    store::Store,
+    telemetry::{HttpMetrics, LoginMetrics},
+    ulna_api::UlnaApi,
+    web::Web,
 };
 
 pub struct App {
@@ -17,4 +21,5 @@ pub struct App {
     pub address_header: Option<HeaderName>,
     pub web: Option<Web>,
     pub metrics: HttpMetrics,
+    pub logins: LoginMetrics,
 }

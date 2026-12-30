@@ -71,6 +71,7 @@ async fn log_in(
     }
     if !app.store.may_try(&name, &network(&address)).await? {
         tracing::warn!(address, "refused a login: too many attempts");
+        app.logins.attempt("too_many");
         return Err(ApiError::TooManyLogins);
     }
     let administrator = app.store.administrator(&name).await?;
@@ -79,6 +80,7 @@ async fn log_in(
     let Some(administrator) = administrator.filter(|_| right) else {
         // Not the name: people type their password there by mistake.
         tracing::warn!(address, "refused a login: wrong name or password");
+        app.logins.attempt("wrong");
         return Err(ApiError::WrongLogin);
     };
 
@@ -102,7 +104,8 @@ async fn log_in(
             }
         }
     };
-    recorded(app, actor, subject("log_in", &name), work).await?;
+    recorded(Arc::clone(&app), actor, subject("log_in", &name), work).await?;
+    app.logins.attempt("accepted");
     let cookie = AppendHeaders([(header::SET_COOKIE, cookie)]);
     Ok((cookie, reply(StatusCode::OK, &json!({ "name": name }))).into_response())
 }

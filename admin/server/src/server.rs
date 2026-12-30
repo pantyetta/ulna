@@ -16,7 +16,7 @@ use crate::{
     password::Passwords,
     routes::router,
     store::Store,
-    telemetry::{self, HttpMetrics},
+    telemetry::{self, HttpMetrics, LoginMetrics},
     tls::Connections,
 };
 
@@ -51,6 +51,7 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
         address_header: config.address_header,
         web: config.web,
         metrics: HttpMetrics::new(),
+        logins: LoginMetrics::new(),
     });
     let service = router(app).into_make_service_with_connect_info::<Peer>();
     let (stop, mut stopping) = watch::channel(());

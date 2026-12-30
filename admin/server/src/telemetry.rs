@@ -3,11 +3,13 @@
 
 mod metrics;
 mod otlp;
+mod process;
+mod queries;
 pub mod trace;
 
 use std::{io::IsTerminal, time::Duration};
 
-use opentelemetry::{global, trace::TracerProvider as _};
+use opentelemetry::{global, metrics::MeterProvider as _, trace::TracerProvider as _};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::ExporterBuildError;
 use opentelemetry_sdk::error::OTelSdkError;
@@ -18,8 +20,11 @@ use tracing_subscriber::{
     util::{SubscriberInitExt, TryInitError},
 };
 
-pub use self::metrics::HttpMetrics;
-use self::otlp::{Providers, is_exporter_target, is_exposed};
+pub use self::metrics::{HttpMetrics, LoginMetrics};
+use self::{
+    otlp::{Providers, is_exporter_target, is_exposed},
+    queries::Queries,
+};
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -72,10 +77,18 @@ pub fn init(config: &Config) -> Result<Telemetry, InitError> {
                 *meta.level() <= tracing::Level::INFO && !is_exporter_target(meta.target())
             }))
     });
+    let meter = providers.as_ref().map(|p| p.meter.meter("ulna-admin"));
+    let queries = meter
+        .as_ref()
+        .map(|meter| Queries::new(meter).with_filter(filter_fn(Queries::measures)));
+    if let Some(meter) = &meter {
+        process::observe(meter);
+    }
     tracing_subscriber::registry()
         .with(stderr)
         .with(logs)
         .with(traces)
+        .with(queries)
         .try_init()?;
 
     if endpoint.is_some_and(is_exposed) {

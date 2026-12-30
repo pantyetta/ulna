@@ -2,7 +2,10 @@
 
 use std::time::Duration;
 
-use opentelemetry::{KeyValue, global, metrics::Histogram};
+use opentelemetry::{
+    KeyValue, global,
+    metrics::{Counter, Histogram},
+};
 
 /// Seconds, as the semantic conventions advise. The SDK defaults are meant for
 /// milliseconds.
@@ -39,5 +42,24 @@ impl HttpMetrics {
             attributes.push(KeyValue::new("error.type", status.to_string()));
         }
         self.duration.record(took.as_secs_f64(), &attributes);
+    }
+}
+
+/// Administrators who log in, or try to.
+pub struct LoginMetrics(Counter<u64>);
+
+impl LoginMetrics {
+    /// Create after [`super::init`], too.
+    pub fn new() -> Self {
+        let logins = global::meter("ulna-admin")
+            .u64_counter("ulna_admin.logins")
+            .with_description("Attempts of administrators to log in")
+            .build();
+        Self(logins)
+    }
+
+    /// `accepted`, `wrong` or `too_many`.
+    pub fn attempt(&self, result: &'static str) {
+        self.0.add(1, &[KeyValue::new("result", result)]);
     }
 }
