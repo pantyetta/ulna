@@ -50,6 +50,8 @@ const CAN_RECORD: &str = "SELECT has_table_privilege('ulna_sessions', 'SELECT') 
      AND has_table_privilege('ulna_sessions', 'INSERT') \
      AND has_table_privilege('ulna_sessions', 'UPDATE') \
      AND has_table_privilege('ulna_sessions', 'DELETE')";
+const OPEN: &str =
+    "SELECT client, count(*) FROM ulna_sessions WHERE stopped_at IS NULL GROUP BY client";
 /// Only some at once, so that no transaction takes long, and none that another
 /// server is deleting.
 const PRUNE: &str = "DELETE FROM ulna_sessions WHERE id IN (SELECT id FROM ulna_sessions \
@@ -123,6 +125,10 @@ impl PostgreSql {
 
     pub async fn can_record(&self) -> Result<bool, sqlx::Error> {
         sqlx::query_scalar(CAN_RECORD).fetch_one(self.pool()).await
+    }
+
+    pub async fn open_sessions(&self) -> Result<Vec<(String, i64)>, sqlx::Error> {
+        sqlx::query_as(OPEN).fetch_all(self.pool()).await
     }
 
     pub async fn prune_sessions(&self, days: i32) -> Result<u64, sqlx::Error> {

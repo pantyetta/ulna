@@ -28,6 +28,7 @@ use super::{
 use crate::{
     clients::{Client, ClientTable, parse_network},
     directory::Directory,
+    expiry::Expiry,
 };
 
 /// Checks everything, and reports every problem at once.
@@ -265,12 +266,15 @@ impl RawEap {
             ocsp_response: ocsp_response.as_ref().map(|r| r.as_slice()),
         };
         let mut methods = Vec::new();
+        let mut crls = Vec::new();
         for method in &self.methods {
             match method {
                 // Present, as checked above.
                 RawMethod::Tls => {
                     if let Some(tls) = &self.tls {
-                        methods.push(tls.validate(base, &server)?);
+                        let (method, files) = tls.validate(base, &server)?;
+                        methods.push(method);
+                        crls = files;
                     }
                 }
                 RawMethod::Md5 => methods.push(MethodConfig::md5()),
@@ -289,24 +293,34 @@ impl RawEap {
                 methods,
                 fragment_size: self.fragment_size,
             },
+            expiry: Expiry::new(&certificate, crls.iter().map(|c| c.as_slice())),
             offers_md5: self.methods.contains(&RawMethod::Md5),
             accepts_revoked: self.tls.is_some_and(|t| t.crl_files.is_empty()),
         })
     }
 }
 
+/// The contents of several.
+type Files = Vec<Zeroizing<Vec<u8>>>;
+
 impl RawTls {
-    fn validate(&self, base: &Path, server: &ServerFiles<'_>) -> Result<MethodConfig, String> {
+    /// Also returns the CRLs.
+    fn validate(
+        &self,
+        base: &Path,
+        server: &ServerFiles<'_>,
+    ) -> Result<(MethodConfig, Files), String> {
         let ca = read_pem_file(base, "tls.client_ca_file", &self.client_ca_file)?;
         let crls = (self.crl_files.iter())
             .map(|file| read_pem_file(base, "tls.crl_files", file))
             .collect::<Result<Vec<_>, _>>()?;
-        let crls: Vec<_> = crls.iter().map(|c| c.as_slice()).collect();
+        let contents: Vec<_> = crls.iter().map(|c| c.as_slice()).collect();
         let client = ClientFiles {
             ca: &ca,
-            crls: &crls,
+            crls: &contents,
         };
-        MethodConfig::tls(server, &client).map_err(|e| e.to_string())
+        let method = MethodConfig::tls(server, &client).map_err(|e| e.to_string())?;
+        Ok((method, crls))
     }
 }
 

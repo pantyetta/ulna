@@ -8,7 +8,7 @@ pub mod trace;
 
 use std::{io::IsTerminal, time::Duration};
 
-use opentelemetry::{global, trace::TracerProvider as _};
+use opentelemetry::{global, metrics::MeterProvider as _, trace::TracerProvider as _};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::ExporterBuildError;
 use opentelemetry_sdk::error::OTelSdkError;
@@ -22,6 +22,7 @@ use tracing_subscriber::{
     util::{SubscriberInitExt, TryInitError},
 };
 
+use metrics::{process, steps::Steps};
 use otlp::{Providers, is_exporter_target, is_exposed};
 
 #[derive(Debug, Clone)]
@@ -102,10 +103,14 @@ pub fn init(config: &Config) -> Result<Telemetry, InitError> {
                     && !is_exporter_target(meta.target())
             }))
     });
+    let steps = providers
+        .as_ref()
+        .map(|p| Steps::new(&p.meter.meter("ulna")).with_filter(filter_fn(Steps::measures)));
     tracing_subscriber::registry()
         .with(stderr)
         .with(logs)
         .with(traces)
+        .with(steps)
         .try_init()?;
 
     if config.otlp_endpoint.as_deref().is_some_and(is_exposed) {
@@ -119,6 +124,7 @@ pub fn init(config: &Config) -> Result<Telemetry, InitError> {
     if let Some(p) = &providers {
         global::set_tracer_provider(p.tracer.clone());
         global::set_meter_provider(p.meter.clone());
+        process::observe(&p.meter.meter("ulna"));
     }
     Ok(Telemetry {
         providers,

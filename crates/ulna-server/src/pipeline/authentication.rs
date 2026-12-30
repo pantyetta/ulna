@@ -172,7 +172,8 @@ impl Pipeline {
             detail,
             "authentication"
         );
-        self.metrics.authentication(method, result, took);
+        self.metrics
+            .authentication(&request.client.name, method, result, reason, took);
     }
 }
 

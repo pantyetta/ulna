@@ -12,6 +12,7 @@ use std::{fs, net::SocketAddr, num::NonZeroUsize, path::Path, sync::Arc};
 use secrecy::SecretSlice;
 use serde::Deserialize;
 use ulna_database::{Database, Keys};
+use ulna_telemetry::metrics::Metrics;
 use zeroize::Zeroizing;
 
 pub use self::error::{ConfigError, Problems};
@@ -19,6 +20,7 @@ use self::file::RawConfig;
 use crate::{
     clients::{ClientTable, RECOMMENDED_SECRET_LEN},
     directory::Directory,
+    expiry::Expiry,
     listener::{Endpoint, radsec::tls::Tls},
     shared::Shared,
 };
@@ -81,6 +83,7 @@ pub struct RadSec {
     pub private_key: SecretSlice<u8>,
     /// Whether to look for clients there, too.
     pub clients_in_database: bool,
+    expiry: Expiry,
     accepts_revoked: bool,
 }
 
@@ -112,6 +115,7 @@ impl Default for Telemetry {
 #[derive(Debug)]
 pub struct Eap {
     pub session: ulna_eap::Config,
+    expiry: Expiry,
     accepts_revoked: bool,
     offers_md5: bool,
 }
@@ -141,6 +145,7 @@ impl Config {
             radsec: None,
             eap: Some(Eap {
                 session,
+                expiry: Expiry::default(),
                 accepts_revoked: false,
                 offers_md5: false,
             }),
@@ -185,6 +190,17 @@ impl Config {
     #[must_use]
     pub fn accounting_on(&self, address: SocketAddr) -> Option<&Accounting> {
         (self.accounting.as_ref()).filter(|a| a.listen.contains(&address))
+    }
+
+    /// When the files in use end.
+    pub fn report_expiry(&self, metrics: &Metrics) {
+        let eap = self.eap.as_ref().map(|e| e.expiry);
+        let radsec = self.radsec.as_ref().map(|r| r.expiry);
+        for (used_for, expiry) in [("eap", eap), ("radsec", radsec)] {
+            if let Some(expiry) = expiry {
+                expiry.report(used_for, metrics);
+            }
+        }
     }
 
     /// Settings that are valid but probably not what was meant.

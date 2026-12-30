@@ -11,6 +11,7 @@ use super::{
 };
 use crate::{
     clients::{ClientTable, RadSecClient, parse_network},
+    expiry::Expiry,
     listener::radsec::tls::{Files, Tls},
 };
 
@@ -74,6 +75,7 @@ impl RawRadSec {
             max_connections: self.max_connections,
             tls,
             private_key: private_key.to_vec().into(),
+            expiry: Expiry::new(&certificate, crls.iter().copied()),
             clients_in_database: self.clients_in_database,
             accepts_revoked: self.crl_files.is_empty(),
         })

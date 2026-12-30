@@ -103,6 +103,11 @@ impl Database {
         }
     }
 
+    /// How many connections last, for each client that has any.
+    pub async fn open_sessions(&self) -> Result<Vec<(String, i64)>, StoreError> {
+        self.in_time(self.postgresql.open_sessions()).await
+    }
+
     /// Deletes some connections that ended, or were last heard of, more than
     /// so many days ago. Returns how many; call again until there are none.
     pub async fn prune_sessions(&self, days: i32) -> Result<u64, StoreError> {

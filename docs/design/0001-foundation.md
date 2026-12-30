@@ -67,13 +67,25 @@ EAPは1回の認証が複数パケットになる。最初のパケットのspan
 | `radius.server.responses` | Counter | client, code, method |
 | `radius.server.request.duration` | Histogram | code, method |
 | `radius.auth.duration` | Histogram | method, result |
+| `radius.auth.results` | Counter | client, method, result, reason |
+| `radius.step.duration` | Histogram | step(`password.wait`、`password.verify`、`tls.handshake`) |
 | `radius.server.discards` | Counter | client, reason |
 | `radius.server.duplicates` | Counter | client, action |
 | `radius.server.inflight` | UpDownCounter | - |
 | `radius.eap.sessions` | UpDownCounter | - |
 | `radius.config.reloads` | Counter | result |
+| `radius.certificate.expiry` | Gauge(1970年からの秒) | file(`certificate`、`crl`)、use(`eap`、`radsec`) |
+| `radius.accounting.sessions` | Gauge | client |
+| `db.client.operation.duration` | Histogram | db.operation.name, db.collection.name |
+| `db.client.connection.count`、`.max` | Gauge | pool.name、state |
+| `process.cpu.time`、`process.memory.usage`、`process.uptime`、`system.cpu.logical.count` | - | - |
 
-`ulna-api` のものは [0015](0015-api.md) §5。
+`ulna-api` のものは [0015](0015-api.md) §5。`db.*`、`process.*`、`system.*` はOpenTelemetryの標準の名前で、`ulna-api` も送る(接続の数を除く)。
+
+- DB、パスワード、TLSの時間は、**spanから自動で作る**(`metrics/steps.rs`)。測られる側のコードはメトリクスを知らない。サンプリングで残さないトレースも数える。
+- `client` と `reason` は `radius.auth.duration` に付けない。ヒストグラムは1つの値ごとに十数本の系列になるため、数だけの `radius.auth.results` に分ける。
+- 期限は、証明書の並びとCRLのうち最も早いもの。信頼するCAの期限は、TLSの実装が確かめないので出さない。日付1つを読むだけなので、X.509のライブラリは足さない。
+- 接続中の数は、1分ごとにDBで数える。全サーバーが同じ値を出すので、足さずに `max` で見る。
 
 `client` は設定ファイル上の機器名。未登録の送信元は `unknown` にまとめ、IPアドレスはラベルにしない。
 

@@ -86,7 +86,12 @@ OTEL_TRACES_SAMPLER_ARG=0.02   # 2%
 | `radius.server.discards`(`reason` 別) | 増え続ける | [理由の一覧](troubleshooting.md#返事が来ない) |
 | `radius.accounting.ready` | 0が続く | 履歴を書けない |
 | `radius.config.reloads`、`result = "failure"` | 1回でも | 設定の間違い。古い設定で動いている |
+| `radius.certificate.expiry`(1970年からの秒) | 残りが14日を切る | EAPかRadSecの証明書、CRLの期限切れ。過ぎると誰もログインできない |
+| `radius.step.duration`、`step = "password.wait"` | 出続ける | CPUか台数が足りない |
+| `db.client.connection.count`、`state = "used"` | `db.client.connection.max` に近いまま | DBが遅い、`max_connections` が少ない |
 
-ほかに、`radius.server.requests`、`radius.server.responses`、`radius.server.request.duration`、`radius.server.duplicates`(再送)、`radius.server.inflight`(処理中)、`radius.eap.sessions`、`radius.radsec.connections`、`radius.radsec.handshakes`、`radius.accounting.records` がある。`ulna-api` は `http.server.request.duration` を送る。
+`radius.auth.results` は、認証の数をNAS、方式、結果、理由(`reason`)ごとに数える。「どのNASで」「なぜ」拒否が増えたかはこれで見る。`radius.accounting.sessions` は、NASごとの接続中の数。どのサーバーも同じ値を出すので、足さずに最大値で見る。`Stop` を送らずに消えたNASの分は残り続ける。
 
-収集先では、名前の `.` が `_` に変わることがある。**証明書の期限はメトリクスにない**ので、別に見張る。
+ほかに、`radius.server.requests`、`radius.server.responses`、`radius.server.request.duration`、`radius.server.duplicates`(再送)、`radius.server.inflight`(処理中)、`radius.eap.sessions`、`radius.radsec.connections`、`radius.radsec.handshakes`、`radius.accounting.records`、`db.client.operation.duration`、`process.cpu.time`、`process.memory.usage`、`process.uptime` がある。`ulna-api` は `http.server.request.duration` と、`db.client.operation.duration`、`process.*` を送る。
+
+収集先では、名前の `.` が `_` に変わることがある。**`ulna-api` の証明書の期限はメトリクスにない**ので、別に見張る。

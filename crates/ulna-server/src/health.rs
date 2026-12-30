@@ -73,6 +73,8 @@ impl Health {
         let mut accounting_before = None;
         loop {
             let snapshot = config.load();
+            // Before the checks, which use some themselves.
+            report_connections(&snapshot, &metrics);
             let (result, accounting) = tokio::join!(check(&snapshot), check_accounting(&snapshot));
             let error = result.err();
             let working = error.is_none();
@@ -110,6 +112,20 @@ impl Health {
                 () = tokio::time::sleep(CHECK_INTERVAL) => {}
                 () = self.check_now.notified() => {}
             }
+        }
+    }
+}
+
+fn report_connections(config: &Config, metrics: &Metrics) {
+    let accounting = config.accounting.as_ref().map(|a| &a.database);
+    let pools = [
+        ("authentication", config.directory.database.as_ref()),
+        ("accounting", accounting),
+    ];
+    for (pool, database) in pools {
+        if let Some(database) = database {
+            let now = database.connections();
+            metrics.database_connections(pool, now.used.into(), now.idle.into(), now.max.into());
         }
     }
 }

@@ -18,6 +18,7 @@ mod eap_ttls;
 mod eapol;
 mod health;
 mod mac_authentication;
+mod metrics;
 mod migrations;
 mod ms_chap;
 mod radclient;

@@ -21,6 +21,7 @@ use crate::{
     config::Config,
     health::{Health, HealthListener},
     listener::Listeners,
+    open_sessions,
     pipeline::Pipeline,
     retention,
     shared::Shared,
@@ -57,6 +58,7 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
     let clients = config.clients.len();
     let current = Arc::new(Shared::new(Arc::clone(&config)));
     let metrics = Metrics::new();
+    config.report_expiry(&metrics);
     let stored = Arc::new(StoredClients::new(&config));
     let health = Arc::new(Health::new(&config, Arc::clone(&stored)));
     let pipeline = Pipeline::new(
@@ -93,6 +95,7 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
         async move { stored.watch(current).await }
     });
     tokio::spawn(retention::watch(Arc::clone(&current)));
+    tokio::spawn(open_sessions::watch(Arc::clone(&current), metrics.clone()));
     let reloader = Reloader::new(path, config, current, stored, Arc::clone(&health), metrics);
     tracing::info!(clients, "started");
 

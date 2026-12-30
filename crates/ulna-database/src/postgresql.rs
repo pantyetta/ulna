@@ -66,6 +66,21 @@ impl PostgreSql {
         })
     }
 
+    /// Open and idle connections.
+    pub fn connections(&self) -> (u32, u32) {
+        let Some(pool) = self.pool.get() else {
+            return (0, 0);
+        };
+        (
+            pool.size(),
+            u32::try_from(pool.num_idle()).unwrap_or(u32::MAX),
+        )
+    }
+
+    pub fn max_connections(&self) -> u32 {
+        self.max_connections.get()
+    }
+
     /// Up to two rows, to notice when a name is not unique.
     pub async fn users(&self, name: &str) -> Result<Vec<UserRow>, sqlx::Error> {
         let rows: Vec<Row> = sqlx::query_as(USERS)

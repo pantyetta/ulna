@@ -50,6 +50,14 @@ pub struct Database {
     timeout: Duration,
 }
 
+/// Connections to the database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Connections {
+    pub used: u32,
+    pub idle: u32,
+    pub max: u32,
+}
+
 /// A row of `ulna_clients`, not checked yet.
 #[derive(Debug)]
 pub struct ClientRow {
@@ -103,6 +111,17 @@ impl Database {
     /// permission.
     pub async fn probe(&self) -> Result<(), StoreError> {
         self.in_time(self.postgresql.probe()).await
+    }
+
+    /// As they are right now.
+    #[must_use]
+    pub fn connections(&self) -> Connections {
+        let (open, idle) = self.postgresql.connections();
+        Connections {
+            used: open.saturating_sub(idle),
+            idle,
+            max: self.postgresql.max_connections(),
+        }
     }
 
     /// Changes whenever a client does.

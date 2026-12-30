@@ -126,7 +126,13 @@ impl Sessions {
             let took = stored
                 .last_request
                 .saturating_duration_since(stored.started);
-            self.metrics.authentication(method, "abandoned", took);
+            self.metrics.authentication(
+                &stored.client.name,
+                method,
+                "abandoned",
+                reason.unwrap_or("no_answer"),
+                took,
+            );
         }
     }
 

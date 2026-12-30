@@ -3,6 +3,8 @@
 //! `client` is always a configured name, never something a peer chose.
 
 mod http;
+pub(crate) mod process;
+pub(crate) mod steps;
 
 use std::time::Duration;
 
@@ -31,9 +33,14 @@ pub struct Metrics {
     ready: Gauge<u64>,
     request_duration: Histogram<f64>,
     auth_duration: Histogram<f64>,
+    auth_results: Counter<u64>,
     eap_sessions: UpDownCounter<i64>,
     accounting_records: Counter<u64>,
     accounting_ready: Gauge<u64>,
+    accounting_sessions: Gauge<i64>,
+    certificate_expiry: Gauge<i64>,
+    database_connections: Gauge<u64>,
+    database_connections_max: Gauge<u64>,
     radsec_connections: UpDownCounter<i64>,
     radsec_handshakes: Counter<u64>,
 }
@@ -83,6 +90,23 @@ impl Metrics {
                 .u64_gauge(metric::ACCOUNTING_READY)
                 .with_description("1 if the server can store reports, otherwise 0")
                 .build(),
+            accounting_sessions: meter
+                .i64_gauge(metric::ACCOUNTING_SESSIONS)
+                .with_description("Connections that last, as every server sees them")
+                .build(),
+            certificate_expiry: meter
+                .i64_gauge(metric::CERTIFICATE_EXPIRY)
+                .with_description("When a certificate or CRL in use ends, in seconds since 1970")
+                .with_unit("s")
+                .build(),
+            database_connections: meter
+                .u64_gauge(metric::DB_CONNECTIONS)
+                .with_description("Open connections to the database")
+                .build(),
+            database_connections_max: meter
+                .u64_gauge(metric::DB_CONNECTIONS_MAX)
+                .with_description("Most connections to the database at once")
+                .build(),
             radsec_connections: meter
                 .i64_up_down_counter(metric::RADSEC_CONNECTIONS)
                 .with_description("Open RadSec connections")
@@ -90,6 +114,10 @@ impl Metrics {
             radsec_handshakes: meter
                 .u64_counter(metric::RADSEC_HANDSHAKES)
                 .with_description("Attempts to open a RadSec connection")
+                .build(),
+            auth_results: meter
+                .u64_counter(metric::AUTH_RESULTS)
+                .with_description("Authentications that ended")
                 .build(),
             auth_duration: meter
                 .f64_histogram(metric::AUTH_DURATION)
@@ -126,7 +154,24 @@ impl Metrics {
             .add(1, &[label("client", client), code, method]);
     }
 
-    pub fn authentication(&self, method: &'static str, result: &'static str, took: Duration) {
+    pub fn authentication(
+        &self,
+        client: &str,
+        method: &'static str,
+        result: &'static str,
+        reason: &'static str,
+        took: Duration,
+    ) {
+        // Not on the duration: a histogram is many series for each value.
+        self.auth_results.add(
+            1,
+            &[
+                label("client", client),
+                KeyValue::new("method", method),
+                KeyValue::new("result", result),
+                KeyValue::new("reason", reason),
+            ],
+        );
         self.auth_duration.record(
             took.as_secs_f64(),
             &[
@@ -163,6 +208,31 @@ impl Metrics {
 
     pub fn accounting_ready(&self, ready: bool) {
         self.accounting_ready.record(ready.into(), &[]);
+    }
+
+    pub fn accounting_sessions(&self, client: &str, count: i64) {
+        self.accounting_sessions
+            .record(count, &[label("client", client)]);
+    }
+
+    /// `file` is what kind of file it is, `used_for` which part of the server
+    /// needs it, and `at` seconds since 1970.
+    pub fn certificate_expiry(&self, file: &'static str, used_for: &'static str, at: i64) {
+        self.certificate_expiry.record(
+            at,
+            &[KeyValue::new("file", file), KeyValue::new("use", used_for)],
+        );
+    }
+
+    /// `pool` is what the connections are for.
+    pub fn database_connections(&self, pool: &'static str, used: u64, idle: u64, max: u64) {
+        let pool = KeyValue::new("db.client.connection.pool.name", pool);
+        for (state, count) in [("used", used), ("idle", idle)] {
+            let state = KeyValue::new("db.client.connection.state", state);
+            self.database_connections
+                .record(count, &[pool.clone(), state]);
+        }
+        self.database_connections_max.record(max, &[pool]);
     }
 
     pub fn radsec_connections(&self, change: i64) {
