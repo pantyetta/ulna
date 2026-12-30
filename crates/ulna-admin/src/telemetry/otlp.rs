@@ -27,7 +27,7 @@ impl Providers {
     pub fn new(endpoint: &str) -> Result<Self, ExporterBuildError> {
         let resource = Resource::builder()
             .with_service_name("ulna-admin")
-            .with_attribute(KeyValue::new("service.version", env!("CARGO_PKG_VERSION")))
+            .with_attribute(KeyValue::new("service.version", crate::VERSION))
             .with_attributes(instance())
             .build();
         let spans = SpanExporter::builder()

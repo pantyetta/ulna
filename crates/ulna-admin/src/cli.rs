@@ -48,6 +48,10 @@ fn execute(command: Command) -> Result<(), Box<dyn Error>> {
                 administrator::run(&store, &prepared).await
             })
         }
+        Command::Version => {
+            println!("ulna-admin {}", crate::VERSION);
+            Ok(())
+        }
         Command::Print(text) => {
             println!("{text}");
             Ok(())

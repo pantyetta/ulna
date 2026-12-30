@@ -127,11 +127,18 @@ run = "cargo run -p ulna-server -- --config config/ulna.example.toml"
 
 [tasks.image]
 description = "Build the container images as localhost/{ulna,ulna-api,ulna-admin}:test"
+# Without a value they come from the environment, where a release sets them.
+env = { versions = "--build-arg ULNA_VERSION --build-arg ULNA_API_VERSION --build-arg ULNA_ADMIN_VERSION" }
 run = [
-  "podman build -q -f packaging/container/Containerfile -t localhost/ulna:test .",
-  "podman build -q -f packaging/container/Containerfile --target api -t localhost/ulna-api:test .",
-  "podman build -q -f packaging/container/Containerfile --target admin -t localhost/ulna-admin:test .",
+  "podman build -q -f packaging/container/Containerfile $versions -t localhost/ulna:test .",
+  "podman build -q -f packaging/container/Containerfile $versions --target api -t localhost/ulna-api:test .",
+  "podman build -q -f packaging/container/Containerfile $versions --target admin -t localhost/ulna-admin:test .",
 ]
+
+[tasks.next-versions]
+description = "Show which images a push to main would release"
+depends = ["toolchain"]
+run = "scripts/next-versions.py"
 
 [tasks.test-packaging]
 description = "Test the container images and the systemd units"

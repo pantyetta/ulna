@@ -23,6 +23,7 @@ enum Command {
     Run(PathBuf),
     Check(PathBuf),
     NewToken,
+    Version,
     Print(&'static str),
 }
 
@@ -56,6 +57,10 @@ fn execute(command: Command) -> Result<(), Box<dyn Error>> {
             println!("sha256 (for the configuration):\n  {hash}");
             Ok(())
         }
+        Command::Version => {
+            println!("ulna-api {}", crate::VERSION);
+            Ok(())
+        }
         Command::Print(text) => {
             println!("{text}");
             Ok(())
@@ -71,12 +76,7 @@ fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, String> {
             Some("--config") => path = args.next().ok_or("--config needs a file")?.into(),
             Some("--check") => check = true,
             Some("new-token") => return Ok(Command::NewToken),
-            Some("--version") => {
-                return Ok(Command::Print(concat!(
-                    "ulna-api ",
-                    env!("CARGO_PKG_VERSION")
-                )));
-            }
+            Some("--version") => return Ok(Command::Version),
             Some("--help") => return Ok(Command::Print(USAGE)),
             _ => return Err(format!("unknown argument {arg:?}")),
         }

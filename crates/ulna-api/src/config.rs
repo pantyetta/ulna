@@ -140,7 +140,7 @@ impl RawConfig {
             tokens,
             telemetry: ulna_telemetry::Config {
                 service_name: "ulna-api".into(),
-                service_version: env!("CARGO_PKG_VERSION").into(),
+                service_version: crate::VERSION.into(),
                 otlp_endpoint: self.telemetry.otlp_endpoint,
                 log_filter: self.telemetry.log_filter,
             },

@@ -76,9 +76,7 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, String
             Some("--config") => path = args.next().ok_or("--config needs a file")?.into(),
             Some("--check") => check = true,
             Some("--version") => {
-                return Ok(Command::Print(
-                    concat!("ulna ", env!("CARGO_PKG_VERSION")).into(),
-                ));
+                return Ok(Command::Print(format!("ulna {}", crate::VERSION)));
             }
             Some("hash-password") => {
                 return match args.next() {

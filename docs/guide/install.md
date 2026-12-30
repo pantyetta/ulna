@@ -2,14 +2,15 @@
 
 **全部を1台(LXCやVM)に入れるなら、[`.deb` パッケージ](one-machine.md) が一番楽。** ここでは、ulnaだけを自分で置く方法を説明する。
 
-コンテナでもsystemdでも、同じように動く。どちらでも設定は `/etc/ulna/` に置く。イメージやパッケージはまだ配布していないので、ソースから作る。
+コンテナでもsystemdでも、同じように動く。どちらでも設定は `/etc/ulna/` に置く。
 
 ## コンテナ
 
 ```bash
-podman build -f packaging/container/Containerfile -t ulna .
-podman run -d --name ulna --network host -v /etc/ulna:/etc/ulna:ro ulna
+podman run -d --name ulna --network host -v /etc/ulna:/etc/ulna:ro ghcr.io/pantyetta/ulna:0.1.0
 ```
+
+`ulna-api` と `ulna-admin` も同じ場所にある。ソースから作るなら `podman build -f packaging/container/Containerfile -t ulna .`。
 
 - **`--network host` を付ける。** UDPのNASは送信元のアドレスで見分けるので、途中で書き換わると誰だか分からなくなる。
 - コンテナはUID 65532で動く。設定、証明書、秘密鍵をこのユーザーが読めるようにする。
@@ -59,7 +60,7 @@ sudo sysctl --system          # その後、ulnaを再起動する
 | | 確認 | 再読み込み |
 |---|---|---|
 | systemd | 自動 | `sudo systemctl reload ulna` |
-| コンテナ | `podman run --rm -v /etc/ulna:/etc/ulna:ro ulna --check` | `podman kill -s HUP ulna` |
+| コンテナ | `podman run --rm -v /etc/ulna:/etc/ulna:ro ghcr.io/pantyetta/ulna:0.1.0 --check` | `podman kill -s HUP ulna` |
 
 - 再読み込みで認証は止まらない。間違いがあれば、前の設定のまま動く。
 - 証明書とCRLも再読み込みで替わる。**新しくしたら必ず再読み込みする。**

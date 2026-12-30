@@ -49,7 +49,7 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
     let mut signals = Signals::new()?;
     let telemetry = ulna_telemetry::init(&ulna_telemetry::Config {
         service_name: "ulna".into(),
-        service_version: env!("CARGO_PKG_VERSION").into(),
+        service_version: crate::VERSION.into(),
         otlp_endpoint: config.telemetry.otlp_endpoint.clone(),
         log_filter: config.telemetry.log_filter.clone(),
     })?;

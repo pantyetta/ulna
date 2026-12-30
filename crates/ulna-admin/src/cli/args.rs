@@ -32,6 +32,7 @@ pub enum Command {
         config: PathBuf,
         action: AdministratorAction,
     },
+    Version,
     Print(&'static str),
 }
 
@@ -63,10 +64,7 @@ pub fn parse(args: impl Iterator<Item = OsString>) -> Result<Command, String> {
         match arg.as_str() {
             "--config" => config = args.next().ok_or("--config needs a file")?.into(),
             "--check" => check = true,
-            "--version" => {
-                let version = concat!("ulna-admin ", env!("CARGO_PKG_VERSION"));
-                return Ok(Command::Print(version));
-            }
+            "--version" => return Ok(Command::Version),
             "--help" => return Ok(Command::Print(USAGE)),
             "database" if !check => {
                 let action = database(args)?;
