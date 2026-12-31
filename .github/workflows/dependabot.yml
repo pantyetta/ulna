@@ -1,0 +1,27 @@
+# Has GitHub merge small updates of libraries as soon as the checks that main
+# requires succeed. What is small: the group minor-and-patch in ../dependabot.yml.
+#
+# Such a merge starts no other workflow, so nothing is released: the updates are
+# part of the next release.
+name: Dependabot
+on:
+  pull_request:
+    branches: [main]
+permissions: {}
+jobs:
+  merge:
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.head_ref, '/minor-and-patch-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # No checkout: nothing of the pull request runs with these permissions.
+      - run: gh pr merge "$PULL_REQUEST" --auto --rebase
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.html_url }}

@@ -69,6 +69,10 @@ jobs:
         with:
           path: /var/tmp/buildah-cache-*
           key: ${{ steps.cache.outputs.cache-primary-key }}
+      - run: mise run install
+      - run: npx --no -- playwright install --with-deps chromium-headless-shell
+        working-directory: web
+      - run: mise run test-system # with the same images
   radsecproxy:
     runs-on: ubuntu-latest
     timeout-minutes: 60
