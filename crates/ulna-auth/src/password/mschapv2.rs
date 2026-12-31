@@ -5,34 +5,21 @@ use des::{
     cipher::{BlockCipherEncrypt, KeyInit},
 };
 use md4::Md4;
-use secrecy::ExposeSecret;
 use sha1::{Digest, Sha1};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 use super::nt_hash::nt_password_hash;
-use crate::{Credential, MsChapV2Response, MsChapV2Success, Reason, Verdict};
+use crate::{MsChapV2Response, MsChapV2Success, Reason, Verdict};
 
-pub(super) fn check(credential: Option<&Credential>, response: &MsChapV2Response) -> Verdict {
-    let hash = match credential {
-        None => return Verdict::Wrong(Reason::UnknownUser),
-        Some(Credential::NtHash(hash)) => Some((**hash).clone()),
-        Some(Credential::Cleartext(password)) => nt_password_hash(password.expose_secret()),
-        Some(Credential::PasswordHash(_)) => None,
-    };
-    match hash {
-        None => Verdict::Wrong(Reason::IncompatiblePassword),
-        Some(hash) => verify(&hash, response),
-    }
-}
-
-fn verify(password_hash: &[u8; 16], response: &MsChapV2Response) -> Verdict {
+pub(super) fn check(password: &str, response: &MsChapV2Response) -> Verdict {
+    let password_hash = nt_password_hash(password);
     let challenge = challenge_hash(response);
-    let expected = challenge_response(&challenge, password_hash);
+    let expected = challenge_response(&challenge, &password_hash);
     if !bool::from(expected.ct_eq(&response.nt_response)) {
         return Verdict::Wrong(Reason::WrongPassword);
     }
-    let hash_hash = Zeroizing::new(<[u8; 16]>::from(Md4::digest(password_hash)));
+    let hash_hash = Zeroizing::new(<[u8; 16]>::from(Md4::digest(password_hash.as_slice())));
     Verdict::Right(Some(MsChapV2Success {
         authenticator_response: authenticator_response(
             &hash_hash,
@@ -154,9 +141,8 @@ mod tests {
     /// RFC 2759 section 9.2 and RFC 3079 section 3.5.3.
     #[test]
     fn rfc_examples() {
-        let hash = nt_password_hash(b"clientPass").unwrap();
         assert_eq!(
-            *hash,
+            *nt_password_hash("clientPass"),
             hex("44 EB BA 8D 53 12 B8 D6 11 47 44 11 F5 69 89 AE")
         );
         assert_eq!(
@@ -164,7 +150,7 @@ mod tests {
             hex("D0 2E 43 86 BC E9 12 26")
         );
         for name in [&b"User"[..], b"DOMAIN\\User"] {
-            let Verdict::Right(Some(success)) = verify(&hash, &example(name)) else {
+            let Verdict::Right(Some(success)) = check("clientPass", &example(name)) else {
                 panic!("refused")
             };
             assert_eq!(
@@ -178,15 +164,14 @@ mod tests {
 
     #[test]
     fn refuses_another_password_name_or_challenge() {
-        let hash = nt_password_hash(b"clientPass").unwrap();
         let mut replayed = example(b"User");
         replayed.authenticator_challenge = [0; 16];
-        for (hash, response) in [
-            (nt_password_hash(b"clientpass").unwrap(), example(b"User")),
-            (hash.clone(), example(b"user")),
-            (hash, replayed),
+        for (password, response) in [
+            ("clientpass", example(b"User")),
+            ("clientPass", example(b"user")),
+            ("clientPass", replayed),
         ] {
-            assert_eq!(verify(&hash, &response).reason(), Reason::WrongPassword);
+            assert_eq!(check(password, &response).reason(), Reason::WrongPassword);
         }
     }
 }

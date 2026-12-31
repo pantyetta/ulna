@@ -132,9 +132,8 @@ async fn a_change_can_be_followed_from_the_caller_to_the_database() {
     for expected in ["ulna.api.token.name", "client.address", "IntValue(201)"] {
         assert!(attributes.contains(expected), "{attributes}");
     }
-    for child in ["password.hash", "INSERT ulna_users"] {
-        assert_eq!(named(child).parent_span_id, request.span_id, "{child}");
-    }
+    let insert = named("INSERT ulna_users");
+    assert_eq!(insert.parent_span_id, request.span_id);
     // Only the two requests began a trace, and not the health check.
     let begins = |s: &&Span| s.parent_span_id.is_empty();
     assert_eq!(received.spans.iter().filter(begins).count(), 1);

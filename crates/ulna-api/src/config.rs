@@ -185,6 +185,7 @@ impl RawDatabase {
             url: url.as_str().into(),
             max_connections: self.max_connections,
             timeout: Duration::from_millis(self.timeout_ms.get()),
+            keys: None,
         });
         let database = database.map_err(|e| format!("database: {e}"))?;
         let keys = read(base, "clients_key_file", &self.clients_key_file)?;

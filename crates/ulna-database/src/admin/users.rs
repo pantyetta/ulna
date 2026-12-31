@@ -1,37 +1,21 @@
 //! Changing the users.
 
 use ulna_auth::VlanId;
-use zeroize::Zeroizing;
 
 use super::{AdminError, IfPresent, Put};
 use crate::Database;
 
-/// How the password of a user is stored.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PasswordKind {
-    Hash,
-    NtHash,
-    Cleartext,
-}
-
-/// The column that [`PasswordKind`] names, as `ulna_auth` made or checked it.
-pub struct NewPassword {
-    pub kind: PasswordKind,
-    pub value: Zeroizing<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserEntry {
     pub name: String,
-    /// `None` if the row is not valid.
-    pub password: Option<PasswordKind>,
     pub vlan: Option<i32>,
 }
 
 /// `None` leaves things as they are.
 #[derive(Default)]
 pub struct UserChange {
-    pub password: Option<NewPassword>,
+    /// From [`Keys::encrypt_password`](crate::Keys::encrypt_password).
+    pub password: Option<String>,
     pub vlan: Option<Option<VlanId>>,
 }
 
@@ -54,12 +38,14 @@ impl Database {
     pub async fn put_user(
         &self,
         name: &str,
-        password: &NewPassword,
+        encrypted_password: &str,
         vlan: Option<VlanId>,
         if_present: IfPresent,
     ) -> Result<Put<UserEntry>, AdminError> {
-        self.admin(self.postgresql.put_user(name, password, vlan, if_present))
-            .await
+        let put = self
+            .postgresql
+            .put_user(name, encrypted_password, vlan, if_present);
+        self.admin(put).await
     }
 
     /// `None` means that there is no such user.

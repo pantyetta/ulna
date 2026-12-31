@@ -19,13 +19,9 @@ fn response() -> Vec<u8> {
 
 async fn decide(user: &str, challenge: &[u8], response: &[u8]) -> Decision {
     let mut store = StaticStore::default();
-    let hash = hash_password(b"clientPass").unwrap();
-    for (name, credential) in [
-        ("User", Credential::cleartext(b"clientPass")),
-        ("Other", Credential::cleartext(b"clientPass")),
-        ("Hashed", Credential::password_hash(&hash)),
-    ] {
-        assert!(store.insert(name.as_bytes(), credential.unwrap()));
+    for name in ["User", "Other"] {
+        let password = Password::new("clientPass").unwrap();
+        assert!(store.insert(name.as_bytes(), password));
     }
     let mut b = RequestBuilder::new(1, [9; 16]);
     b.attribute(AttributeType::USER_NAME, user.as_bytes())
@@ -43,10 +39,7 @@ async fn decide(user: &str, challenge: &[u8], response: &[u8]) -> Decision {
         authenticator: &packet.authenticator,
         secret: SECRET,
     };
-    let decision = PasswordAuthenticator::new()
-        .authenticate(&store, &request)
-        .await
-        .unwrap();
+    let decision = authenticate_user(&store, &request).await.unwrap();
     assert_eq!(decision.method, Method::MsChapV2);
     decision
 }
@@ -82,12 +75,6 @@ async fn failures_look_the_same_to_the_user() {
         ("Other", &CHALLENGE, &response(), Reason::WrongPassword),
         ("User", &[0; 16], &response(), Reason::WrongPassword),
         ("Nobody", &CHALLENGE, &response(), Reason::UnknownUser),
-        (
-            "Hashed",
-            &CHALLENGE,
-            &response(),
-            Reason::IncompatiblePassword,
-        ),
         (
             "User",
             &CHALLENGE[..8],

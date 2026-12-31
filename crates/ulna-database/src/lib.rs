@@ -9,20 +9,16 @@ mod migration;
 mod postgresql;
 mod secret;
 
-use std::{num::NonZeroU32, time::Duration};
+use std::{num::NonZeroU32, sync::Arc, time::Duration};
 
 use secrecy::{ExposeSecret, SecretString};
 use ulna_auth::{
-    Credential, CredentialStore, Device, DeviceStore, MacAddress, StoreError, User, VlanId,
+    CredentialStore, Device, DeviceStore, MacAddress, Password, StoreError, User, VlanId,
 };
-use zeroize::Zeroizing;
 
 pub use self::migration::{MigrationError, Versions};
 use self::postgresql::PostgreSql;
 pub use self::secret::Keys;
-
-/// The hash of a random password that nobody kept, for users that do not exist.
-const DECOY: &str = "$argon2id$v=19$m=19456,t=2,p=1$ukYvAYAuL+34vuHg4vh/5A$TDZdzSe4oBTvK88yRnVr6uU2W/56H/W05yNcuL6l11I";
 
 /// Nobody waits for the list, which can be long.
 const CLIENTS_TIMEOUT: Duration = Duration::from_secs(30);
@@ -32,6 +28,8 @@ pub struct Options {
     pub max_connections: NonZeroU32,
     /// For one lookup, including the wait for a connection.
     pub timeout: Duration,
+    /// For the passwords of users. Only who authenticates them needs it.
+    pub keys: Option<Arc<Keys>>,
 }
 
 /// Never quotes the URL, which holds a password.
@@ -48,6 +46,7 @@ pub enum UrlError {
 pub struct Database {
     postgresql: PostgreSql,
     timeout: Duration,
+    keys: Option<Arc<Keys>>,
 }
 
 /// Connections to the database.
@@ -82,9 +81,8 @@ pub struct RadSecClientRow {
 
 /// A row of `ulna_users`.
 struct UserRow {
-    password_hash: Option<Zeroizing<String>>,
-    nt_hash: Option<Zeroizing<String>>,
-    password: Option<Zeroizing<String>>,
+    /// For [`Keys::decrypt_password`].
+    encrypted_password: String,
     vlan: Option<i32>,
 }
 
@@ -97,6 +95,7 @@ impl Database {
         Ok(Self {
             postgresql: PostgreSql::new(url, options.max_connections)?,
             timeout: options.timeout,
+            keys: options.keys.clone(),
         })
     }
 
@@ -166,11 +165,8 @@ impl CredentialStore for Database {
             return Ok(None);
         };
         let rows = self.in_time(self.postgresql.users(name)).await?;
-        only(rows)?.map(from_row).transpose()
-    }
-
-    fn decoy(&self) -> Option<Credential> {
-        Credential::password_hash(DECOY).ok()
+        let user = |row| from_row(name, row, self.keys.as_deref());
+        only(rows)?.map(user).transpose()
     }
 }
 
@@ -199,20 +195,14 @@ fn vlan(number: Option<i32>) -> Result<Option<VlanId>, StoreError> {
         .transpose()
 }
 
-fn from_row(row: UserRow) -> Result<User, StoreError> {
+fn from_row(name: &str, row: UserRow, keys: Option<&Keys>) -> Result<User, StoreError> {
     let vlan = vlan(row.vlan)?;
-    let credential = match (row.password_hash, row.nt_hash, row.password) {
-        (Some(hash), None, None) => Credential::password_hash(&hash),
-        (None, Some(hash), None) => Credential::nt_hash(&hash),
-        (None, None, Some(password)) => Credential::cleartext(password.as_bytes()),
-        _ => {
-            return Err(invalid_entry(
-                "exactly one of password_hash, nt_hash and password must be set",
-            ));
-        }
-    }
-    .map_err(|e| invalid_entry(&e.to_string()))?;
-    Ok(User { credential, vlan })
+    let keys = keys.ok_or_else(|| invalid_entry("clients_key_file is not set"))?;
+    let password = keys.decrypt_password(name, &row.encrypted_password);
+    let password = password.map_err(invalid_entry)?;
+    let password = Password::new(password.expose_secret());
+    let password = password.ok_or_else(|| invalid_entry("the password is empty"))?;
+    Ok(User { password, vlan })
 }
 
 /// The log of the authentication says who it was, if names are to be logged.
@@ -230,6 +220,7 @@ mod tests {
             url: url.into(),
             max_connections: NonZeroU32::MIN,
             timeout: Duration::from_secs(1),
+            keys: None,
         })
     }
 
@@ -265,45 +256,26 @@ mod tests {
     }
 
     #[test]
-    fn the_decoy_is_a_usable_hash() {
-        let database = open("postgres://u@h/r").unwrap();
-        assert!(matches!(
-            database.decoy(),
-            Some(Credential::PasswordHash(_))
-        ));
-    }
-
-    #[test]
-    fn rows_need_exactly_one_valid_credential() {
-        let row = |hash: Option<&str>, nt: Option<&str>, password: Option<&str>| {
-            let own = |s: Option<&str>| s.map(|s| Zeroizing::new(s.to_owned()));
-            from_row(UserRow {
-                password_hash: own(hash),
-                nt_hash: own(nt),
-                password: own(password),
+    fn a_password_is_good_for_one_name_and_key() {
+        let keys = |line: &[u8]| Keys::parse(line).unwrap();
+        let own = keys(b"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=");
+        let other = keys(b"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=");
+        let text = own.encrypt_password("a", "wonderland").unwrap();
+        let empty = own.encrypt_password("a", "").unwrap();
+        let read = |name: &str, keys: Option<&Keys>, text: &str| {
+            let row = UserRow {
+                encrypted_password: text.to_owned(),
                 vlan: None,
-            })
-            .map(|user| user.credential)
+            };
+            from_row(name, row, keys)
         };
-        let nt = "44ebba8d5312b8d611474411f56989ae";
-        assert!(matches!(
-            row(Some(DECOY), None, None),
-            Ok(Credential::PasswordHash(_))
-        ));
-        assert!(matches!(
-            row(None, Some(nt), None),
-            Ok(Credential::NtHash(_))
-        ));
-        assert!(matches!(
-            row(None, None, Some("pw")),
-            Ok(Credential::Cleartext(_))
-        ));
+        assert!(read("a", Some(&own), &text).is_ok());
         for bad in [
-            row(None, None, None),
-            row(None, Some(nt), Some("pw")),
-            row(Some("md5abc"), None, None),
-            row(None, Some("xyz"), None),
-            row(None, None, Some("")),
+            read("b", Some(&own), &text),
+            read("a", Some(&other), &text),
+            read("a", None, &text),
+            read("a", Some(&own), &empty),
+            read("a", Some(&own), "wonderland"),
         ] {
             assert!(matches!(bad, Err(StoreError::InvalidEntry)));
         }

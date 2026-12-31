@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { type Storage, type UserChange, users } from '#lib/api/users.ts';
-	import { ApiError } from '#lib/api/request.ts';
+	import { type UserChange, users } from '#lib/api/users.ts';
 	import DeleteItem from '#lib/components/DeleteItem.svelte';
 	import Form from '#lib/components/Form.svelte';
 	import Popup from '#lib/components/Popup.svelte';
 	import { over } from '#lib/over.ts';
-	import { secret, text, vlan } from '#lib/fields.ts';
+	import { secret, vlan } from '#lib/fields.ts';
 	import Vlan from '../../../Vlan.svelte';
 	import { LIST } from '../../list.ts';
 	import Password from '../../Password.svelte';
@@ -18,11 +17,7 @@
 	async function change(form: FormData) {
 		const body: UserChange = { vlan: vlan(form) };
 		const password = secret(form, 'password');
-		const storage = text(form, 'storage') as Storage;
-		if (password) Object.assign(body, { password, storage });
-		else if (data.storage && storage !== data.storage) {
-			throw new ApiError(422, 'invalid_value', '保存形式の変更には、パスワードの再入力が必要です');
-		}
+		if (password) body.password = password;
 		await users.change(data.name, body);
 		return over(page.url, LIST.path, 'changed');
 	}
@@ -35,7 +30,7 @@
 	{#snippet children(close)}
 		{#key data}
 			<Form submit={change} cancel={close} remove={() => (removing = data.name)} button="変更">
-				<Password storage={data.storage} />
+				<Password optional />
 				<Vlan vlan={data.vlan} />
 			</Form>
 		{/key}

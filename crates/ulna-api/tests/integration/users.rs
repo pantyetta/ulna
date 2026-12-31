@@ -14,8 +14,8 @@ fn lists_come_in_parts() {
         ("list-c", Value::Null),
     ] {
         let path = format!("/v1/users/{name}");
-        let user = json!({"password": "x", "storage": "cleartext", "vlan": vlan});
-        let expected = json!({"name": name, "storage": "cleartext", "vlan": vlan});
+        let user = json!({"password": "x", "vlan": vlan});
+        let expected = json!({"name": name, "vlan": vlan});
         assert_eq!(api.call("PUT", &path, &user), (201, expected.clone()));
         assert_eq!(api.get(&path), (200, expected));
     }
@@ -36,7 +36,7 @@ fn a_part_of_the_name_is_enough_to_find_someone() {
         "sought%25_",
         "S%C3%89AN-sought",
     ] {
-        let user = json!({"password": "x", "storage": "cleartext"});
+        let user = json!({"password": "x"});
         assert_eq!(api.create(&format!("/v1/users/{name}"), &user).0, 201);
     }
     let found = |query: &str| {
@@ -76,18 +76,19 @@ fn a_change_leaves_the_rest_alone() {
     let path = "/v1/users/changing";
     let change = |body: Value| api.call("PATCH", path, &body);
     assert_eq!(change(json!({"password": "x"})).0, 404);
-    let user = json!({"password": "x", "storage": "cleartext", "vlan": 1});
+    let user = json!({"password": "x", "vlan": 1});
     assert_eq!(api.create(path, &user).0, 201);
     assert_eq!(change(json!({})).1["vlan"], 1);
     assert_eq!(change(json!({"vlan": null})).1["vlan"], Value::Null);
-    assert_eq!(change(json!({"secret": "x"})).0, 400);
+    for unknown in ["secret", "storage"] {
+        assert_eq!(change(json!({unknown: "argon2"})).0, 400);
+    }
 
     let user = json!({"password": "y"});
     let (status, error) = api.create(path, &user);
     assert_eq!((status, &error["code"]), (412, &json!("already_exists")));
-    assert_eq!(api.get(path).1["storage"], "cleartext");
-    let (status, replaced) = api.call("PUT", path, &user);
-    assert_eq!((status, &replaced["storage"]), (200, &json!("argon2")));
+    let (status, _) = api.call("PUT", path, &user);
+    assert_eq!(status, 200);
 
     assert_eq!([api.delete(path), api.delete(path)], [204, 404]);
     assert_eq!(api.get(path).0, 404);

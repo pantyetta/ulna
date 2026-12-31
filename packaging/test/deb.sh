@@ -48,21 +48,23 @@ inside apt-get install -y ./old.deb >$logs/install.log 2>&1 || { cat $logs/insta
 healthy
 address=$(inside hostname -I | cut -d' ' -f1)
 grep -q "https://$address:8443" $logs/install.log
-grep -q "ulna-setup administrator NAME" $logs/install.log
+password=$(inside cat /var/lib/ulna-setup/initial-password)
+grep -q "first login: *admin, .*/initial-password" $logs/install.log
+fails grep -q "$password" $logs/install.log
+fails inside runuser -u ulna-admin -- cat /var/lib/ulna-setup/initial-password
 
 step "log in to the pages, add a switch, a user and a device"
-password=correct-horse-battery
-inside ulna-setup administrator admin <<<"$password" >/dev/null
 site=$address
 call() { # method, path, body
   inside curl -sS --fail-with-body --cacert /var/lib/ulna-setup/ca.pem -b /cookies -c /cookies -H "Origin: https://$site:8443" \
     --resolve "$site:8443:127.0.0.1" -X "$1" ${3:+--json "$3"} "https://$site:8443$2"
 }
+inside ulna-setup administrator second <<<correct-horse-battery >/dev/null
 login() { call POST /api/login "{\"name\": \"admin\", \"password\": \"$password\"}" >/dev/null; }
 login
 call POST /api/clients '{"name": "switch", "address": "127.0.0.1", "secret": "a-secret-for-the-test", "mac_authentication": true}' >/dev/null
 call POST /api/users '{"name": "alice", "password": "wonderland", "vlan": 10}' >/dev/null
-call POST /api/users '{"name": "bob", "password": "builder", "storage": "nt_hash"}' >/dev/null
+call POST /api/users '{"name": "bob", "password": "builder"}' >/dev/null
 call POST /api/devices '{"mac": "02:00:00:00:00:01", "vlan": 30}' >/dev/null
 
 pap() { inside radclient -x -r 1 -t 3 127.0.0.1:1812 auth a-secret-for-the-test <<<"User-Name = \"$1\", User-Password = \"$2\", Message-Authenticator = 0x00"; }
@@ -83,6 +85,8 @@ EOF
 works() {
   retry pap alice wonderland
   fails pap alice wrong
+  # Any user, with any method.
+  wifi alice wonderland PEAP "$1" >/dev/null
   wifi alice wonderland TTLS "$1" >/dev/null
   wifi bob builder PEAP "$1" >/dev/null
   fails wifi bob builder PEAP another.example.com

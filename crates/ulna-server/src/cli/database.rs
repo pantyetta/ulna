@@ -36,6 +36,7 @@ fn from_url_file(path: &Path) -> Result<Database, Box<dyn Error>> {
         url: url.trim_end().into(),
         max_connections: NonZeroU32::MIN,
         timeout: TIMEOUT,
+        keys: None,
     });
     Ok(database.map_err(|e| format!("{}: {e}", path.display()))?)
 }

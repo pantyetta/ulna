@@ -643,21 +643,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "incompatible_password"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#e24d8b"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "unknown_device"
             },
             "properties": [
@@ -1356,7 +1341,7 @@
         "type": "prometheus",
         "uid": "metrics"
       },
-      "description": "The scale below tells how many. Two bands are two kinds of logins, such as with and without a password hash.",
+      "description": "The scale below tells how many. Two bands are two kinds of logins, such as with and without a TLS handshake.",
       "targets": [
         {
           "refId": "A",
@@ -1415,7 +1400,7 @@
         "type": "prometheus",
         "uid": "metrics"
       },
-      "description": "The average, of all NASes and methods. password.wait: more CPUs or servers would help. The rest of the login time is the network and the device.",
+      "description": "The average, of all NASes and methods. The rest of the login time is the network and the device.",
       "targets": [
         {
           "refId": "A",
@@ -1423,7 +1408,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum by (step) (increase_pure(radius_step_duration_seconds_sum[$__interval])) / scalar(sum(increase_pure(radius_auth_results_total[$__interval])))",
+          "expr": "sum by (step) (increase_pure(radius_step_duration_seconds_sum{service_name=\"ulna\"}[$__interval])) / scalar(sum(increase_pure(radius_auth_results_total[$__interval])))",
           "legendFormat": "{{step}}",
           "range": true,
           "interval": "1m"
@@ -1464,21 +1449,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "password.verify"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#338ced"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "tls.handshake"
             },
             "properties": [
@@ -1502,21 +1472,6 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#00a888"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "password.wait"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
                 }
               }
             ]

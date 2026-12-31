@@ -17,7 +17,7 @@ fn authenticates_with_crypto_binding() {
     let (dir, mut server, address) = setup("");
     // The client insists on it.
     for tls13 in [false, true] {
-        for user in ["alice", "windows"] {
+        for user in ["alice", "bob"] {
             let network = network(dir.path(), user, "wonderland");
             let (ok, output) = eapol_test_with(
                 dir.path(),
@@ -58,7 +58,6 @@ fn refuses_wrong_logins_without_telling_why() {
         for (user, password, reason) in [
             ("alice", "wrong", "wrong_password"),
             ("nobody", "wonderland", "unknown_user"),
-            ("hashed", "wonderland", "incompatible_password"),
         ] {
             let network = network(dir.path(), user, password);
             let (ok, output) = eapol_test(dir.path(), address, &network, tls13);

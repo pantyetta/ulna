@@ -17,7 +17,7 @@ ulna-admin ┘            └→ VictoriaTraces(トレース)    ┘
 | 1. Overview | 今、全部正常か | 認証と履歴の状態、証明書の残り、許可と拒否、全サービスの警告とエラー |
 | 2. Authentication | なぜログインできないのか | 理由、NAS、方式ごとの成功率。時間の内訳。認証1回ごとのログとトレース。NASと方式で絞れる |
 | 3. NAS and accounting | どの機器がおかしいか。誰がつながっているか | NASごとの最後の要求、再送、捨てた要求、接続中の数。RadSec |
-| 4. Servers | 遅い原因はCPU、DB、順番待ちのどれか | サーバーの一覧、CPU、メモリ、パスワード計算の待ち、DBの時間と接続数、証明書とCRLの期限 |
+| 4. Servers | 遅い原因はCPUとDBのどちらか | サーバーの一覧、CPU、メモリ、DBの時間と接続数、証明書とCRLの期限 |
 | 5. Management | 管理画面は正常か。誰が何をしたか | 管理者の操作とログイン、失敗した要求、遅い経路 |
 
 Overviewの数字を押すと、くわしいダッシュボードに移る。各パネルの「i」に、読み方と、悪いときに疑うところが書いてある。
@@ -31,8 +31,6 @@ Overviewの数字を押すと、くわしいダッシュボードに移る。各
 | 名前 | 長いとき |
 |---|---|
 | `SELECT ulna_users` などSQLの名前 | DBが遅い |
-| `password.wait` | パスワードの計算の順番待ち。待ったときだけ出る。CPUか台数を増やす |
-| `password.verify` | パスワード(argon2)の計算。わざと重くしてあるので、数十msはふつう |
 | `tls.handshake` | EAPの証明書の計算。CPUが足りない |
 
 ダッシュボードはファイル(`config/observability/grafana/provisioning/dashboards/`)にある。画面で直したものは「Export」でJSONを取り出し、ファイルに書く。

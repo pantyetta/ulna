@@ -10,15 +10,21 @@ mod scenario;
 mod tls;
 mod transport;
 mod usage;
+mod users;
 
 use std::{error::Error, process::ExitCode};
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 fn main() -> ExitCode {
-    let result = args::parse(std::env::args().skip(1)).and_then(|options| {
-        tokio::runtime::Runtime::new()?.block_on(report::measure_all(&options))
-    });
+    let mut args = std::env::args().skip(1).peekable();
+    let result = if args.next_if(|first| first == "users").is_some() {
+        users::print(args)
+    } else {
+        args::parse(args).and_then(|options| {
+            tokio::runtime::Runtime::new()?.block_on(report::measure_all(&options))
+        })
+    };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

@@ -2,19 +2,38 @@
 
 mod memory;
 
+use std::sync::Arc;
+
+use secrecy::{ExposeSecret, SecretString};
+
 pub use self::memory::{Devices, StaticStore};
-use crate::{Credential, MacAddress, VlanId};
+use crate::{MacAddress, VlanId};
+
+/// Never empty.
+#[derive(Debug, Clone)]
+pub struct Password(Arc<SecretString>);
+
+impl Password {
+    #[must_use]
+    pub fn new(password: &str) -> Option<Self> {
+        (!password.is_empty()).then(|| Self(Arc::new(password.into())))
+    }
+
+    pub(crate) fn expose(&self) -> &str {
+        self.0.expose_secret()
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct User {
-    pub credential: Credential,
+    pub password: Password,
     pub vlan: Option<VlanId>,
 }
 
-impl From<Credential> for User {
-    fn from(credential: Credential) -> Self {
+impl From<Password> for User {
+    fn from(password: Password) -> Self {
         Self {
-            credential,
+            password,
             vlan: None,
         }
     }
@@ -40,10 +59,6 @@ pub enum StoreError {
 pub trait CredentialStore: Send + Sync {
     /// `None` means that there is no such user.
     fn lookup(&self, user: &[u8]) -> impl Future<Output = Result<Option<User>, StoreError>> + Send;
-
-    /// A credential to spend time on when the user does not exist, so that the
-    /// delay does not tell. The result of checking it is ignored.
-    fn decoy(&self) -> Option<Credential>;
 }
 
 /// Where the devices for MAC authentication come from.

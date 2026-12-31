@@ -6,7 +6,7 @@ use secrecy::ExposeSecret;
 use tracing::{Instrument, Span, field};
 use ulna_auth::{
     AccessRequest, AuthError, Decision, Method, Outcome, Reason, StoreError, authenticate_device,
-    claimed_device, readable,
+    authenticate_user, claimed_device, readable,
 };
 use ulna_proto::{AttributeType, Attributes, MessageAuthenticator, Packet};
 
@@ -105,8 +105,7 @@ impl Pipeline {
             name_step(decision.method, "login");
             return Ok((decision, request.received));
         }
-        self.authenticator
-            .authenticate(&request.config.directory, &access)
+        authenticate_user(&request.config.directory, &access)
             .await
             .map(|decision| {
                 name_step(decision.method, "login");

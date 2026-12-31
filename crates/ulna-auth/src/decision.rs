@@ -111,8 +111,6 @@ pub enum Reason {
     NoCredentials,
     AmbiguousCredentials,
     MalformedCredentials,
-    /// The password is stored in a form that the method cannot use.
-    IncompatiblePassword,
     UnsupportedMethod,
     InvalidEapPacket,
     /// The State belongs to no conversation, or to another client.
@@ -140,7 +138,6 @@ impl Reason {
             Self::NoCredentials => "no_credentials",
             Self::AmbiguousCredentials => "ambiguous_credentials",
             Self::MalformedCredentials => "malformed_credentials",
-            Self::IncompatiblePassword => "incompatible_password",
             Self::UnsupportedMethod => "unsupported_method",
             Self::InvalidEapPacket => "invalid_eap_packet",
             Self::UnknownSession => "unknown_session",

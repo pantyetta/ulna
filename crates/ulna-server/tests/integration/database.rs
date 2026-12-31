@@ -5,8 +5,11 @@ use std::{
     net::{SocketAddr, TcpListener, TcpStream},
     path::Path,
     process::Command,
+    sync::Once,
     thread,
 };
+
+use ulna_database::Keys;
 
 use crate::{
     eapol::{eapol_test, setup},
@@ -52,6 +55,32 @@ pub fn table(database: &str, port: u16) -> String {
     )
 }
 
+const KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+
+/// As above, for a database whose users are to be authenticated.
+pub fn users(port: u16) -> String {
+    static KEY_FILE: Once = Once::new();
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("clients-key");
+    KEY_FILE.call_once(|| fs::write(&path, KEY).unwrap());
+    let table = table("radius", port);
+    format!("{table}clients_key_file = \"{}\"\n", path.display())
+}
+
+pub fn encrypt(user: &str, password: &str) -> String {
+    let keys = Keys::parse(KEY.as_bytes()).unwrap();
+    keys.encrypt_password(user, password).unwrap()
+}
+
+pub fn add_user(name: &str, password: &str) {
+    let password = encrypt(name, password);
+    sql(
+        "radius",
+        &format!(
+            "INSERT INTO ulna_users (name, encrypted_password) VALUES ('{name}', '{password}')"
+        ),
+    );
+}
+
 fn start(dir: &Path, database: &str) -> (Server, SocketAddr) {
     let path = dir.join("ulna.toml");
     fs::write(
@@ -78,7 +107,7 @@ fn pap(address: SocketAddr, user: &str, password: &str) -> String {
 #[ignore = "needs a database"]
 fn changes_apply_to_the_next_authentication() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut server, address) = start(dir.path(), &table("radius", port()));
+    let (mut server, address) = start(dir.path(), &users(port()));
     server.wait_for("database ready");
     let mut expect = |user: &str, password: &str, result: &str, reason: &str| {
         let output = pap(address, user, password);
@@ -89,22 +118,27 @@ fn changes_apply_to_the_next_authentication() {
         server.wait_for(&format!("reason=\"{reason}\""));
     };
     expect("changing", "one", "Reject", "unknown_user");
-    let hash = ulna_auth::hash_password(b"one").unwrap();
-    sql(
-        "radius",
-        &format!("INSERT INTO ulna_users (name, password_hash) VALUES ('changing', '{hash}')"),
-    );
+    add_user("changing", "one");
     expect("changing", "one", "Accept", "ok");
     expect("Changing", "one", "Reject", "unknown_user");
-    let hash = ulna_auth::hash_password(b"two").unwrap();
+    let password = encrypt("changing", "two");
     sql(
         "radius",
-        &format!("UPDATE ulna_users SET password_hash = '{hash}' WHERE name = 'changing'"),
+        &format!("UPDATE ulna_users SET encrypted_password = '{password}' WHERE name = 'changing'"),
     );
     expect("changing", "one", "Reject", "wrong_password");
     expect("changing", "two", "Accept", "ok");
     sql("radius", "DELETE FROM ulna_users WHERE name = 'changing'");
     expect("changing", "two", "Reject", "unknown_user");
+    // One bad row must not look like a broken server.
+    let password = encrypt("another", "one");
+    sql(
+        "radius",
+        &format!(
+            "INSERT INTO ulna_users (name, encrypted_password) VALUES ('stolen', '{password}')"
+        ),
+    );
+    expect("stolen", "one", "Reject", "invalid_entry");
     // Not a name that the database could hold, nor an attack on the query.
     expect("a\\000b", "x", "Reject", "unknown_user");
     expect("' OR 'a' = 'a", "x", "Reject", "unknown_user");
@@ -135,12 +169,8 @@ fn devices_come_from_the_database() {
 #[test]
 #[ignore = "needs a database"]
 fn eap_uses_the_same_users() {
-    let nt = ulna_auth::nt_hash("wonderland").unwrap();
-    sql(
-        "radius",
-        &format!("INSERT INTO ulna_users (name, nt_hash) VALUES ('stored', '{nt}')"),
-    );
-    let (dir, _server, address) = setup(&table("radius", port()));
+    add_user("stored", "wonderland");
+    let (dir, _server, address) = setup(&users(port()));
     let ca = dir.path().join("ca.pem");
     for method in [
         "eap=PEAP\nphase2=\"auth=MSCHAPV2\"",
@@ -155,47 +185,6 @@ fn eap_uses_the_same_users() {
             assert_eq!(ok, expected, "{output}");
         }
     }
-}
-
-#[test]
-#[ignore = "needs a database"]
-fn an_existing_table_needs_only_a_view() {
-    let hash = ulna_auth::hash_password(b"s3cret").unwrap();
-    sql(
-        "legacy",
-        &format!(
-            "CREATE TABLE employees (login text, argon2 text, vlan integer, retired_at date);
-             INSERT INTO employees (login, argon2) VALUES ('works', '{hash}'), ('twice', '{hash}'),
-                 ('twice', '{hash}'), ('broken', 'md5abc'), ('empty', NULL);
-             INSERT INTO employees VALUES ('retired', '{hash}', NULL, '2026-01-01'),
-                 ('lost', '{hash}', 5000, NULL);
-             CREATE VIEW ulna_users AS SELECT login AS name, argon2 AS password_hash,
-                 NULL::text AS nt_hash, NULL::text AS password, vlan
-                 FROM employees WHERE retired_at IS NULL;
-             CREATE VIEW ulna_devices AS SELECT NULL::text AS mac, NULL::integer AS vlan WHERE false;
-             GRANT SELECT ON ulna_users, ulna_devices TO ulna;"
-        ),
-    );
-    let dir = tempfile::tempdir().unwrap();
-    let (mut server, address) = start(dir.path(), &table("legacy", port()));
-    server.wait_for("database ready");
-    for (user, result, reason) in [
-        ("works", "Accept", "ok"),
-        ("retired", "Reject", "unknown_user"),
-        // One bad row must not look like a broken server.
-        ("twice", "Reject", "invalid_entry"),
-        ("broken", "Reject", "invalid_entry"),
-        ("empty", "Reject", "invalid_entry"),
-        ("lost", "Reject", "invalid_entry"),
-    ] {
-        let output = pap(address, user, "s3cret");
-        assert!(
-            output.contains(&format!("Received Access-{result}")),
-            "{user}: {output}"
-        );
-        server.wait_for(&format!("reason=\"{reason}\""));
-    }
-    assert!(!server.seen.contains("md5abc") && !server.seen.contains("read-only"));
 }
 
 /// Passes connections on to the database.
@@ -216,15 +205,12 @@ pub fn forward(listener: TcpListener) {
 #[test]
 #[ignore = "needs a database"]
 fn no_reply_while_the_database_is_away() {
-    sql(
-        "radius",
-        "INSERT INTO ulna_users (name, password) VALUES ('patient', 's3cret')",
-    );
+    add_user("patient", "s3cret");
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let away = listener.local_addr().unwrap();
     drop(listener);
     let dir = tempfile::tempdir().unwrap();
-    let database = format!("{}timeout_ms = 500\n", table("radius", away.port()));
+    let database = format!("{}timeout_ms = 500\n", users(away.port()));
     let (mut server, address) = start(dir.path(), &database);
     server.wait_for("database not ready");
     // Known without the database.

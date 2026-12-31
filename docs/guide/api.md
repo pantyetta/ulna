@@ -52,14 +52,12 @@ API=http://127.0.0.1:8080/v1
 ```bash
 # 作る。すでにいれば全体を置き換える
 api -X PUT $API/users/alice -d '{"password": "wonderland", "vlan": 10}'
-# PEAPも使う人
-api -X PUT $API/users/bob -d '{"password": "builder", "storage": "nt_hash"}'
 # 書いた項目だけ変える。nullでVLANを外す
 api -X PATCH $API/users/alice -d '{"vlan": null}'
 api -X DELETE $API/users/alice
 ```
 
-パスワードはそのまま送ると、`storage` の形で保存される: `argon2`(既定)、`nt_hash`、`cleartext`。[違い](users.md#パスワードの形を選ぶ)。
+パスワードはそのまま送ると、`clients_key_file` の鍵で暗号化して保存され、どの認証でも使える。
 
 上書きせずに作るには、`-H 'If-None-Match: *'` を付ける。すでにいれば412になる。
 
@@ -78,7 +76,7 @@ api "$API/users?limit=100"
 ```
 
 ```json
-{"items": [{"name": "bob", "storage": "nt_hash", "vlan": null}], "next": null}
+{"items": [{"name": "bob", "vlan": null}], "next": null}
 ```
 
 `next` に値があれば続きがある。`?limit=100&after=` の後ろにその値を付けて、もう一度呼ぶ。`?search=ali` で、名前などにその文字を含むものだけになる。パスワードと共有シークレットは、どの操作でも返さない。

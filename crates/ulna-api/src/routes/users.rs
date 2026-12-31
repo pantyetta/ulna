@@ -1,22 +1,18 @@
 //! `/v1/users`
 
 mod model;
-mod password;
 
 use std::sync::Arc;
 
 use axum::{Router, extract::State, http::StatusCode, response::Response, routing::get};
 use ulna_database::admin::UserChange;
 
-use self::{
-    model::{Change, NewUser, Storage, User},
-    password::store,
-};
+use self::model::{Change, NewUser, User};
 use crate::{
     actor::Actor,
     app::App,
     error::ApiError,
-    request::{Body, Key, Page, Precondition, vlan},
+    request::{Body, Key, Page, Precondition, Secret, vlan},
     response::{self, reply},
 };
 
@@ -57,7 +53,7 @@ async fn replace(
         return Err(ApiError::InvalidValue("the name is longer than 253 octets"));
     }
     let vlan = vlan(new.vlan)?;
-    let password = store(&app, new.password, new.storage.into()).await?;
+    let password = encrypt(&app, &name, &new.password)?;
     let database = &app.database;
     let result = database
         .put_user(&name, &password, vlan, if_present)
@@ -72,19 +68,8 @@ async fn change(
     Body(change): Body<Change>,
 ) -> Result<Response, ApiError> {
     let vlan = change.vlan.map(vlan).transpose()?;
-    let password = match (change.password, change.storage) {
-        (None, None) => None,
-        (None, Some(_)) => {
-            return Err(ApiError::InvalidValue("storage needs the password again"));
-        }
-        (Some(password), Some(storage)) => Some(store(&app, password, storage.into()).await?),
-        (Some(password), None) => {
-            let entry = app.database.get_user(&name).await?;
-            let kind = entry.ok_or(ApiError::NotFound)?.password;
-            let kind = kind.unwrap_or_else(|| Storage::default().into());
-            Some(store(&app, password, kind).await?)
-        }
-    };
+    let password = change.password.map(|p| encrypt(&app, &name, &p));
+    let password = password.transpose()?;
     let change = UserChange { password, vlan };
     let entry = app.database.change_user(&name, &change).await?;
     let entry = entry.ok_or(ApiError::NotFound)?;
@@ -99,4 +84,11 @@ async fn remove(
 ) -> Result<StatusCode, ApiError> {
     let found = app.database.delete_user(&name).await?;
     response::deleted(&actor, KIND, &name, found)
+}
+
+fn encrypt(app: &App, name: &str, Secret(password): &Secret) -> Result<String, ApiError> {
+    app.keys.encrypt_password(name, password).map_err(|error| {
+        tracing::error!(error, "cannot encrypt a password");
+        ApiError::Internal
+    })
 }

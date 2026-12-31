@@ -71,7 +71,7 @@ fn eap_uses_the_vlan_of_the_user_inside_the_tunnel() {
     let text = fs::read_to_string(&path).unwrap();
     let text = text
         .replace("name = \"alice\"\n", "name = \"alice\"\nvlan = 10\n")
-        .replace("name = \"windows\"\n", "name = \"windows\"\nvlan = 20\n")
+        .replace("name = \"bob\"\n", "name = \"bob\"\nvlan = 20\n")
         .replace("[[devices]]\n", "[[devices]]\nvlan = 30\n");
     fs::write(&path, text).unwrap();
     server.signal("-HUP");
@@ -89,7 +89,7 @@ fn eap_uses_the_vlan_of_the_user_inside_the_tunnel() {
         "eap=TTLS\nphase2=\"auth=PAP\"",
     ] {
         // The outer name is another user, who has another VLAN.
-        let right = network(method, "windows", "wonderland");
+        let right = network(method, "bob", "wonderland");
         let (ok, output) = eapol_test(dir.path(), address, &right, true);
         assert!(ok, "{output}");
         assert_eq!(
@@ -98,7 +98,7 @@ fn eap_uses_the_vlan_of_the_user_inside_the_tunnel() {
             "{output}"
         );
         assert!(output.contains(&group("10")), "{output}");
-        let wrong = network(method, "windows", "wrong");
+        let wrong = network(method, "bob", "wrong");
         let (ok, output) = eapol_test(dir.path(), address, &wrong, true);
         assert!(!ok && !output.contains("(Tunnel-"), "{output}");
     }

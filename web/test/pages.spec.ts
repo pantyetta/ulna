@@ -89,14 +89,16 @@ for (const name of ['alice', 'new', '山田 太郎', 'a/b?c#d%2e&e', '<b>x</b>']
 		await expect(page.getByLabel('VLAN')).toHaveValue('10');
 
 		const path = `/api/users/${encodeURIComponent(name)}`;
-		expect(await (await api(page, path)).json()).toEqual({ name, storage: 'argon2', vlan: 10 });
+		expect(await (await api(page, path)).json()).toEqual({ name, vlan: 10 });
 
 		await page.getByLabel('VLAN').fill('');
 		await page.getByLabel('パスワード', { exact: true }).fill('another one');
-		await page.getByLabel('保存形式').selectOption('NTハッシュ');
 		await page.getByRole('button', { name: '変更' }).click();
 		await expect(page.getByRole('status')).toHaveText('変更しました。');
-		expect(await (await api(page, path)).json()).toEqual({ name, storage: 'nt_hash', vlan: null });
+		expect(await (await api(page, path)).json()).toEqual({
+			name,
+			vlan: null,
+		});
 
 		await page.goto(`/supplicants/users/name/${encodeURIComponent(name)}`);
 		await expect(page.getByLabel('パスワード', { exact: true })).toHaveValue('');
@@ -119,10 +121,6 @@ test('what ulna-api refuses is explained, and the input stays', async ({ page })
 		await expect(page.getByRole('alert')).toContainText(problem);
 		await expect(page.getByLabel('ユーザー名', { exact: true })).toHaveValue(name);
 	}
-	await page.goto('/supplicants/users/name/many-001');
-	await page.getByLabel('保存形式').selectOption('Argon2');
-	await page.getByRole('button', { name: '変更' }).click();
-	await expect(page.getByRole('alert')).toContainText('パスワードの再入力が必要です');
 	await page.goto('/supplicants/users/name/nobody');
 	await expect(page.getByText('見つかりません')).toBeVisible();
 	await expect(page.getByRole('navigation')).toBeVisible();
@@ -224,7 +222,7 @@ test('popups leave the list below as it was', async ({ page }) => {
 	await expect(page.getByRole('status')).toHaveText('変更しました。');
 	await expect(popup).toHaveCount(0);
 	await expect(page.getByRole('row')).toHaveCount(52);
-	await expect(page.getByRole('row', { name: /many-140 .* 7 / })).toBeVisible();
+	await expect(page.getByRole('row', { name: /many-140 7 / })).toBeVisible();
 	await page.goBack();
 	await expect(popup).toHaveCount(0);
 });
@@ -340,7 +338,7 @@ test('what a field means is told on request', async ({ page }) => {
 	await page.goto('/supplicants/users/new');
 	const popup = page.getByRole('dialog');
 	const vlan = popup.getByText('スイッチやAPの設定に従います');
-	await popup.getByLabel('保存形式').focus();
+	await popup.getByLabel('パスワード', { exact: true }).focus();
 	await page.keyboard.press('Tab');
 	await page.keyboard.press('Enter');
 	await expect(vlan).toBeVisible();

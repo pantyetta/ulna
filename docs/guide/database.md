@@ -56,47 +56,30 @@ GRANT SELECT, DELETE ON ulna_sessions TO ulna_api;
 ```toml
 [database]
 url_file = "secrets/database-url"
+clients_key_file = "secrets/clients-key"
 ```
 
-再読み込みして、ログに `database ready` と出ればよい。
-
-DBが別のホストにあるなら、URLに `?sslmode=verify-full` を付ける。付けないと、パスワードのハッシュを盗み見られるおそれがある。
-
-## 4. ユーザーを入れる
-
-[管理用のAPI](api.md) を使うのが安全で楽。SQLでもよい。
-
-```sql
-INSERT INTO ulna_users (name, password_hash, vlan) VALUES ('alice', '$argon2id$...', 10);
-INSERT INTO ulna_devices (mac, vlan) VALUES ('00:11:22:aa:bb:cc', 30);   -- この形の小文字だけ
-```
-
-`password_hash`、`nt_hash`、`password` は、[どれか1つ](users.md#パスワードの形を選ぶ) だけに入れる。
-
-### すでにユーザーの表がある
-
-`migrate` は使わず、同じ名前のビューを作ってつなぐ。`ulna_devices` も要る。NASと履歴の表は作られないので、この方法ではどちらも使えない。
-
-```sql
-CREATE VIEW ulna_users AS
-SELECT login AS name, argon2 AS password_hash, NULL::text AS nt_hash, NULL::text AS password,
-       NULL::integer AS vlan
-FROM employees WHERE retired_at IS NULL;
-```
-
-## NASをDBに置く
-
-共有シークレットは暗号化してDBに入れる。鍵を作り、DBの外に置く。**なくすと、すべてのNASのシークレットを入れ直すことになる。**
+`clients-key` は、ユーザーのパスワードとNASの共有シークレットを暗号化する鍵。DBの外に置き、`ulna-api` にも同じものを渡す。**なくすと、すべて入れ直すことになる。**
 
 ```bash
 openssl rand -base64 32 > /etc/ulna/secrets/clients-key   # ulnaだけが読めるようにする
 ```
 
-```toml
-[database]
-url_file = "secrets/database-url"
-clients_key_file = "secrets/clients-key"
+再読み込みして、ログに `database ready` と出ればよい。
+
+DBが別のホストにあるなら、URLに `?sslmode=verify-full` を付ける。付けないと、ユーザーの情報を盗み見られるおそれがある。
+
+## 4. ユーザーを入れる
+
+[管理画面](admin.md)か [管理用のAPI](api.md) で登録する。パスワードを暗号化して入れるので、SQLでは登録できない。端末はSQLでも入れられる。
+
+```sql
+INSERT INTO ulna_devices (mac, vlan) VALUES ('00:11:22:aa:bb:cc', 30);   -- この形の小文字だけ
 ```
+
+## NASをDBに置く
+
+共有シークレットは、上の `clients-key` で暗号化してDBに入れる。
 
 登録は [API](api.md) が楽。SQLで入れるなら、先に暗号化する。
 
@@ -126,5 +109,15 @@ INSERT INTO ulna_clients (name, address, secret) VALUES ('switch-1', '192.0.2.10
 3. サーバーを1台ずつ入れ替える
 
 今の版は `ulna database status --url-file admin-url` で分かる。
+
+### 版7(パスワードの暗号化)
+
+- **DBのユーザーはすべて消える。** 前の形(ハッシュなど)からは変換できないので、登録し直す。端末、NAS、履歴は残る。
+- `ulna hash-password` はなくなった。設定ファイルの `password_hash` と `nt_hash` は、`password` に書き直す。
+- ulnaの設定に `clients_key_file` がなければ、先に足す。`ulna-api` と同じ鍵にする。
+- 前のulnaとは一緒に動かせない。ulna、`ulna-api`、管理画面を止めてから、テーブルと一緒に更新する。
+- 版6に戻すときも、ユーザーはすべて消える。
+
+### 戻す
 
 戻すときは逆で、サーバーを先に古くし、その後**新しいほうの**ulnaで `ulna database migrate --to 古い版 --allow-data-loss --url-file admin-url`。新しい版で増えた列や表のデータは消える。

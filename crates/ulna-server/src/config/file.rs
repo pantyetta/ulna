@@ -140,9 +140,7 @@ pub(super) struct RawPeap {
 #[serde(deny_unknown_fields)]
 pub(super) struct RawUser {
     pub name: String,
-    pub password: Option<RawSecret>,
-    pub password_hash: Option<RawSecret>,
-    pub nt_hash: Option<RawSecret>,
+    pub password: RawSecret,
     pub vlan: Option<i64>,
 }
 

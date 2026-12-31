@@ -14,7 +14,7 @@ use std::{net::SocketAddr, sync::Arc, time::Instant};
 use secrecy::ExposeSecret;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, Span, field};
-use ulna_auth::{Method, PasswordAuthenticator};
+use ulna_auth::Method;
 use ulna_proto::{Code, Packet};
 use ulna_telemetry::{metrics::Metrics, names, trace};
 
@@ -42,8 +42,6 @@ pub struct Pipeline {
     authentication: Lane,
     accounting: Lane,
     status: Status,
-    /// Shared with EAP, so that the limit on hashing covers both.
-    authenticator: Arc<PasswordAuthenticator>,
     pub(crate) eap: EapHandler,
     /// Requests being processed; waited for at shutdown.
     pub tasks: TaskTracker,
@@ -93,16 +91,14 @@ impl Pipeline {
         health: Arc<Health>,
         metrics: Metrics,
     ) -> Self {
-        let authenticator = Arc::new(PasswordAuthenticator::new());
         Self {
             config,
             stored_clients,
             authentication: Lane::new(&metrics),
             accounting: Lane::new(&metrics),
             status: Status::new(health),
-            eap: EapHandler::new(metrics.clone(), Arc::clone(&authenticator)),
+            eap: EapHandler::new(metrics.clone()),
             metrics,
-            authenticator,
             tasks: TaskTracker::new(),
         }
     }

@@ -1,28 +1,18 @@
 //! PAP and CHAP with `radclient` against the real binary.
 
-use std::{fs, process::Command};
+use std::fs;
 
-use crate::{
-    radclient::{pipe, radclient},
-    server::Server,
-};
+use crate::{radclient::radclient, server::Server};
 
 #[test]
 fn radclient_authenticates_with_pap_and_chap() {
-    let (ok, hash) = pipe(
-        Command::new(env!("CARGO_BIN_EXE_ulna")).arg("hash-password"),
-        "s3cret\n",
-    );
-    assert!(ok, "{hash}");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ulna.toml");
     let config = |include_user_name| {
         format!(
             "[server]\nlisten = [\"127.0.0.1:0\"]\n[telemetry]\ninclude_user_name = {include_user_name}\n\
              [[clients]]\nname = \"test\"\naddress = \"127.0.0.1\"\nsecret = \"0123456789abcdef\"\n\
-             [[users]]\nname = \"hashed\"\npassword_hash = \"{}\"\n\
-             [[users]]\nname = \"clear\"\npassword = \"s3cret\"\n",
-            hash.trim()
+             [[users]]\nname = \"alice\"\npassword = \"s3cret\"\n"
         )
     };
     fs::write(&path, config(false)).unwrap();
@@ -31,19 +21,14 @@ fn radclient_authenticates_with_pap_and_chap() {
 
     for (attributes, code, log) in [
         (
-            "User-Name = hashed\nUser-Password = s3cret",
-            "Accept",
-            "method=\"pap\" result=\"accept\" reason=\"ok\"",
-        ),
-        (
-            "User-Name = hashed\nUser-Password = wrong",
+            "User-Name = alice\nUser-Password = wrong",
             "Reject",
             "reason=\"wrong_password\"",
         ),
         (
-            "User-Name = clear\nUser-Password = s3cret",
+            "User-Name = alice\nUser-Password = s3cret",
             "Accept",
-            "method=\"pap\" result=\"accept\"",
+            "method=\"pap\" result=\"accept\" reason=\"ok\"",
         ),
         (
             "User-Name = nobody\nUser-Password = s3cret",
@@ -51,19 +36,14 @@ fn radclient_authenticates_with_pap_and_chap() {
             "reason=\"unknown_user\"",
         ),
         (
-            "User-Name = clear\nCHAP-Password = s3cret",
+            "User-Name = alice\nCHAP-Password = s3cret",
             "Accept",
             "method=\"chap\" result=\"accept\"",
         ),
         (
-            "User-Name = clear\nCHAP-Password = wrong",
+            "User-Name = alice\nCHAP-Password = wrong",
             "Reject",
             "reason=\"wrong_password\"",
-        ),
-        (
-            "User-Name = hashed\nCHAP-Password = s3cret",
-            "Reject",
-            "reason=\"incompatible_password\"",
         ),
     ] {
         let output = radclient(address, attributes);
@@ -73,7 +53,7 @@ fn radclient_authenticates_with_pap_and_chap() {
         );
         let line = server.wait_for(log);
         assert!(
-            !line.contains("hashed") && !line.contains("nobody"),
+            !line.contains("alice") && !line.contains("nobody"),
             "user name leaked: {line}"
         );
     }
@@ -81,7 +61,7 @@ fn radclient_authenticates_with_pap_and_chap() {
     fs::write(&path, config(true)).unwrap();
     server.signal("-HUP");
     server.wait_for("configuration reloaded");
-    radclient(address, "User-Name = clear\nUser-Password = s3cret");
-    server.wait_for("user=\"clear\"");
+    radclient(address, "User-Name = alice\nUser-Password = s3cret");
+    server.wait_for("user=\"alice\"");
     assert!(!server.seen.contains("s3cret"));
 }

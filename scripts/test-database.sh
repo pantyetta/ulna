@@ -36,7 +36,7 @@ done
 ready
 
 psql -c "CREATE ROLE ulna LOGIN PASSWORD 'read-only'" -c "CREATE ROLE ulna_api LOGIN PASSWORD 'may-write'" \
-  -c 'CREATE DATABASE radius' -c 'CREATE DATABASE legacy' -c 'CREATE DATABASE api'
+  -c 'CREATE DATABASE radius' -c 'CREATE DATABASE api'
 
 port=$(podman port "$name" 5432/tcp)
 port=${port##*:}

@@ -13,15 +13,8 @@ fn hex(text: &str) -> Vec<u8> {
 
 fn store() -> StaticStore {
     let mut s = StaticStore::default();
-    let hash = hash_password(b"arctangent").unwrap();
-    let nt = nt_hash("arctangent").unwrap();
-    for (name, credential) in [
-        ("nemo", Credential::cleartext(b"arctangent")),
-        ("flopsy", Credential::cleartext(b"arctangent")),
-        ("hashed", Credential::password_hash(&hash)),
-        ("windows", Credential::nt_hash(&nt)),
-    ] {
-        assert!(s.insert(name.as_bytes(), credential.unwrap()));
+    for name in ["nemo", "flopsy"] {
+        assert!(s.insert(name.as_bytes(), Password::new("arctangent").unwrap()));
     }
     s
 }
@@ -33,10 +26,7 @@ async fn check(datagram: &[u8]) -> (Method, Reason) {
         authenticator: &packet.authenticator,
         secret: SECRET,
     };
-    let d = PasswordAuthenticator::new()
-        .authenticate(&store(), &request)
-        .await
-        .unwrap();
+    let d = authenticate_user(&store(), &request).await.unwrap();
     let accepted = matches!(d.outcome, Outcome::Accept(_));
     assert_eq!(accepted, d.reason == Reason::Ok);
     (d.method, d.reason)
@@ -83,19 +73,15 @@ async fn rfc2865_chap_example() {
 }
 
 #[tokio::test]
-async fn pap_checks_cleartext_and_hashes() {
-    for user in ["nemo", "hashed", "windows"] {
-        assert_eq!(pap(user, "arctangent").await, Reason::Ok);
-        assert_eq!(pap(user, "arctangen").await, Reason::WrongPassword);
-        assert_eq!(pap(user, "").await, Reason::WrongPassword);
-    }
+async fn pap_checks_the_whole_password() {
+    assert_eq!(pap("nemo", "arctangent").await, Reason::Ok);
+    assert_eq!(pap("nemo", "arctangen").await, Reason::WrongPassword);
+    assert_eq!(pap("nemo", "").await, Reason::WrongPassword);
     assert_eq!(pap("Nemo", "arctangent").await, Reason::UnknownUser);
-    // The decoy is the hash of this very password: it must not let anyone in.
-    assert_eq!(pap("nobody", "arctangent").await, Reason::UnknownUser);
 }
 
 #[tokio::test]
-async fn chap_uses_the_challenge_attribute_and_needs_cleartext() {
+async fn chap_uses_the_challenge_attribute() {
     use md5::{Digest, Md5};
     let response = |challenge: &[u8]| {
         let digest = Md5::new()
@@ -107,8 +93,6 @@ async fn chap_uses_the_challenge_attribute_and_needs_cleartext() {
     };
     for (user, challenge, expected) in [
         ("nemo", &b"a challenge"[..], Reason::Ok),
-        ("hashed", b"a challenge", Reason::IncompatiblePassword),
-        ("windows", b"a challenge", Reason::IncompatiblePassword),
         ("nobody", b"a challenge", Reason::UnknownUser),
         ("nemo", b"abcd", Reason::MalformedCredentials),
     ] {
@@ -163,37 +147,9 @@ async fn rejects_requests_that_make_no_sense() {
 }
 
 #[test]
-fn credentials_are_validated_and_never_shown() {
-    assert_eq!(
-        Credential::cleartext(b"").unwrap_err(),
-        CredentialError::Empty
-    );
-    for bad in [
-        "",
-        "hunter2",
-        "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ",
-        "$scrypt$ln=16,r=8,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNo",
-    ] {
-        assert_eq!(
-            Credential::password_hash(bad).unwrap_err(),
-            CredentialError::InvalidHash,
-            "{bad}"
-        );
-    }
-    for bad in [
-        "",
-        "44ebba8d5312b8d611474411f56989a",
-        "44ebba8d5312b8d611474411f56989ag",
-    ] {
-        assert_eq!(
-            Credential::nt_hash(bad).unwrap_err(),
-            CredentialError::InvalidNtHash,
-            "{bad}"
-        );
-    }
+fn passwords_are_not_empty_and_never_shown() {
+    assert!(Password::new("").is_none());
     let text = format!("{:?}", store());
-    assert!(
-        !text.contains("arctangent") && !text.contains("argon2id") && text.contains("NtHash([RED"),
-        "{text}"
-    );
+    assert!(text.contains("nemo") || text.contains("110, 101"), "{text}");
+    assert!(!text.contains("arctangent"), "{text}");
 }

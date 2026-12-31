@@ -7,8 +7,8 @@ use std::{sync::Arc, time::Instant};
 use secrecy::ExposeSecret;
 use tracing::Span;
 use ulna_auth::{
-    Decision, Method, Outcome, PasswordAuthenticator, Reason, ReplyAttributes, StoreError,
-    carries_password, check_device, claimed_device,
+    Decision, Method, Outcome, Reason, ReplyAttributes, StoreError, carries_password, check_device,
+    check_login, claimed_device,
 };
 use ulna_eap::{MethodConfig, Session, Stage, Step};
 use ulna_proto::{AttributeType, Attributes, MAX_VALUE_LEN, Packet, encrypt_mppe_keys};
@@ -24,7 +24,6 @@ const EAPOL_HEADER: usize = 4;
 
 pub struct EapHandler {
     sessions: Sessions,
-    passwords: Arc<PasswordAuthenticator>,
 }
 
 /// The decision, and when the authentication began.
@@ -42,10 +41,9 @@ pub enum EapError {
 
 impl EapHandler {
     #[must_use]
-    pub fn new(metrics: Metrics, passwords: Arc<PasswordAuthenticator>) -> Self {
+    pub fn new(metrics: Metrics) -> Self {
         Self {
             sessions: Sessions::new(metrics),
-            passwords,
         }
     }
 
@@ -127,7 +125,7 @@ impl EapHandler {
             Step::Authenticate(login) => {
                 let checked = match stored.device {
                     Some(device) => check_device(&config.directory, device, &login).await?,
-                    None => self.passwords.check(&config.directory, &login).await?,
+                    None => check_login(&config.directory, &login).await?,
                 };
                 stored.vlan = checked.vlan;
                 stored.session.authenticated(checked.verdict)
@@ -276,7 +274,7 @@ mod tests {
     }
 
     fn handler() -> EapHandler {
-        EapHandler::new(Metrics::new(), Arc::default())
+        EapHandler::new(Metrics::new())
     }
 
     fn client(name: &str, secret: &str) -> Arc<Client> {

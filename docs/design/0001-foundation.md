@@ -68,7 +68,7 @@ EAPは1回の認証が複数パケットになる。最初のパケットのspan
 | `radius.server.request.duration` | Histogram | code, method |
 | `radius.auth.duration` | Histogram | method, result |
 | `radius.auth.results` | Counter | client, method, result, reason |
-| `radius.step.duration` | Histogram | step(`password.wait`、`password.verify`、`tls.handshake`) |
+| `radius.step.duration` | Histogram | step(`tls.handshake`。`ulna-admin` では `password.wait`、`password.verify`) |
 | `radius.server.discards` | Counter | client, reason |
 | `radius.server.duplicates` | Counter | client, action |
 | `radius.server.inflight` | UpDownCounter | - |
@@ -93,7 +93,7 @@ RADIUSは不正なパケットを黙って捨てる場面が多い。**捨てた
 
 ## 4. 秘密情報
 
-共有シークレット、パスワード、MSK等は `secrecy` の型で包む。`Debug` では伏せ字になり、破棄時にメモリを消去する。認証子やハッシュの比較は `subtle` で一定時間で行う。
+共有シークレット、パスワード、MSK等は `secrecy` の型で包む。`Debug` では伏せ字になり、破棄時にメモリを消去する。認証子やパスワードの比較は `subtle` で一定時間で行う。
 
 ## 5. 設定と無停止リロード
 

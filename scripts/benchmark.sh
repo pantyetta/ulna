@@ -73,14 +73,10 @@ psql -c "CREATE ROLE ulna LOGIN PASSWORD 'read-only'" -c 'CREATE DATABASE radius
 echo "postgres://postgres:admin@127.0.0.1:$db_port/radius" >"$dir/admin-url"
 echo "postgres://ulna:read-only@127.0.0.1:$db_port/radius" >"$dir/url"
 "$ulna" database migrate --url-file "$dir/admin-url" >/dev/null
-psql -d radius -v argon2="$(echo wonderland | "$ulna" hash-password)" \
-  -v nt="$(echo wonderland | "$ulna" hash-password --nt)" -v last=$((users - 1)) <<'SQL'
-GRANT SELECT ON ulna_users, ulna_devices TO ulna;
-INSERT INTO ulna_users (name, password) SELECT 'clear-' || i, 'wonderland' FROM generate_series(0, :last) i;
-INSERT INTO ulna_users (name, nt_hash) SELECT 'nt-' || i, :'nt' FROM generate_series(0, :last) i;
-INSERT INTO ulna_users (name, password_hash) SELECT 'argon2-' || i, :'argon2' FROM generate_series(0, :last) i;
-VACUUM ANALYZE ulna_users;
-SQL
+openssl rand -base64 32 >"$dir/key"
+psql -d radius -c 'GRANT SELECT ON ulna_users, ulna_devices, ulna_clients, ulna_clients_version TO ulna'
+target/release/ulna-bench users "$users" "$dir/key" | psql -d radius -c 'COPY ulna_users (name, encrypted_password) FROM STDIN'
+psql -d radius -c 'VACUUM ANALYZE ulna_users'
 
 # A server for each of the scenarios of ulna-bench.
 start_servers() { # CPUs
@@ -98,7 +94,7 @@ start_servers() { # CPUs
       printf 'private_key_file = "server.key"\nclient_ca_file = "ca.pem"\n'
       printf '[[radsec.clients]]\nname = "bench-radsec"\ncertificate_name = "device.example.com"\n'
       if [ -n "${ULNA_OTLP:-}" ]; then printf '[telemetry]\notlp_endpoint = "%s"\n' "$ULNA_OTLP"; fi
-      printf '[database]\nurl_file = "url"\n[eap]\nmethods = ["%s"]\n' "$method"
+      printf '[database]\nurl_file = "url"\nclients_key_file = "key"\n[eap]\nmethods = ["%s"]\n' "$method"
       if [ "$method" != md5 ]; then printf 'certificate_file = "server.pem"\nprivate_key_file = "server.key"\n'; fi
       if [ "$method" = tls ]; then printf '[eap.tls]\nclient_ca_file = "ca.pem"\n'; fi
     } >"$file.toml"
@@ -163,8 +159,8 @@ tables() {
       if (!($4 in seen)) { seen[$4]; method[++methods] = $4 }
       if (!($1 in known)) { known[$1]; count[++counts] = $1 }
       # Then the load came to its end before ulna did.
-      rate[$2, $1, $4] = ($8 < 0.9 * $3 ? ">" : "") $6
-      memory[$2, $1, $4] = $7
+      rate[$2, $1, $4] = ($7 < 0.9 * $3 ? ">" : "") $5
+      memory[$2, $1, $4] = $6
     }
     END {
       split("udp radsec", order, " ")

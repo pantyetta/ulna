@@ -58,8 +58,6 @@ otlp_endpoint = "https://otel.example.com:4317"
 
 結果は名前には出ない。大元か最後のspanの属性 `radius.auth.result` と、ログで見る。
 
-`password.wait`(パスワードの計算の順番待ち)が出るようなら、CPUか台数が足りない。
-
 ### 認証が多いとき
 
 トレースは送る前に2048個まで溜め、あふれた分は捨てる。認証は止まらないが、中身の欠けたトレースが混ざる。1秒に数百回を超えるなら、一部の認証だけを丸ごと残す。OpenTelemetryの標準の環境変数で決める。
@@ -87,7 +85,6 @@ OTEL_TRACES_SAMPLER_ARG=0.02   # 2%
 | `radius.accounting.ready` | 0が続く | 履歴を書けない |
 | `radius.config.reloads`、`result = "failure"` | 1回でも | 設定の間違い。古い設定で動いている |
 | `radius.certificate.expiry`(1970年からの秒) | 残りが14日を切る | EAPかRadSecの証明書、CRLの期限切れ。過ぎると誰もログインできない |
-| `radius.step.duration`、`step = "password.wait"` | 出続ける | CPUか台数が足りない |
 | `db.client.connection.count`、`state = "used"` | `db.client.connection.max` に近いまま | DBが遅い、`max_connections` が少ない |
 
 `radius.auth.results` は、認証の数をNAS、方式、結果、理由(`reason`)ごとに数える。「どのNASで」「なぜ」拒否が増えたかはこれで見る。`radius.accounting.sessions` は、NASごとの接続中の数。どのサーバーも同じ値を出すので、足さずに最大値で見る。`Stop` を送らずに消えたNASの分は残り続ける。

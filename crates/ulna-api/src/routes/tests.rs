@@ -7,7 +7,6 @@ use axum::{
     extract::{ConnectInfo, Request},
 };
 use serde_json::Value;
-use tokio::sync::Semaphore;
 use tower::ServiceExt;
 use ulna_database::{Database, Keys, Options};
 use ulna_telemetry::metrics::HttpMetrics;
@@ -33,12 +32,12 @@ impl Api {
             url: "postgres://127.0.0.1:1/none".into(),
             max_connections: NonZeroU32::MIN,
             timeout: Duration::from_millis(200),
+            keys: None,
         });
         let router = router(Arc::new(App {
             database: database.unwrap(),
             keys: Arc::new(Keys::parse(b"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=").unwrap()),
             tokens,
-            hashing: Semaphore::new(1),
             metrics: HttpMetrics::new("http"),
         }));
         Self {
@@ -162,7 +161,7 @@ async fn bad_requests_never_reach_the_database() {
             value,
         ),
         ("PATCH", "/v1/users/a", r#"{"vlan": 0}"#, value),
-        ("PATCH", "/v1/users/a", r#"{"storage": "nt_hash"}"#, value),
+        ("PATCH", "/v1/users/a", r#"{"storage": "nt_hash"}"#, invalid),
         ("PUT", "/v1/users/a", &large, (413, "too_large")),
         ("GET", "/v1/users?limit=0", "", invalid),
         ("GET", "/v1/users?limit=1001", "", invalid),

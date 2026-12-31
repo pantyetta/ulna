@@ -14,7 +14,7 @@ pub use self::{
     devices::DeviceEntry,
     radsec_clients::RadSecClientChange,
     sessions::{SessionEntry, SessionFilter, SessionOwner},
-    users::{NewPassword, PasswordKind, UserChange, UserEntry},
+    users::{UserChange, UserEntry},
 };
 use crate::Database;
 

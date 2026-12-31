@@ -12,7 +12,7 @@ use std::{
 
 use ipnet::IpNet;
 use secrecy::{ExposeSecret, SecretSlice};
-use ulna_auth::{Credential, Device, Devices, MacAddress, StaticStore, User, VlanId};
+use ulna_auth::{Device, Devices, MacAddress, Password, StaticStore, User, VlanId};
 use ulna_database::{Database, Keys, Options, UrlError};
 use ulna_eap::{ClientFiles, MethodConfig, ServerFiles};
 use ulna_proto::MAX_VALUE_LEN;
@@ -203,12 +203,14 @@ impl RawDatabase {
                 keys.map_err(|e| format!("clients_key_file: {e}"))
             })
             .next()
-            .transpose()?;
+            .transpose()?
+            .map(Arc::new);
         let connect = |max_connections| {
             Database::new(&Options {
                 url: url.clone(),
                 max_connections,
                 timeout: Duration::from_millis(self.timeout_ms.get()),
+                keys: keys.clone(),
             })
             .map_err(|e| e.to_string())
         };
@@ -224,7 +226,7 @@ impl RawDatabase {
             })
             .transpose()?;
         let database = connect(self.max_connections)?;
-        Ok((database, keys.map(Arc::new), accounting))
+        Ok((database, keys, accounting))
     }
 }
 
@@ -330,14 +332,9 @@ impl RawUser {
             return Err(format!("name must be 1 to {MAX_VALUE_LEN} octets"));
         }
         let vlan = parse_vlan(self.vlan)?;
-        let credential = match (self.password, self.password_hash, self.nt_hash) {
-            (Some(p), None, None) => Credential::cleartext(p.0.expose_secret().as_bytes()),
-            (None, Some(h), None) => Credential::password_hash(h.0.expose_secret()),
-            (None, None, Some(h)) => Credential::nt_hash(h.0.expose_secret()),
-            _ => return Err("set exactly one of password, password_hash and nt_hash".into()),
-        }
-        .map_err(|e| e.to_string())?;
-        Ok(User { credential, vlan })
+        let password = Password::new(self.password.0.expose_secret());
+        let password = password.ok_or("the password is empty")?;
+        Ok(User { password, vlan })
     }
 }
 

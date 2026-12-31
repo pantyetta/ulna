@@ -11,13 +11,14 @@ use crate::{
 };
 
 /// Of every user.
-const PASSWORD: &str = "wonderland";
+pub const PASSWORD: &str = "wonderland";
+
+pub fn user_name(number: u32) -> String {
+    format!("user-{number}")
+}
 
 pub struct Scenario {
     pub name: &'static str,
-    /// How the database has the password. The users are `KIND-0`, `KIND-1` ...
-    pub stored: &'static str,
-    kind: &'static str,
     /// Which server to ask.
     pub server: &'static str,
     login: Login,
@@ -38,35 +39,19 @@ impl Scenario {
         let with = Arc::new(client_config(certificates, true, version)?);
         let tunnel = |tunnel| Login::Tunnel(tunnel, Arc::clone(&without));
         Ok([
-            ("EAP-MD5", "cleartext", "clear", "md5", Login::Md5),
-            (
-                "PEAP/MS-CHAP-V2",
-                "NT hash",
-                "nt",
-                "peap",
-                tunnel(Tunnel::Peap),
-            ),
-            ("EAP-TLS", "not used", "device", "tls", Login::Tls(with)),
+            ("EAP-MD5", "md5", Login::Md5),
+            ("PEAP/MS-CHAP-V2", "peap", tunnel(Tunnel::Peap)),
+            ("EAP-TLS", "tls", Login::Tls(with)),
             (
                 "EAP-TTLS/MS-CHAP-V2",
-                "NT hash",
-                "nt",
                 "ttls-mschapv2",
                 tunnel(Tunnel::TtlsMsChapV2),
             ),
-            (
-                "EAP-TTLS/PAP",
-                "Argon2",
-                "argon2",
-                "ttls-pap",
-                tunnel(Tunnel::TtlsPap),
-            ),
+            ("EAP-TTLS/PAP", "ttls-pap", tunnel(Tunnel::TtlsPap)),
         ]
         .into_iter()
-        .map(|(name, stored, kind, server, login)| Self {
+        .map(|(name, server, login)| Self {
             name,
-            stored,
-            kind,
             server,
             login,
         })
@@ -75,7 +60,7 @@ impl Scenario {
 
     /// Someone who is about to log in.
     pub fn peer(&self, user: u32) -> Result<Box<dyn Peer>> {
-        let user = format!("{}-{user}", self.kind);
+        let user = user_name(user);
         Ok(match &self.login {
             Login::Md5 => Box::new(Md5Peer::new(user, PASSWORD)),
             Login::Tls(config) => Box::new(TlsPeer::with_certificate(user, config)?),

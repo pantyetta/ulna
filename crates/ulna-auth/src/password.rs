@@ -1,16 +1,14 @@
 //! Checking passwords (design 0003).
 
 pub(crate) mod chap;
-mod hash;
 mod ms_chap;
 mod mschapv2;
 mod nt_hash;
-mod pap;
 pub(crate) mod request;
-mod workspace;
 
-use self::hash::HashChecker;
-pub use self::{hash::hash_password, nt_hash::nt_hash, request::carries_password};
+use subtle::ConstantTimeEq;
+
+pub use self::request::carries_password;
 use crate::{
     AccessRequest, Checked, CredentialStore, Decision, Login, Method, Outcome, Proof, Reason,
     ReplyAttributes, StoreError, Verdict,
@@ -25,77 +23,61 @@ pub enum AuthError {
     Random(getrandom::Error),
 }
 
-#[derive(Debug)]
-pub struct PasswordAuthenticator {
-    hashes: HashChecker,
-}
-
-impl Default for PasswordAuthenticator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl PasswordAuthenticator {
-    #[must_use]
-    pub fn new() -> Self {
-        Self {
-            hashes: HashChecker::new(),
+/// Decides a request that carries a password in its own attributes.
+pub async fn authenticate_user<S: CredentialStore>(
+    store: &S,
+    request: &AccessRequest<'_>,
+) -> Result<Decision, AuthError> {
+    let (method, login) = request::login(request);
+    let Checked { verdict, vlan } = match login {
+        Ok(login) => check_login(store, &login).await?,
+        Err(reason) => Checked::wrong(reason),
+    };
+    let reason = verdict.reason();
+    let outcome = match verdict {
+        Verdict::Right(None) => Outcome::Accept(ReplyAttributes::new()),
+        Verdict::Right(Some(success)) => Outcome::Accept(ms_chap::accept(request, &success)?),
+        Verdict::Wrong(_) if method == Method::MsChapV2 => {
+            Outcome::Reject(ms_chap::reject(request)?)
         }
-    }
+        Verdict::Wrong(_) => Outcome::Reject(ReplyAttributes::new()),
+    };
+    Ok(Decision {
+        outcome,
+        method,
+        reason,
+        vlan,
+        identity: None,
+        detail: None,
+    })
+}
 
-    /// Decides a request that carries a password in its own attributes.
-    pub async fn authenticate<S: CredentialStore>(
-        &self,
-        store: &S,
-        request: &AccessRequest<'_>,
-    ) -> Result<Decision, AuthError> {
-        let (method, login) = request::login(request);
-        let Checked { verdict, vlan } = match login {
-            Ok(login) => self.check(store, &login).await?,
-            Err(reason) => Checked::wrong(reason),
-        };
-        let reason = verdict.reason();
-        let outcome = match verdict {
-            Verdict::Right(None) => Outcome::Accept(ReplyAttributes::new()),
-            Verdict::Right(Some(success)) => Outcome::Accept(ms_chap::accept(request, &success)?),
-            Verdict::Wrong(_) if method == Method::MsChapV2 => {
-                Outcome::Reject(ms_chap::reject(request)?)
-            }
-            Verdict::Wrong(_) => Outcome::Reject(ReplyAttributes::new()),
-        };
-        Ok(Decision {
-            outcome,
-            method,
-            reason,
-            vlan,
-            identity: None,
-            detail: None,
-        })
-    }
-
-    pub async fn check<S: CredentialStore>(
-        &self,
-        store: &S,
-        login: &Login,
-    ) -> Result<Checked, StoreError> {
-        let user = match store.lookup(&login.user).await {
-            Err(StoreError::InvalidEntry) => return Ok(Checked::wrong(Reason::InvalidEntry)),
-            user => user?,
-        };
-        let vlan = user.as_ref().and_then(|u| u.vlan);
-        let credential = user.map(|u| u.credential);
-        let verdict = match &login.proof {
-            Proof::Password(password) => {
-                pap::check(&self.hashes, credential, || store.decoy(), password).await?
-            }
-            Proof::Challenge {
-                identifier,
-                challenge,
-                response,
-            } => chap::check(credential.as_ref(), *identifier, challenge, response),
-            Proof::MsChapV2(response) => mschapv2::check(credential.as_ref(), response),
-        };
-        Ok(Checked::new(verdict, vlan))
-    }
+pub async fn check_login<S: CredentialStore>(
+    store: &S,
+    login: &Login,
+) -> Result<Checked, StoreError> {
+    let user = match store.lookup(&login.user).await {
+        Err(StoreError::InvalidEntry) => return Ok(Checked::wrong(Reason::InvalidEntry)),
+        Ok(None) => return Ok(Checked::wrong(Reason::UnknownUser)),
+        Ok(Some(user)) => user,
+        Err(error) => return Err(error),
+    };
+    let password = user.password.expose();
+    let verdict = match &login.proof {
+        Proof::Password(given) => {
+            Verdict::right_if(password.as_bytes().ct_eq(given.as_slice()).into())
+        }
+        Proof::Challenge {
+            identifier,
+            challenge,
+            response,
+        } => Verdict::right_if(chap::matches(
+            password.as_bytes(),
+            *identifier,
+            challenge,
+            response,
+        )),
+        Proof::MsChapV2(response) => mschapv2::check(password, response),
+    };
+    Ok(Checked::new(verdict, user.vlan))
 }

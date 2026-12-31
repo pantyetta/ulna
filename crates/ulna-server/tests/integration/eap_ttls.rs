@@ -19,13 +19,10 @@ fn authenticates_with_every_inner_method() {
     for tls13 in [false, true] {
         for (user, inner, method) in [
             ("alice", "auth=PAP", "pap"),
-            ("hashed", "auth=PAP", "pap"),
             ("alice", "auth=CHAP", "chap"),
-            ("windows", "auth=PAP", "pap"),
             ("alice", "auth=MSCHAPV2", "mschapv2"),
-            ("windows", "auth=MSCHAPV2", "mschapv2"),
             ("alice", "autheap=MD5", "eap-md5"),
-            ("windows", "autheap=MSCHAPV2", "eap-mschapv2"),
+            ("alice", "autheap=MSCHAPV2", "eap-mschapv2"),
         ] {
             let network = network(dir.path(), user, "wonderland", inner);
             let (ok, output) = eapol_test(dir.path(), address, &network, tls13);
@@ -55,9 +52,8 @@ fn refuses_wrong_logins_and_names_who_tried() {
         ("alice", "wrong", "auth=CHAP", "wrong_password"),
         ("alice", "wrong", "autheap=MD5", "wrong_password"),
         ("nobody", "wonderland", "auth=PAP", "unknown_user"),
-        ("hashed", "wonderland", "auth=CHAP", "incompatible_password"),
-        ("windows", "wrong", "auth=MSCHAPV2", "wrong_password"),
-        ("windows", "wrong", "autheap=MSCHAPV2", "wrong_password"),
+        ("alice", "wrong", "auth=MSCHAPV2", "wrong_password"),
+        ("alice", "wrong", "autheap=MSCHAPV2", "wrong_password"),
         // Not supported.
         ("alice", "wonderland", "auth=MSCHAP", "unsupported_method"),
     ] {

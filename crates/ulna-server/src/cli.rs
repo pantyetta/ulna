@@ -5,7 +5,6 @@ mod args;
 mod check;
 mod database;
 mod encrypt_secret;
-mod hash_password;
 mod prompt;
 
 use std::{ffi::OsString, process::ExitCode};
@@ -20,7 +19,6 @@ pub fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
         Ok(Command::Check(path)) => check::run(&path),
         Ok(Command::Database { action, source }) => database::run(&action, &source),
         Ok(Command::EncryptSecret { name, key_file }) => encrypt_secret::run(&name, &key_file),
-        Ok(Command::HashPassword { nt }) => hash_password::run(nt),
         Ok(Command::Print(text)) => {
             println!("{text}");
             Ok(())
