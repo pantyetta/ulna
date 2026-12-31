@@ -29,7 +29,11 @@ pub fn routes() -> Router<Arc<App>> {
 }
 
 async fn list(State(app): State<Arc<App>>, page: Page) -> Result<Response, ApiError> {
-    let entries = async |limit| app.database.list_radsec_clients(&page.after, limit).await;
+    let entries = async |limit| {
+        app.database
+            .list_radsec_clients(&page.search, &page.after, limit)
+            .await
+    };
     response::list(page.limit, entries, |c| c.name.clone(), Client::from).await
 }
 

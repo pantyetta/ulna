@@ -9,8 +9,8 @@ use super::{
 };
 use crate::admin::{DeviceEntry, IfPresent, Put};
 
-const LIST_DEVICES: &str =
-    "SELECT mac, vlan FROM ulna_devices WHERE mac > $1 ORDER BY mac LIMIT $2";
+const LIST_DEVICES: &str = "SELECT mac, vlan FROM ulna_devices WHERE mac > $1 \
+     AND strpos(replace(mac, ':', ''), $3) > 0 ORDER BY mac LIMIT $2";
 
 const GET_DEVICE: &str = "SELECT mac, vlan FROM ulna_devices WHERE mac = $1";
 
@@ -40,11 +40,18 @@ impl FromRow<'_, PgRow> for DeviceEntry {
 impl PostgreSql {
     pub async fn list_devices(
         &self,
+        search: &str,
         after: &str,
         limit: i64,
     ) -> Result<Vec<DeviceEntry>, sqlx::Error> {
-        self.list(span("SELECT", "ulna_devices"), LIST_DEVICES, after, limit)
-            .await
+        self.list(
+            span("SELECT", "ulna_devices"),
+            LIST_DEVICES,
+            search,
+            after,
+            limit,
+        )
+        .await
     }
 
     pub async fn get_device(&self, mac: &str) -> Result<Option<DeviceEntry>, sqlx::Error> {

@@ -12,7 +12,8 @@ use crate::{
 const LIST: &str = concat!(
     "SELECT ",
     radsec_client!(),
-    " FROM ulna_radsec_clients WHERE name > $1 ORDER BY name LIMIT $2"
+    " FROM ulna_radsec_clients WHERE name > $1 \
+     AND strpos(lower(concat_ws(' ', name, certificate_name, address)), lower($3)) > 0 ORDER BY name LIMIT $2"
 );
 
 const GET: &str = concat!(
@@ -54,10 +55,12 @@ const TABLE: &str = "ulna_radsec_clients";
 impl PostgreSql {
     pub async fn list_radsec_clients(
         &self,
+        search: &str,
         after: &str,
         limit: i64,
     ) -> Result<Vec<RadSecClientRow>, sqlx::Error> {
-        self.list(span("SELECT", TABLE), LIST, after, limit).await
+        self.list(span("SELECT", TABLE), LIST, search, after, limit)
+            .await
     }
 
     pub async fn get_radsec_client(

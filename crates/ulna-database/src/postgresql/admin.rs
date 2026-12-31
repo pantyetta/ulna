@@ -25,16 +25,19 @@ use created;
 type Statement = Query<'static, Postgres, PgArguments>;
 
 impl PostgreSql {
+    /// `sql` gets `after`, `limit` and `search`, in this order.
     async fn list<T: for<'r> FromRow<'r, PgRow>>(
         &self,
         span: Span,
         sql: &'static str,
+        search: &str,
         after: &str,
         limit: i64,
     ) -> Result<Vec<T>, sqlx::Error> {
         let rows = sqlx::query(sql)
             .bind(after.to_owned())
             .bind(limit)
+            .bind(search.to_owned())
             .fetch_all(self.pool())
             .instrument(span)
             .await?;

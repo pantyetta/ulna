@@ -49,8 +49,15 @@ fn parse(mac: &str) -> Result<MacAddress, ApiError> {
     MacAddress::parse(mac.as_bytes()).ok_or(ApiError::InvalidValue("this is not a MAC address"))
 }
 
+/// A part of one, in any notation too.
+fn digits(part: &str) -> String {
+    let digits = part.chars().filter(|c| !":-. ".contains(*c));
+    digits.collect::<String>().to_ascii_lowercase()
+}
+
 async fn list(State(app): State<Arc<App>>, page: Page) -> Result<Response, ApiError> {
-    let entries = async |limit| app.database.list_devices(&page.after, limit).await;
+    let search = digits(&page.search);
+    let entries = async |limit| app.database.list_devices(&search, &page.after, limit).await;
     response::list(page.limit, entries, |d| d.mac.clone(), Device::from).await
 }
 

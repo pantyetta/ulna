@@ -27,10 +27,12 @@ pub struct ClientChange {
 impl Database {
     pub async fn list_clients(
         &self,
+        search: &str,
         after: &str,
         limit: i64,
     ) -> Result<Vec<ClientEntry>, AdminError> {
-        self.admin(self.postgresql.list_clients(after, limit)).await
+        self.admin(self.postgresql.list_clients(search, after, limit))
+            .await
     }
 
     pub async fn get_client(&self, name: &str) -> Result<Option<ClientEntry>, AdminError> {

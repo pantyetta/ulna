@@ -32,7 +32,11 @@ pub fn routes() -> Router<Arc<App>> {
 }
 
 async fn list(State(app): State<Arc<App>>, page: Page) -> Result<Response, ApiError> {
-    let entries = async |limit| app.database.list_users(&page.after, limit).await;
+    let entries = async |limit| {
+        app.database
+            .list_users(&page.search, &page.after, limit)
+            .await
+    };
     response::list(page.limit, entries, |u| u.name.clone(), User::from).await
 }
 

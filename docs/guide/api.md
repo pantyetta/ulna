@@ -81,7 +81,7 @@ api "$API/users?limit=100"
 {"items": [{"name": "bob", "storage": "nt_hash", "vlan": null}], "next": null}
 ```
 
-`next` に値があれば続きがある。`?limit=100&after=` の後ろにその値を付けて、もう一度呼ぶ。パスワードと共有シークレットは、どの操作でも返さない。
+`next` に値があれば続きがある。`?limit=100&after=` の後ろにその値を付けて、もう一度呼ぶ。`?search=ali` で、名前などにその文字を含むものだけになる。パスワードと共有シークレットは、どの操作でも返さない。
 
 [接続の履歴](accounting.md#見る) は `/v1/sessions` で見られる。すべての操作の形は `GET /v1/openapi.json`(トークン不要)にある。
 
