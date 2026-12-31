@@ -66,4 +66,4 @@ mise run run     # サーバーの起動
 
 [Apache-2.0](LICENSE)。`docs/rfc/` は対象外。
 
-組み込んでいるライブラリのライセンスは [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES)。依存を変えたら `mise run licenses` で作り直す(`mise run check` が確かめる)。管理画面のものは `/licenses.md` で見られる。
+組み込んでいるライブラリのライセンスは、イメージとパッケージの `/usr/share/doc/ulna/THIRD-PARTY-LICENSES` にある。作るときに集める(`mise run licenses` なら `target/` に)。管理画面のものは `/licenses.md` で見られる。

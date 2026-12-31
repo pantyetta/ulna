@@ -99,14 +99,9 @@ depends = ["toolchain"]
 run = "cargo deny check"
 
 [tasks.licenses]
-description = "Write THIRD-PARTY-LICENSES anew, after dependencies changed"
+description = "Collect the licences of all libraries in target/THIRD-PARTY-LICENSES"
 depends = ["toolchain"]
-run = "scripts/third-party-licenses.py"
-
-[tasks.licenses-check]
-description = "Check that THIRD-PARTY-LICENSES is up to date"
-depends = ["toolchain"]
-run = "scripts/third-party-licenses.py --check"
+run = "mkdir -p target && scripts/third-party-licenses.py target/THIRD-PARTY-LICENSES"
 
 [tasks.check]
 description = "Everything that needs no containers"
@@ -114,7 +109,7 @@ depends = ["check-rust", "check-web"]
 
 [tasks.check-rust]
 description = "The part of it for the programs"
-depends = ["fmt-check", "lint", "test", "deny", "licenses-check"]
+depends = ["fmt-check", "lint", "test", "deny", "licenses"]
 
 [tasks.check-web]
 description = "The part of it for the pages"

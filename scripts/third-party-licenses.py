@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Collects the licences of all that is linked into ulna, ulna-api and ulna-admin.
 
-Usage: scripts/third-party-licenses.py [--check]
+Usage: scripts/third-party-licenses.py FILE
 
-Writes THIRD-PARTY-LICENSES, or only checks that it is up to date.
+The build of the images runs it. Fails if a library comes without a licence text.
 The standard library is not in it: Rust brings share/doc/rust/COPYRIGHT-library.html.
 Neither is what the pages contain: their build writes licenses.md next to them.
 """
@@ -17,7 +17,6 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUTPUT = ROOT / "THIRD-PARTY-LICENSES"
 PROGRAMS = ["ulna-server", "ulna-api", "ulna-admin"]
 TARGETS = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 LICENSE_FILE = re.compile(r"(licen[cs]e|copying|notice|copyright|unlicense)", re.I)
@@ -88,14 +87,9 @@ def collect():
 
 
 def main():
-    text = collect()
-    if sys.argv[1:] == ["--check"]:
-        if not OUTPUT.exists() or OUTPUT.read_text(encoding="utf-8") != text:
-            sys.exit("THIRD-PARTY-LICENSES is out of date: mise run licenses")
-    elif sys.argv[1:]:
+    if len(sys.argv) != 2:
         sys.exit(__doc__)
-    else:
-        OUTPUT.write_text(text, encoding="utf-8")
+    pathlib.Path(sys.argv[1]).write_text(collect(), encoding="utf-8")
 
 
 main()
