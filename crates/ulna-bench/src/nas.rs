@@ -11,6 +11,8 @@ use crate::{Result, peer::Peer, transport::Transport};
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ROUNDS: usize = 30;
 const EAP_SUCCESS: u8 = 3;
+/// With the type.
+const EAP_HEADER_LEN: usize = 5;
 
 pub struct Nas {
     transport: Transport,
@@ -30,9 +32,11 @@ impl Nas {
     /// Runs one login to its end, which must be an Access-Accept.
     pub async fn log_in(&mut self, peer: &mut dyn Peer) -> Result<()> {
         let mut message = peer.identity();
+        // RFC 3579 section 2.1: the switch copies it from the first packet.
+        let name = message.get(EAP_HEADER_LEN..).unwrap_or_default().to_vec();
         let mut state = Vec::new();
         for _ in 0..MAX_ROUNDS {
-            let (code, request, next) = self.exchange(&message, &state).await?;
+            let (code, request, next) = self.exchange(&name, &message, &state).await?;
             match code {
                 Code::ACCESS_CHALLENGE => message = peer.answer(&request)?,
                 Code::ACCESS_ACCEPT if request.first() == Some(&EAP_SUCCESS) => return Ok(()),
@@ -44,12 +48,17 @@ impl Nas {
     }
 
     /// Returns the code, the EAP packet and the State of the reply.
-    async fn exchange(&mut self, eap: &[u8], state: &[u8]) -> Result<(Code, Vec<u8>, Vec<u8>)> {
+    async fn exchange(
+        &mut self,
+        name: &[u8],
+        eap: &[u8],
+        state: &[u8],
+    ) -> Result<(Code, Vec<u8>, Vec<u8>)> {
         let mut authenticator = [0; 16];
         getrandom::fill(&mut authenticator)?;
         self.identifier = self.identifier.wrapping_add(1);
         let mut request = RequestBuilder::new(self.identifier, authenticator);
-        request.attribute(AttributeType::USER_NAME, b"anonymous")?;
+        request.attribute(AttributeType::USER_NAME, name)?;
         request.attribute(AttributeType::NAS_IDENTIFIER, b"bench")?;
         if !state.is_empty() {
             request.attribute(AttributeType::STATE, state)?;
