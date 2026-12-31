@@ -1,4 +1,4 @@
-//! Logging in and out.
+//! Logging in and out, and changing one's own password.
 
 use std::{net::Ipv6Addr, sync::Arc};
 
@@ -19,6 +19,7 @@ use crate::{
     actor::{Actor, Address},
     app::App,
     error::{ApiError, reply},
+    password::is_long_enough,
     request::Body,
     store::Subject,
 };
@@ -31,6 +32,7 @@ pub fn protected_routes() -> Router<Arc<App>> {
     Router::new()
         .route("/api/logout", post(log_out))
         .route("/api/me", get(me))
+        .route("/api/password", post(change_password))
 }
 
 #[derive(Deserialize)]
@@ -38,6 +40,13 @@ pub fn protected_routes() -> Router<Arc<App>> {
 struct Credentials {
     name: String,
     password: Zeroizing<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewPassword {
+    current: Zeroizing<String>,
+    new: Zeroizing<String>,
 }
 
 fn subject(action: &'static str, name: &str) -> Subject {
@@ -59,6 +68,12 @@ fn network(address: &str) -> String {
         }
         Err(_) => address.to_owned(),
     }
+}
+
+fn new_token() -> Result<Zeroizing<String>, ApiError> {
+    let mut random = Zeroizing::new([0; 32]);
+    getrandom::fill(&mut *random).map_err(|_| ApiError::Internal)?;
+    Ok(Zeroizing::new(URL_SAFE_NO_PAD.encode(*random)))
 }
 
 async fn log_in(
@@ -84,9 +99,7 @@ async fn log_in(
         return Err(ApiError::WrongLogin);
     };
 
-    let mut random = Zeroizing::new([0; 32]);
-    getrandom::fill(&mut *random).map_err(|_| ApiError::Internal)?;
-    let token = Zeroizing::new(URL_SAFE_NO_PAD.encode(*random));
+    let token = new_token()?;
     let cookie = app.cookie.set(&token).ok_or(ApiError::Internal)?;
     let actor = Actor {
         administrator: name.clone(),
@@ -121,6 +134,56 @@ async fn log_out(
     let work = {
         let app = Arc::clone(&app);
         async move { Ok(app.store.log_out(&token).await?) }
+    };
+    recorded(app, actor, subject, work).await?;
+    let cookie = AppendHeaders([(header::SET_COOKIE, cookie)]);
+    Ok((StatusCode::NO_CONTENT, cookie).into_response())
+}
+
+/// Asks for the current password, because whoever sits at an open browser is
+/// not always who logged in. Attempts count together with those to log in.
+async fn change_password(
+    State(app): State<Arc<App>>,
+    actor: Actor,
+    Body(NewPassword { current, new }): Body<NewPassword>,
+) -> Result<Response, ApiError> {
+    if !is_long_enough(&new) {
+        return Err(ApiError::InvalidValue("the new password is too short"));
+    }
+    let name = actor.administrator.clone();
+    let network = network(&actor.address);
+    if !app.store.may_try(&name, &network).await? {
+        tracing::warn!(actor.address, "refused a new password: too many attempts");
+        return Err(ApiError::TooManyLogins);
+    }
+    let administrator = app.store.administrator(&name).await?;
+    let administrator = administrator.ok_or(ApiError::Unauthorized)?;
+    let hash = Some(administrator.password_hash.clone());
+    if !app.passwords.matches(current, hash).await? {
+        tracing::warn!(actor.address, "refused a new password: wrong current one");
+        return Err(ApiError::WrongPassword);
+    }
+    let hash = app.passwords.hash(new).await?;
+
+    let token = new_token()?;
+    let cookie = app.cookie.set(&token).ok_or(ApiError::Internal)?;
+    let subject = Subject {
+        action: "change",
+        kind: "administrator",
+        name: name.clone(),
+        fields: vec!["password".into()],
+    };
+    let work = {
+        let app = Arc::clone(&app);
+        async move {
+            let store = &app.store;
+            let done = store.change_password(&administrator, &hash, &name, &network, &token);
+            if done.await? {
+                Ok(())
+            } else {
+                Err(ApiError::WrongPassword)
+            }
+        }
     };
     recorded(app, actor, subject, work).await?;
     let cookie = AppendHeaders([(header::SET_COOKIE, cookie)]);
