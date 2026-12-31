@@ -22,7 +22,7 @@ listen = "127.0.0.1:8080"
 
 [database]
 url_file = "secrets/database-url"         # ulna_apiのURL
-clients_key_file = "secrets/clients-key"  # ulnaと同じ鍵。必須
+key_file = "secrets/database-key"  # ulnaと同じ鍵。必須
 
 [[tokens]]
 name = "admin-ui"
@@ -57,7 +57,7 @@ api -X PATCH $API/users/alice -d '{"vlan": null}'
 api -X DELETE $API/users/alice
 ```
 
-パスワードはそのまま送ると、`clients_key_file` の鍵で暗号化して保存され、どの認証でも使える。
+パスワードはそのまま送ると、`key_file` の鍵で暗号化して保存され、どの認証でも使える。
 
 上書きせずに作るには、`-H 'If-None-Match: *'` を付ける。すでにいれば412になる。
 

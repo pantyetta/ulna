@@ -17,7 +17,7 @@ listen = "127.0.0.1:8080"
 #   GRANT SELECT, DELETE ON ulna_sessions TO ulna_api;
 url = "postgres://ulna_api:password@127.0.0.1/radius"
 # url_file = "secrets/database-url"    # instead of `url`; relative to this file
-clients_key_file = "secrets/clients-key"   # the same as in ulna.toml; also for passwords
+key_file = "secrets/database-key"          # the same as in ulna.toml
 # max_connections = 5
 # timeout_ms = 5000
 

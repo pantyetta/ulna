@@ -18,12 +18,12 @@ NASの一覧は、**各サーバーがメモリに持ち、変わったときだ
 ```toml
 [database]
 url_file = "secrets/database-url"
-clients_key_file = "secrets/clients-key"   # これがあれば、NASもDBから読む
+key_file = "secrets/database-key"   # 共有シークレットを復号する鍵
 ```
 
 ```bash
-openssl rand -base64 32 > secrets/clients-key
-ulna encrypt-secret --name switch-1 --key-file secrets/clients-key   # 共有シークレットを入力すると、DBに入れる値が出る
+openssl rand -base64 32 > secrets/database-key
+ulna encrypt-secret --name switch-1 --key-file secrets/database-key   # 共有シークレットを入力すると、DBに入れる値が出る
 ```
 
 ```sql
@@ -31,7 +31,7 @@ INSERT INTO ulna_clients (name, address, secret) VALUES ('switch-1', '192.0.2.10
 GRANT SELECT ON ulna_clients, ulna_clients_version TO ulna;
 ```
 
-`clients_key_file` がなければ、この2つの表には触れない。
+`[database]` があれば、いつもこの2つの表を読む。
 
 | 列 | 内容 |
 |---|---|
@@ -78,7 +78,7 @@ NASを消してから使えなくなるまで、最大で5秒と読み込み時�
 | すべての行がおかしい | 鍵の間違いとみなし、最後に読んだ一覧で続ける |
 | 一覧が空 | DBのNASをすべて消したとみなす |
 
-設定ファイルからDBへNASを移すときは、`clients_key_file` を足して読み込みを確かめてから、`[[clients]]` を消す。
+設定ファイルからDBへNASを移すときは、NASをDBに入れて読み込みを確かめてから、`[[clients]]` を消す。
 
 ## 6. 探し方
 

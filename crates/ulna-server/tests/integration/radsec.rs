@@ -23,7 +23,7 @@ use ulna_proto::*;
 
 use crate::{
     certificates::{Ca, ca, crl, leaf},
-    database::{port, sql, table},
+    database::{create, port, sql, table},
     eapol::eapol_test_with,
     radclient::run_radclient,
     server::Server,
@@ -376,13 +376,7 @@ fn the_number_of_connections_is_limited() {
 #[test]
 #[ignore = "needs a database"]
 fn a_stop_answers_what_was_asked_before() {
-    sql("postgres", "CREATE DATABASE slow");
-    sql(
-        "slow",
-        "CREATE TABLE ulna_users (name text, encrypted_password text, vlan integer);
-         CREATE TABLE ulna_devices (mac text, vlan integer);
-         GRANT SELECT ON ulna_users, ulna_devices TO ulna",
-    );
+    create("slow");
     let database = format!("{}timeout_ms = 10000\n", table("slow", port()));
     let mut setup = start_with(CLIENTS, &database);
     setup.server.wait_for("database ready");

@@ -109,12 +109,9 @@ impl StoredClients {
             return Ok(());
         }
         let started = Instant::now();
-        let mut table = ClientTable::default();
-        if let Some(keys) = source.keys {
-            let rows = database.clients().await?;
-            let keys = Arc::clone(keys);
-            table = tokio::task::spawn_blocking(move || build(rows, &keys)).await??;
-        }
+        let rows = database.clients().await?;
+        let keys = Arc::clone(source.keys);
+        let mut table = tokio::task::spawn_blocking(move || build(rows, &keys)).await??;
         if source.radsec {
             add_radsec(&mut table, database.radsec_clients().await?);
         }
@@ -134,21 +131,19 @@ impl StoredClients {
     }
 }
 
-/// What to read, which may be one kind of clients or both.
 struct Source<'a> {
     database: &'a Database,
-    /// Without them, the clients that have a shared secret are left alone.
-    keys: Option<&'a Arc<Keys>>,
+    keys: &'a Arc<Keys>,
+    /// Whether to read the clients that use RadSec, too.
     radsec: bool,
 }
 
 fn source(config: &Config) -> Option<Source<'_>> {
-    let source = Source {
+    Some(Source {
         database: config.directory.database.as_ref()?,
-        keys: config.client_keys.as_ref(),
+        keys: config.keys.as_ref()?,
         radsec: (config.radsec.as_ref()).is_some_and(|r| r.clients_in_database),
-    };
-    (source.keys.is_some() || source.radsec).then_some(source)
+    })
 }
 
 /// Rows that are of no use, by the names of their clients.

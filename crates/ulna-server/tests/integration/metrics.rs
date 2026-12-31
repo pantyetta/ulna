@@ -19,7 +19,7 @@ use tokio::net::TcpListener;
 use tonic::{Request, Response, Status, transport::server::TcpIncoming};
 
 use crate::{
-    database::{add_user, port, sql, users},
+    database::{add_user, port, sql, table},
     eap_ttls,
     eapol::{eapol_test, setup},
     radclient::radclient,
@@ -139,7 +139,7 @@ async fn the_database_is_measured() {
              [accounting]\nlisten = [\"127.0.0.2:0\"]\nkeep_days = 30\n\
              [[clients]]\nname = \"ap\"\naddress = \"127.0.0.1\"\n\
              secret = \"0123456789abcdef\"\n",
-            users(port())
+            table("radius", port())
         );
         fs::write(&path, config).unwrap();
         let mut server = Server::start(&path);

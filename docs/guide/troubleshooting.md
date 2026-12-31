@@ -43,7 +43,7 @@ ulnaは、信用できない相手や、判断できないときには**黙る**
 |---|---|
 | `unknown_user` | 登録がない。大文字と小文字、`user@example.com` のような後ろの部分も見る |
 | `wrong_password` | パスワード違い。`require_message_authenticator = false` のNASで、PAPの全員がこうなるなら、共有シークレットの違い |
-| `invalid_entry` | DBの行がおかしい。`clients_key_file` が `ulna-api` と違う、VLANの範囲 |
+| `invalid_entry` | DBの行がおかしい。`key_file` が `ulna-api` と違う、VLANの範囲 |
 | `unknown_device` | MAC認証の端末が登録されていない |
 | `mac_mismatch` | スイッチが `Calling-Station-Id` を送っていないか、別のMACアドレスだった |
 | `unsupported_method` | その方式を有効にしていない。`[eap]` があるか、`methods` を見る。`method="mschap"` は古いMS-CHAP-V1で、対応しない |

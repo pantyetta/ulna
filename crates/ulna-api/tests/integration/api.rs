@@ -37,7 +37,7 @@ impl Api {
         let [token, hash] = [1, 3].map(|n| made.lines().nth(n).unwrap().trim().to_owned());
         let database = database("ulna_api:may-write");
         for (name, content) in [
-            ("clients-key", KEY),
+            ("database-key", KEY),
             ("api.pem", &certificate.pem()),
             ("api.key", &key.serialize_pem()),
             (
@@ -114,7 +114,7 @@ impl Api {
 pub fn database(login: &str) -> String {
     format!(
         "[database]\nurl = \"postgres://{login}@127.0.0.1:{}/api?sslmode=verify-full\
-         &sslrootcert={}\"\nclients_key_file = \"clients-key\"\n",
+         &sslrootcert={}\"\nkey_file = \"database-key\"\n",
         setting("ULNA_TEST_DATABASE_PORT"),
         setting("ULNA_TEST_DATABASE_CA")
     )

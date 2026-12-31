@@ -18,7 +18,7 @@ Usage: ulna [--config FILE] [--check]
   --help         print this help and exit
 
   encrypt-secret read the shared secret of a client and print it encrypted for
-                 the database, with the key of database.clients_key_file
+                 the database, with the key of database.key_file
 
   database       show the version of the tables, or create and change them
   prune-sessions delete connections that ended more than so many days ago

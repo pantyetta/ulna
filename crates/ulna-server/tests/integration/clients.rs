@@ -4,25 +4,24 @@ use std::{
     fs,
     io::Write,
     net::SocketAddr,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, Stdio},
 };
 
 use tempfile::TempDir;
 
 use crate::{
-    database::{port, setting, sql, table},
+    database::{KEY, create, key_path, port, sql, table},
     radclient::status,
     server::Server,
 };
 
-const KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 const READ: &str = "read the clients in the database";
 
-fn encrypt(dir: &Path, name: &str, secret: &str) -> String {
+fn encrypt(name: &str, secret: &str) -> String {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ulna"))
         .args(["encrypt-secret", "--name", name, "--key-file"])
-        .arg(dir.join("clients-key"))
+        .arg(key_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -35,27 +34,11 @@ fn encrypt(dir: &Path, name: &str, secret: &str) -> String {
 
 /// A database of its own, and a server that knows no client but those in it.
 fn start(name: &str) -> (TempDir, PathBuf, Server, SocketAddr) {
-    sql("postgres", &format!("CREATE DATABASE {name}"));
+    create(name);
     let dir = tempfile::tempdir().unwrap();
-    let url = format!(
-        "postgres://postgres:admin@127.0.0.1:{}/{name}?sslmode=verify-full&sslrootcert={}\n",
-        port(),
-        setting("ULNA_TEST_DATABASE_CA")
-    );
-    fs::write(dir.path().join("url"), url).unwrap();
-    let migrated = Command::new(env!("CARGO_BIN_EXE_ulna"))
-        .args(["database", "migrate", "--url-file"])
-        .arg(dir.path().join("url"))
-        .status();
-    assert!(migrated.unwrap().success());
-    sql(
-        name,
-        "GRANT SELECT ON ulna_users, ulna_devices, ulna_clients, ulna_clients_version TO ulna",
-    );
-    fs::write(dir.path().join("clients-key"), format!("{KEY}\n")).unwrap();
     let path = dir.path().join("ulna.toml");
     let text = format!(
-        "[server]\nlisten = [\"127.0.0.1:0\"]\n{}clients_key_file = \"clients-key\"\n",
+        "[server]\nlisten = [\"127.0.0.1:0\"]\n{}",
         table(name, port())
     );
     fs::write(&path, text).unwrap();
@@ -72,10 +55,10 @@ fn is_answered(address: SocketAddr) -> bool {
 #[test]
 #[ignore = "needs a database"]
 fn changes_of_clients_need_no_reload() {
-    let (dir, path, mut server, address) = start("clients");
+    let (_dir, path, mut server, address) = start("clients");
     assert!(!is_answered(address));
 
-    let secret = encrypt(dir.path(), "nas", "0123456789abcdef");
+    let secret = encrypt("nas", "0123456789abcdef");
     sql(
         "clients",
         &format!(
@@ -95,7 +78,7 @@ fn changes_of_clients_need_no_reload() {
     sql("clients", "ALTER TABLE away RENAME TO ulna_clients_version");
     server.wait_for(READ);
 
-    let other = encrypt(dir.path(), "nas", "another secret of the client");
+    let other = encrypt("nas", "another secret of the client");
     sql(
         "clients",
         &format!("UPDATE ulna_clients SET secret = '{other}'"),
@@ -112,7 +95,7 @@ fn changes_of_clients_need_no_reload() {
     server.wait_for(READ);
     assert!(!is_answered(address));
 
-    // The configuration no longer names the key.
+    // The configuration no longer names the database.
     sql(
         "clients",
         &format!(
@@ -122,11 +105,8 @@ fn changes_of_clients_need_no_reload() {
     server.wait_for(READ);
     assert!(is_answered(address));
     let text = fs::read_to_string(&path).unwrap();
-    fs::write(
-        &path,
-        text.replace("clients_key_file = \"clients-key\"\n", ""),
-    )
-    .unwrap();
+    let (rest, _) = text.split_once("[database]").unwrap();
+    fs::write(&path, rest).unwrap();
     server.signal("-HUP");
     server.wait_for("configuration reloaded");
     assert!(!is_answered(address));
@@ -136,8 +116,8 @@ fn changes_of_clients_need_no_reload() {
 #[test]
 #[ignore = "needs a database"]
 fn a_bad_client_is_not_answered_as_part_of_a_wider_network() {
-    let (dir, _, mut server, address) = start("bad_clients");
-    let wide = encrypt(dir.path(), "wide", "0123456789abcdef");
+    let (_dir, _, mut server, address) = start("bad_clients");
+    let wide = encrypt("wide", "0123456789abcdef");
     // The secret of another row does not work.
     sql(
         "bad_clients",

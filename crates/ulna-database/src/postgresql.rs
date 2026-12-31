@@ -15,8 +15,8 @@ use tracing::{Instrument, Span, log::LevelFilter};
 
 use crate::{UrlError, UserRow};
 
-const USERS: &str = "SELECT encrypted_password, vlan FROM ulna_users WHERE name = $1 LIMIT 2";
-const DEVICES: &str = "SELECT vlan FROM ulna_devices WHERE mac = $1 LIMIT 2";
+const USERS: &str = "SELECT encrypted_password, vlan FROM ulna_users WHERE name = $1";
+const DEVICES: &str = "SELECT vlan FROM ulna_devices WHERE mac = $1";
 
 pub(crate) struct PostgreSql {
     options: PgConnectOptions,
@@ -77,35 +77,31 @@ impl PostgreSql {
         self.max_connections.get()
     }
 
-    /// Up to two rows, to notice when a name is not unique.
-    pub async fn users(&self, name: &str) -> Result<Vec<UserRow>, sqlx::Error> {
-        let rows: Vec<(String, Option<i32>)> = sqlx::query_as(USERS)
+    pub async fn user(&self, name: &str) -> Result<Option<UserRow>, sqlx::Error> {
+        let row: Option<(String, Option<i32>)> = sqlx::query_as(USERS)
             .bind(name)
-            .fetch_all(self.pool())
+            .fetch_optional(self.pool())
             .instrument(span("SELECT", "ulna_users"))
             .await?;
-        Ok(rows
-            .into_iter()
-            .map(|(encrypted_password, vlan)| UserRow {
-                encrypted_password,
-                vlan,
-            })
-            .collect())
+        Ok(row.map(|(encrypted_password, vlan)| UserRow {
+            encrypted_password,
+            vlan,
+        }))
     }
 
-    /// The VLAN in each row: up to two rows, as above.
-    pub async fn devices(&self, mac: &str) -> Result<Vec<Option<i32>>, sqlx::Error> {
+    /// The VLAN of the device, if there is such a device.
+    pub async fn device(&self, mac: &str) -> Result<Option<Option<i32>>, sqlx::Error> {
         sqlx::query_scalar(DEVICES)
             .bind(mac)
-            .fetch_all(self.pool())
+            .fetch_optional(self.pool())
             .instrument(span("SELECT", "ulna_devices"))
             .await
     }
 
     pub async fn probe(&self) -> Result<(), sqlx::Error> {
         // Neither can exist.
-        self.users("").await?;
-        self.devices("").await.map(drop)
+        self.user("").await?;
+        self.device("").await.map(drop)
     }
 }
 

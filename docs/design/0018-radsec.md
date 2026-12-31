@@ -43,7 +43,7 @@ certificate_name = "ap-1.example.com"  # NASの証明書のsubjectAltName(DNS)
 GRANT SELECT ON ulna_radsec_clients, ulna_clients_version TO ulna;
 ```
 
-- UDPの `ulna_clients` とは別の表にする。見分け方が違い、共有シークレットもないため。だから `clients_key_file` も要らない。
+- UDPの `ulna_clients` とは別の表にする。見分け方が違い、共有シークレットもないため。
 - 同じ名前をUDPの側と両方に登録できる。移している間も、履歴では同じNASになる。
 - ファイルとDBの両方が証明書の名前に合えば、ファイルを使う。
 

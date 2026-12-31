@@ -31,7 +31,7 @@ ulnaは、次の名前のテーブルだけを読む。
 url_file = "secrets/database-url"   # またはurl
 max_connections = 10
 timeout_ms = 2000
-clients_key_file = "secrets/clients-key"   # パスワードを復号する鍵。ulna-apiと同じもの
+key_file = "secrets/database-key"   # パスワードを復号する鍵。ulna-apiと同じもの
 ```
 
 URLの例: `postgres://ulna:password@db.example.com/radius?sslmode=verify-full`

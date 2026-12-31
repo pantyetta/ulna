@@ -52,7 +52,7 @@ struct RawServer {
 struct RawDatabase {
     url: Option<RawSecret>,
     url_file: Option<PathBuf>,
-    clients_key_file: PathBuf,
+    key_file: PathBuf,
     #[serde(default = "default_max_connections")]
     max_connections: NonZeroU32,
     #[serde(default = "default_timeout_ms")]
@@ -188,8 +188,8 @@ impl RawDatabase {
             keys: None,
         });
         let database = database.map_err(|e| format!("database: {e}"))?;
-        let keys = read(base, "clients_key_file", &self.clients_key_file)?;
-        let keys = Keys::parse(&keys).map_err(|e| format!("database: clients_key_file: {e}"))?;
+        let keys = read(base, "key_file", &self.key_file)?;
+        let keys = Keys::parse(&keys).map_err(|e| format!("database: key_file: {e}"))?;
         Ok((database, keys))
     }
 }
@@ -207,7 +207,7 @@ mod tests {
     use super::*;
 
     const DATABASE: &str = "[database]\nurl = \"postgres://u:hunter2@127.0.0.1/r\"\n\
-                            clients_key_file = \"key\"\n";
+                            key_file = \"key\"\n";
     const TOKEN: &str = "[[tokens]]\nname = \"ui\"\nsha256 = \
                          \"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"\n";
 
@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn example_file_is_valid() {
         let example = include_str!("../../../config/ulna-api.example.toml");
-        let config = load(&example.replace("secrets/clients-key", "key")).unwrap();
+        let config = load(&example.replace("secrets/database-key", "key")).unwrap();
         assert!(config.tls.is_none());
     }
 
@@ -271,12 +271,12 @@ mod tests {
                 "expected a string",
             ),
             (
-                format!("{server}[database]\nclients_key_file = \"key\"\n{TOKEN}"),
+                format!("{server}[database]\nkey_file = \"key\"\n{TOKEN}"),
                 "exactly one",
             ),
             (
                 format!("{server}{DATABASE}{TOKEN}").replace("\"key\"", "\"api.key\""),
-                "clients_key_file",
+                "key_file",
             ),
             (format!("{server}{DATABASE}{TOKEN}[other]\n"), "line 9"),
         ] {

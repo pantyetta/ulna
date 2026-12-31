@@ -113,7 +113,7 @@ otlp_endpoint = "http://127.0.0.1:4317"'
 listen = ["127.0.0.1:1812"]
 [database]
 url_file = "url"
-clients_key_file = "key"
+key_file = "key"
 [accounting]
 listen = ["127.0.0.1:1813"]
 keep_days = 1
@@ -125,7 +125,7 @@ EOF
 listen = "127.0.0.1:18080"
 [database]
 url_file = "url"
-clients_key_file = "key"
+key_file = "key"
 [[tokens]]
 name = "ulna-admin"
 sha256 = "$(printf %s "$token" | sha256sum | cut -d' ' -f1)"

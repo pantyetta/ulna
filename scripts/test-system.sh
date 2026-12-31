@@ -49,7 +49,7 @@ certificate_file = "tls.pem"
 private_key_file = "tls.key"
 [database]
 url_file = "url"
-clients_key_file = "key"
+key_file = "key"
 [[tokens]]
 name = "ulna-admin"
 sha256 = "$(printf %s "$token" | sha256sum | cut -d' ' -f1)"

@@ -6,7 +6,7 @@ listen = ["0.0.0.0:1812"]
 
 [database]
 url = "postgres://ulna@localhost/radius?host=/run/postgresql"
-clients_key_file = "secrets/clients-key"
+key_file = "secrets/database-key"
 
 # Who was connected, from when to when. This is personal data: keep it only for
 # as long as you need it.

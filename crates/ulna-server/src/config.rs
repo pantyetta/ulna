@@ -42,8 +42,8 @@ pub struct Config {
     /// `None` rejects every EAP request but those of devices.
     pub eap: Option<Eap>,
     pub clients: ClientTable,
-    /// For the shared secrets in the database. `None` leaves its clients alone.
-    pub client_keys: Option<Arc<Keys>>,
+    /// For the secrets in the database, if there is one.
+    pub keys: Option<Arc<Keys>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -150,7 +150,7 @@ impl Config {
                 offers_md5: false,
             }),
             clients: ClientTable::default(),
-            client_keys: None,
+            keys: None,
         }
     }
 
@@ -207,10 +207,7 @@ impl Config {
     #[must_use]
     pub fn warnings(&self) -> Vec<String> {
         let mut warnings = Vec::new();
-        if self.clients.is_empty()
-            && self.client_keys.is_none()
-            && !self.radsec.as_ref().is_some_and(|r| r.clients_in_database)
-        {
+        if self.clients.is_empty() && self.directory.database.is_none() {
             warnings.push("no clients are configured: every request will be discarded".into());
         }
         if self.eap.as_ref().is_some_and(|e| e.accepts_revoked) {
@@ -238,8 +235,7 @@ impl Config {
             );
         }
         if !self.directory.devices.is_empty()
-            && self.client_keys.is_none()
-            && !self.radsec.as_ref().is_some_and(|r| r.clients_in_database)
+            && self.directory.database.is_none()
             && !self.clients.iter().any(|c| c.mac_authentication)
         {
             warnings.push("devices are of no use: no client has mac_authentication".into());
@@ -269,6 +265,11 @@ mod tests {
     fn load(text: &str) -> Result<Config, ConfigError> {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("key"), "from-a-file-0123456789\n").unwrap();
+        fs::write(
+            dir.path().join("database-key"),
+            format!("{}=", "A".repeat(43)),
+        )
+        .unwrap();
         let path = dir.path().join("ulna.toml");
         fs::write(&path, text).unwrap();
         Config::load(&path)
@@ -423,7 +424,8 @@ mod tests {
         ] {
             assert!(e.contains(expected), "missing {expected:?} in {e}");
         }
-        let accounting = "[database]\nurl = \"postgres://u@h/r\"\n[accounting]\nkeep_days = 1\n";
+        let accounting = "[database]\nurl = \"postgres://u@h/r\"\nkey_file = \"database-key\"\n\
+                          [accounting]\nkeep_days = 1\n";
         let text = "[server]\nlisten = [\"127.0.0.1:1812\"]\n";
         let e = error(&format!(
             "{text}{accounting}listen = [\"127.0.0.1:1812\"]\n"
@@ -505,7 +507,13 @@ mod tests {
     #[test]
     fn database_settings_are_checked_without_quoting_them() {
         let safe = "postgres://u:s3cret@127.0.0.1/r";
-        let database = |table: &str| load(&format!("{SERVER}[database]\n{table}\n"));
+        let database = |table: &str| {
+            load(&format!(
+                "{SERVER}[database]\nkey_file = \"database-key\"\n{table}\n"
+            ))
+        };
+        let e = error(&format!("{SERVER}[database]\nurl = \"{safe}\"\n"));
+        assert!(e.contains("missing field `key_file`"), "{e}");
         assert!(database(&format!("url = \"{safe}\"")).is_ok());
         let exposed = database("url = \"postgres://u:s3cret@db.example/r\"").unwrap();
         assert!(exposed.warnings().iter().any(|w| w.contains("verify-full")));
