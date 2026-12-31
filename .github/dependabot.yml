@@ -1,12 +1,53 @@
-# The actions are pinned to commits, so that nobody can change them behind our
-# back. This proposes newer ones, a week after they came out.
+# Proposes newer versions, a week after they came out: by then others have
+# noticed most of the bad ones.
+#
+# What is in the group minor-and-patch is merged without us once CI succeeds
+# (workflows/dependabot.yml). Larger steps come one by one, and wait for us.
+# Each kind has days of its own, because a merge makes other pull requests
+# outdated, and main takes none that is.
 version: 2
 updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 5 * * 1,3" # Monday and Wednesday
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: cron
+      cronjob: "0 5 * * 2,4" # Tuesday and Thursday
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # Pinned to commits, so that nobody can change them behind our back. We merge
+  # these: the token of a workflow may not change workflows.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+      day: friday
+      time: "05:00"
+      timezone: Asia/Tokyo
     cooldown:
       default-days: 7
     commit-message:
       prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
