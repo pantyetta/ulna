@@ -13,6 +13,7 @@ RUN npx vite build
 
 FROM docker.io/library/rust:1.101-slim-trixie AS build
 WORKDIR /src
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
 COPY . .
 # The image already has the pinned toolchain; do not fetch extra components.
 RUN rm rust-toolchain.toml
@@ -23,6 +24,7 @@ ARG CARGO_PROFILE_RELEASE_LTO
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p ulna-server -p ulna-api -p ulna-admin && \
+    scripts/third-party-licenses.py /THIRD-PARTY-LICENSES && \
     cp target/release/ulna target/release/ulna-api target/release/ulna-admin / && \
     cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" /
 
@@ -30,7 +32,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM gcr.io/distroless/cc-debian13:nonroot AS base
 LABEL org.opencontainers.image.source=https://github.com/pantyetta/ulna \
       org.opencontainers.image.licenses=Apache-2.0
-COPY LICENSE THIRD-PARTY-LICENSES /usr/share/doc/ulna/
+COPY LICENSE /usr/share/doc/ulna/
+COPY --from=build /THIRD-PARTY-LICENSES /usr/share/doc/ulna/
 COPY --from=build /COPYRIGHT-library.html /usr/share/doc/ulna/RUST-STANDARD-LIBRARY.html
 
 FROM base AS api
