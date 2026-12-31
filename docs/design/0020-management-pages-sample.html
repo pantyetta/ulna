@@ -15,37 +15,38 @@ a{color:var(--accent)}button{border-radius:4px;font:inherit;font-weight:700;padd
 button.main{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--on)}button.danger{border-color:var(--danger);color:var(--danger)}button.sure{background:var(--danger-fill);border-color:var(--danger-fill);color:var(--on)}
 input,select,button{height:36px}input,select{border-radius:4px;font:inherit;padding:5px 8px;border:1px solid var(--line);background:var(--page);color:inherit;width:100%}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.find{display:flex;align-items:end}.find label{font-size:13px}.find input{border-radius:4px 0 0 4px}.find button{border-radius:0 4px 4px 0;border-left:0;border-color:var(--line)}
+.find{flex:0 1 320px;margin-right:auto;font-size:13px}.find input{font-size:15px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 16px 5px 0;height:36px;border-bottom:1px solid var(--rule);white-space:nowrap}
 thead th{font-size:13px;color:var(--quiet);border-bottom:2px solid var(--text)}code,.mono{font-family:ui-monospace,monospace;font-size:14px}
 .next{text-align:right}.bar{border-radius:4px;padding:8px 16px;margin:0 0 16px;font-weight:700;color:var(--on);background:var(--good-fill)}.bar.bad{background:var(--danger-fill)}
-.row{display:grid;grid-template-columns:180px minmax(0,420px);gap:0 24px;padding:12px 0;border-bottom:1px solid var(--rule)}.row>span{font-weight:700;padding-top:5px}.row small{color:var(--quiet);font-size:13px;display:block;margin-top:4px}
+.row{display:grid;grid-template-columns:180px minmax(0,420px);gap:0 24px;padding:12px 0;border-bottom:1px solid var(--rule)}.row>span{font-weight:700;padding-top:5px}em{color:var(--danger);font-style:normal;font-weight:700}small{color:var(--quiet);font-size:13px}i{display:inline-block;width:16px;height:16px;border:1px solid;border-radius:50%;color:var(--quiet);font:700 11px/14px system-ui,sans-serif;text-align:center;cursor:help}
 .row input[type=checkbox]{appearance:auto;width:18px;height:18px;margin:8px 8px 0 0;vertical-align:-3px;accent-color:var(--accent)}section>form>.main{margin-top:16px}
-.remove{margin-top:40px}dialog{color:inherit;background:light-dark(#fff,#1c1c1c);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px rgb(0 0 0/.35);padding:24px;max-width:440px}dialog::backdrop{background:rgb(0 0 0/.5)}dialog h2{font-size:18px;margin:0 0 8px}dialog p{margin:0 0 24px}dialog div{display:flex;justify-content:flex-end;gap:8px}
+dialog{color:inherit;background:light-dark(#fff,#1c1c1c);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 32px rgb(0 0 0/.35);padding:24px;max-width:440px}dialog::backdrop{background:rgb(0 0 0/.5)}dialog h2{font-size:18px;margin:0 0 8px}dialog p{margin:0 0 24px}dialog div{display:flex;justify-content:flex-end;gap:8px}
 @media(max-width:760px){body{display:block}nav{flex-flow:row wrap;padding:8px}nav b{width:100%;padding:0 8px 4px}nav a{padding:4px 8px}nav button{margin:0 0 0 auto}main{padding:16px}.row{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<nav aria-label="メニュー"><b>ulna</b><a href="#" aria-current="page">ユーザー</a><a href="#">端末</a><a href="#">NAS(RADIUS)</a><a href="#">NAS(RadSec)</a><a href="#">接続</a><a href="#">操作の記録</a><button>ログアウト</button></nav>
+<nav aria-label="メニュー"><b>ulna</b><a href="#" aria-current="page">認証対象</a><a href="#">NAS</a><a href="#">接続履歴</a><a href="#">操作履歴</a><button>ログアウト</button></nav>
 <main>
 <section>
 <p class="bar">追加しました。</p>
-<div class="head"><h1>ユーザー</h1><div class="find"><label>名前(完全一致)<input /></label><button>開く</button></div><button class="main">追加</button></div>
-<div class="scroll"><table><thead><tr><th>名前</th><th>パスワードの形</th><th>VLAN</th></tr></thead><tbody>
-<tr><th scope="row"><a href="#">alice</a></th><td>Argon2</td><td>10</td></tr><tr><th><a href="#">bob</a></th><td>NTハッシュ</td><td>指定なし</td></tr><tr><th><a href="#">山田 太郎</a></th><td>Argon2</td><td>20</td></tr></tbody></table></div>
+<div class="head"><h1>ユーザー</h1></div>
+<div class="head"><label class="find">検索 <i title="ユーザー名の一部で検索できます。">i</i><input type="search" /></label><button class="main">追加</button></div>
+<div class="scroll"><table><thead><tr><th>ユーザー名</th><th>保存形式</th><th>VLAN</th><th aria-label="操作"></th></tr></thead><tbody>
+<tr><th scope="row"><a href="#">alice</a></th><td>Argon2</td><td>10</td><td><button aria-label="aliceの操作">⋯</button></td></tr><tr><th><a href="#">bob</a></th><td>NTハッシュ</td><td>指定なし</td><td><button aria-label="bobの操作">⋯</button></td></tr><tr><th><a href="#">山田 太郎</a></th><td>Argon2</td><td>20</td><td><button aria-label="山田 太郎の操作">⋯</button></td></tr></tbody></table></div>
 <p class="next"><a href="#">次へ</a></p>
 </section>
 <section>
-<p class="bar bad" role="alert">同じアドレスのNASが、すでにあります。</p>
-<div class="head"><h1>switch-1</h1><a href="#">接続の履歴</a></div>
+<p class="bar bad" role="alert">同じアドレスまたは証明書名のNASがすでに存在します。</p>
+<div class="head"><h1>switch-1</h1><a href="#">接続履歴</a></div>
 <form onsubmit="return false">
-<label class="row"><span>アドレス</span><div><input class="mono" value="192.0.2.10/32" /><small>192.0.2.0/24のような範囲でも書けます。</small></div></label>
-<div class="row"><span>共有シークレット</span><div><input type="password" aria-label="共有シークレット" /><small>空なら変えません。</small><button style="margin-top:8px">安全なものを作る</button></div></div>
-<div class="row"><span>許すこと</span><div><label><input type="checkbox" checked />MAC認証</label><br /><label><input type="checkbox" checked />死活確認に答える</label></div></div>
-<button class="main">変更する</button>
+<small><em>*</em> は必須項目です。</small>
+<label class="row"><span>アドレス <em>*</em> <i title="192.0.2.0/24のような範囲でも指定できます。">i</i></span><div><input class="mono" value="192.0.2.10/32" required /></div></label>
+<div class="row"><span>共有シークレット <i title="空の場合は変更しません。">i</i></span><div><input type="password" aria-label="共有シークレット" /><button style="margin-top:8px">自動生成</button></div></div>
+<div class="row"><span>動作設定</span><div><label><input type="checkbox" checked />MAC認証の許可</label><br /><label><input type="checkbox" checked />死活確認への応答</label></div></div>
+<div style="display:flex;gap:8px;margin-top:16px"><button type="button" class="danger" style="margin-right:auto" onclick="ask.showModal()">削除</button><button type="button">キャンセル</button><button class="main">変更</button></div>
 </form>
-<div class="remove"><button class="danger" onclick="ask.showModal()">削除する</button></div>
-<dialog id="ask" aria-labelledby="q"><h2 id="q">switch-1を削除しますか?</h2><p>このNASからの認証が、すべて通らなくなります。</p><form method="dialog"><div><button autofocus>やめる</button><button class="sure">削除する</button></div></form></dialog>
+<dialog id="ask" aria-labelledby="q"><h2 id="q">switch-1を削除しますか?</h2><p>このNASからの認証がすべて拒否されます。</p><form method="dialog"><div><button autofocus>キャンセル</button><button class="sure">削除</button></div></form></dialog>
 </section>
 </main>
 </body>

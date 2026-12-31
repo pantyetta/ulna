@@ -4,6 +4,6 @@
 
 <svelte:head><title>エラー - ulna</title></svelte:head>
 
-<div class="head"><h1>表示できません</h1></div>
+<div class="head"><h1>表示エラー</h1></div>
 <p>{page.error?.message}</p>
-<p><a href="/">最初の画面へ</a></p>
+<p><a href="/">トップページへ</a></p>

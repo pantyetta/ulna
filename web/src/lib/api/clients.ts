@@ -1,4 +1,4 @@
-import { type Part, request, segment } from './request.ts';
+import { type Part, request, segment, type Wanted } from './request.ts';
 
 /** A NAS that speaks RADIUS over UDP. */
 export interface Client {
@@ -14,8 +14,7 @@ export type ClientChange = Partial<Omit<Client, 'name'>> & { secret?: string };
 const path = (name: string) => `/api/clients/${segment(name)}`;
 
 export const clients = {
-	list: (after: string | null) =>
-		request<Part<Client>>('GET', '/api/clients', { query: { after } }),
+	list: (wanted: Wanted) => request<Part<Client>>('GET', '/api/clients', { query: { ...wanted } }),
 	get: (name: string) => request<Client>('GET', path(name)),
 	create: (name: string, body: ClientChange) =>
 		request<Client>('POST', '/api/clients', { body: { ...body, name } }),

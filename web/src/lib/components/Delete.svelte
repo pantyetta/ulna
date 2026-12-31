@@ -5,26 +5,26 @@
 	interface Props {
 		what: string;
 		submit: () => Promise<string>;
+		/** Has to take this away again: it asks for as long as it is there. */
+		onclose: () => void;
 		/** What it leads to. */
 		children: Snippet;
 	}
-	let { what, submit, children }: Props = $props();
+	let { what, submit, onclose, children }: Props = $props();
 
 	const id = $props.id();
 	let dialog: HTMLDialogElement;
 </script>
 
 <!-- The first button in it gets the focus, which is the harmless one. -->
-<button class="danger" onclick={() => dialog.showModal()}>削除する</button>
-<dialog bind:this={dialog} aria-labelledby={id}>
+<dialog
+	aria-labelledby={id}
+	bind:this={dialog}
+	{@attach (element) => element.showModal()}
+	{onclose}
+>
 	<h2 {id}>{what}を削除しますか?</h2>
-	<Form {submit} button="削除する" danger cancel={() => dialog.close()}>
+	<Form {submit} button="削除" danger cancel={() => dialog.close()}>
 		{@render children()}
 	</Form>
 </dialog>
-
-<style>
-	.danger {
-		margin-top: 40px;
-	}
-</style>

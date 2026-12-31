@@ -15,10 +15,10 @@
 <main>
 	<h1>ulna 管理画面</h1>
 	{#if page.url.searchParams.has('ended')}
-		<p>ログインが切れました。もう一度ログインしてください。</p>
+		<p>ログインの有効期限が切れました。再度ログインしてください。</p>
 	{/if}
 	<Form {submit} button="ログイン">
-		<label>名前<input name="name" required autocomplete="username" /></label>
+		<label>ユーザー名<input name="name" required autocomplete="username" /></label>
 		<label>
 			パスワード
 			<input name="password" type="password" required autocomplete="current-password" />

@@ -3,21 +3,11 @@
 	import { goto } from '$app/navigation';
 	import { ApiError } from '#lib/api/request.ts';
 	import { logOut } from '#lib/api/session.ts';
+	import { current, MENU } from '#lib/menu.ts';
 	import { describe } from '#lib/messages.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
-
-	const PAGES = [
-		['/users', 'ユーザー'],
-		['/devices', '端末'],
-		['/clients', 'NAS(RADIUS)'],
-		['/radsec-clients', 'NAS(RadSec)'],
-		['/connections', '接続'],
-		['/actions', '操作の記録'],
-	] as const;
-	const current = (path: string) =>
-		page.url.pathname === path || page.url.pathname.startsWith(`${path}/`);
 
 	let problem = $state('');
 
@@ -28,7 +18,7 @@
 			if (!(caught instanceof ApiError)) throw caught;
 			// Do not pretend: others at this computer could still use it.
 			if (caught.status !== 401) {
-				problem = `ログアウトできていません。${describe(caught.code, caught.message)}`;
+				problem = `ログアウトに失敗しました。${describe(caught.code, caught.message)}`;
 				return;
 			}
 		}
@@ -40,12 +30,13 @@
 	<header>
 		<a class="name" href="/">ulna</a>
 		<nav aria-label="メニュー">
-			{#each PAGES as [path, title] (path)}
-				<a href={path} aria-current={current(path) ? 'page' : undefined}>{title}</a>
+			{#each MENU as { path, title } (path)}
+				<a href={path} aria-current={current(page.url.pathname, path)}>{title}</a>
 			{/each}
 		</nav>
 		<div>
 			<span>{data.administrator.name}</span>
+			<a href="/password">パスワード変更</a>
 			<button onclick={leave}>ログアウト</button>
 		</div>
 	</header>
@@ -61,9 +52,15 @@
 		grid-template-columns: 200px minmax(0, 1fr);
 		min-height: 100vh;
 	}
+	/* Stays while the page scrolls, and scrolls by itself if the screen is too low for it. */
 	header {
+		position: sticky;
+		top: 0;
 		display: flex;
 		flex-direction: column;
+		height: 100dvh;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 		padding: 16px 0;
 		border-right: 1px solid var(--line);
 		background: #111;
@@ -117,6 +114,8 @@
 			display: block;
 		}
 		header {
+			position: static;
+			height: auto;
 			padding: 8px;
 			border-right: 0;
 			border-bottom: 1px solid var(--line);
@@ -132,7 +131,7 @@
 			padding: 4px 8px;
 		}
 		header div {
-			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-columns: minmax(0, 1fr) auto auto;
 			align-items: center;
 			padding: 8px 8px 0;
 		}

@@ -151,7 +151,7 @@ podman logs "$name-admin" >"$dir/log" 2>&1
 podman exec "$name-db" pg_dump -U postgres -p "$db_port" --data-only ulna_admin >"$dir/dump"
 cookie=$(awk '/ulna-admin/ { print $7 }' "$dir/cookies")
 [ -n "$cookie" ] || fail "no cookie to look for"
-for secret in "$token" "$cookie" "$password" 'another long one' 'wonder land' 'typed by mistake'; do
+for secret in "$token" "$cookie" "$password" 'another long one' 'a new long password' 'wonder land' 'typed by mistake'; do
   if grep -qF -- "$secret" "$dir/log" "$dir/dump"; then fail "a secret was written: $secret"; fi
 done
 grep -q 'action="log_in"' "$dir/log" || fail "the log has no actions"

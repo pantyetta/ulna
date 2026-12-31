@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { ApiError } from './api/request.ts';
+import { ApiError, type Wanted } from './api/request.ts';
 import { describe } from './messages.ts';
 import { session } from './session.ts';
 
@@ -14,8 +14,8 @@ export async function read<T>(work: () => Promise<T>): Promise<T> {
 	}
 }
 
-/** Where the search on top of a list leads, if someone used it. */
-export function find({ searchParams }: URL, path: string): void {
-	const name = searchParams.get('find')?.trim();
-	if (name) redirect(303, `${path}/${encodeURIComponent(name)}`);
-}
+/** From the address of the page. */
+export const wanted = ({ searchParams }: URL): Wanted => ({
+	search: searchParams.get('search'),
+	after: searchParams.get('after'),
+});

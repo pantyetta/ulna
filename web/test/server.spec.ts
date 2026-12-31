@@ -77,6 +77,47 @@ test('guessing stops, but only for the one who guesses', async () => {
 	expect(counted.length).toBeLessThanOrEqual(5);
 });
 
+test('a new password needs the current one, and ends the other logins', async () => {
+	const NEW = 'a new long password';
+	const user = await visitor('198.51.100.8');
+	const other = await visitor('198.51.100.9');
+	await logIn(user);
+	await logIn(other);
+	const change = (current: string, next: string) =>
+		user.post('/api/password', { data: { current, new: next } });
+	expect(await code(await change(PASSWORD, 'short'))).toBe('invalid_value');
+	expect(await code(await change('wrong', NEW))).toBe('wrong_password');
+	expect((await other.get('/api/me')).status()).toBe(200);
+
+	const { cookies: before } = await user.storageState();
+	expect((await change(PASSWORD, NEW)).status()).toBe(204);
+	try {
+		expect((await user.get('/api/me')).status()).toBe(200);
+		expect((await other.get('/api/me')).status()).toBe(401);
+		const old = await visitor('198.51.100.8', { Cookie: `ulna-admin=${before[0]?.value}` });
+		expect((await old.get('/api/me')).status()).toBe(401);
+		expect(await code(await logIn(other))).toBe('wrong_login');
+		expect((await logIn(other, NEW)).status()).toBe(200);
+		const { items } = await (await user.get('/api/actions')).json();
+		expect(items).toContainEqual(
+			expect.objectContaining({
+				action: 'change',
+				kind: 'administrator',
+				name: 'test',
+				fields: ['password'],
+				result: 'ok',
+			}),
+		);
+	} finally {
+		// The other tests log in with the old one.
+		expect((await change(NEW, PASSWORD)).status()).toBe(204);
+	}
+	for (let n = 0; n < 5; n += 1) {
+		expect(await code(await change('wrong', NEW))).toBe('wrong_password');
+	}
+	expect((await change(PASSWORD, NEW)).status()).toBe(429);
+});
+
 test('bad requests are refused before anything happens', async () => {
 	const user = await visitor('198.51.100.6');
 	await logIn(user);
