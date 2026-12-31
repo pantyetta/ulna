@@ -113,7 +113,8 @@ INSERT INTO ulna_clients (name, address, secret) VALUES ('switch-1', '192.0.2.10
 
 - **DBのユーザーはすべて消える。** 前の形(ハッシュなど)からは変換できないので、登録し直す。端末、NAS、履歴は残る。
 - `ulna hash-password` はなくなった。設定ファイルの `password_hash` と `nt_hash` は、`password` に書き直す。
-- 設定の `clients_key_file` は `key_file` に変わった。ulnaの設定でも必須で、`ulna-api` と同じ鍵にする。
+- 設定の `clients_key_file` は `key_file` に変わった。ulnaの設定でも必須で、`ulna-api` と同じ鍵にする。鍵のファイルは今のものを使い続ける。作り直すと、NASの共有シークレットが読めなくなる。
+- ulnaは、いつもDBのNASも読む。ulnaのDBユーザーに `ulna_clients` と `ulna_clients_version` の `SELECT` がなければ付ける。
 - 前のulnaとは一緒に動かせない。ulna、`ulna-api`、管理画面を止めてから、テーブルと一緒に更新する。
 - 版6に戻すときも、ユーザーはすべて消える。
 

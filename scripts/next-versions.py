@@ -9,8 +9,9 @@ DIRECTORY, writes the release notes of the new ones there, as NAME.md.
 An image has versions of its own, tagged NAME-vVERSION. It gets a new one when a
 commit after the last tag changed what is in it, by the type of the commit:
 "feat" the second number, "fix", "perf" and "build" the third. "!" after the type
-says that users must act: the first number, or before 1.0 the second. Commits of
-other types change nothing for users and wait for the next release.
+says that users must act: the first number, or before 1.0 the second. The notes
+show such commits first and in full, so their messages must say what to do.
+Commits of other types change nothing for users and wait for the next release.
 """
 
 import json
@@ -29,6 +30,8 @@ ALL = ["packaging/container/Containerfile", "rust-toolchain.toml"]
 TESTS = re.compile(r"/tests?/|/tests\.rs$|\.test\.ts$")
 SUBJECT = re.compile(r"(?P<type>\w+)(\([^)]*\))?(?P<breaking>!)?: ")
 PATCH, MINOR, MAJOR = 1, 2, 3
+REPOSITORY = "https://github.com/pantyetta/ulna"
+GUIDE = REPOSITORY + "/blob/{tag}/docs/guide/database.md#更新する"
 TYPES = {"feat": MINOR, "fix": PATCH, "perf": PATCH, "build": PATCH}
 
 
@@ -58,11 +61,11 @@ def parts(crate, root):
 
 
 def commits(tag):
-    """Subject, body and changed files of each commit after the tag."""
-    log = run("git", "log", "--no-merges", "--name-only", "--format=%x1e%s%x1f%b%x1f", f"{tag}..HEAD")
+    """Hash, subject, body and changed files of each commit after the tag."""
+    log = run("git", "log", "--no-merges", "--name-only", "--format=%x1e%H%x1f%s%x1f%b%x1f", f"{tag}..HEAD")
     for entry in log.split("\x1e")[1:]:
-        subject, body, files = entry.split("\x1f")
-        yield subject, body, files.split()
+        commit, subject, body, files = entry.split("\x1f")
+        yield commit, subject, body, files.split()
 
 
 def change(subject, body):
@@ -89,22 +92,34 @@ def libraries_before(crate, tag):
 
 
 def plan(image, crate):
-    """The version, and what is new in it, or nothing."""
+    """The version, and the size and message of each change in it, if any."""
     last = last_version(image)
     if last is None:
-        return FIRST, ["First release"]
+        return FIRST, [(MINOR, "First release", "")]
     tag = f"{image}-v{'.'.join(map(str, last))}"
     ours, libraries = parts(crate, ROOT)
     paths = (*ours, *ALSO.get(image, []), *ALL)
     size, notes = 0, []
-    for subject, body, files in commits(tag):
+    for commit, subject, body, files in commits(tag):
         if any(f.startswith(paths) and not TESTS.search(f) for f in files) and change(subject, body):
             size = max(size, change(subject, body))
-            notes.append(subject)
+            link = f"([{commit[:7]}]({REPOSITORY}/commit/{commit}))"
+            notes.append((change(subject, body), f"{subject} {link}", body))
     if libraries != libraries_before(crate, tag):
         size = max(size, PATCH)
-        notes.append("Other versions of libraries")
+        notes.append((PATCH, "Other versions of libraries", ""))
     return (bump(last, size), notes) if size else (last, [])
+
+
+def describe(notes, tag):
+    """The release notes, with what users must act on first."""
+    breaking = [f"### {subject}\n\n{body.strip()}".strip() for size, subject, body in notes if size == MAJOR]
+    others = "\n".join(f"- {subject}" for size, subject, _ in notes if size != MAJOR)
+    if not breaking:
+        return others
+    guide = f"Before you update, read [how to]({GUIDE.format(tag=tag)})."
+    sections = ["## Breaking changes", guide, *breaking]
+    return "\n\n".join(sections + (["## Other changes", others] if others else []))
 
 
 def main():
@@ -114,7 +129,12 @@ def main():
         print(image, versions[image], "new" if notes else "same")
         if notes and len(sys.argv) > 1:
             together = ", ".join(f"{name} {version}" for name, version in versions.items())
-            text = "\n".join(f"- {note}" for note in notes) + f"\n\nTested together: {together}\n"
+            tag, last = f"{image}-v{versions[image]}", last_version(image)
+            text = describe(notes, tag)
+            if last:
+                before = f"{image}-v{'.'.join(map(str, last))}"
+                text += f"\n\n[All commits since {before}]({REPOSITORY}/compare/{before}...{tag})"
+            text += f"\n\nTested together: {together}\n"
             (pathlib.Path(sys.argv[1]) / f"{image}.md").write_text(text)
 
 
