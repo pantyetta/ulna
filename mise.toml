@@ -128,7 +128,7 @@ run = "cargo run -p ulna-server -- --config config/ulna.example.toml"
 [tasks.image]
 description = "Build the container images as localhost/{ulna,ulna-api,ulna-admin}:test"
 # Without a value they come from the environment, where a release sets them.
-env = { versions = "--build-arg ULNA_VERSION --build-arg ULNA_API_VERSION --build-arg ULNA_ADMIN_VERSION" }
+env = { versions = "--build-arg ULNA_VERSION --build-arg ULNA_API_VERSION --build-arg ULNA_ADMIN_VERSION --build-arg CARGO_PROFILE_RELEASE_LTO" }
 run = [
   "podman build -q -f packaging/container/Containerfile $versions -t localhost/ulna:test .",
   "podman build -q -f packaging/container/Containerfile $versions --target api -t localhost/ulna-api:test .",
