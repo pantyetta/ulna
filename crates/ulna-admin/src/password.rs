@@ -7,7 +7,7 @@ use argon2::{
     Argon2,
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tracing::Instrument;
 use zeroize::Zeroizing;
 
@@ -15,8 +15,12 @@ use crate::error::ApiError;
 
 const SHORTEST: usize = 12;
 
+pub fn is_long_enough(password: &str) -> bool {
+    password.chars().count() >= SHORTEST
+}
+
 pub fn hash(password: &str) -> Result<String, String> {
-    if password.chars().count() < SHORTEST {
+    if !is_long_enough(password) {
         return Err(format!("the password needs at least {SHORTEST} characters"));
     }
     make(password)
@@ -50,16 +54,7 @@ impl Passwords {
     ) -> Result<bool, ApiError> {
         let exists = hash.is_some();
         let hash = hash.unwrap_or_else(|| self.nobody.clone());
-        let slots = Arc::clone(&self.slots);
-        let slot = match Arc::clone(&slots).try_acquire_owned() {
-            Ok(slot) => slot,
-            // Only seen in a trace when there is a wait: more CPUs would help.
-            Err(_) => slots
-                .acquire_owned()
-                .instrument(tracing::info_span!("password.wait"))
-                .await
-                .map_err(|_| ApiError::Internal)?,
-        };
+        let slot = self.slot().await?;
         let span = tracing::info_span!("password.verify");
         let matches = tokio::task::spawn_blocking(move || {
             // Held until the work ends, even if the request is abandoned.
@@ -75,6 +70,36 @@ impl Passwords {
                 tracing::error!("cannot check a password: the stored hash is not valid");
                 Err(ApiError::Internal)
             }
+        }
+    }
+
+    pub async fn hash(&self, password: Zeroizing<String>) -> Result<String, ApiError> {
+        let slot = self.slot().await?;
+        let span = tracing::info_span!("password.hash");
+        let hash = tokio::task::spawn_blocking(move || {
+            let _slot = slot;
+            let _entered = span.entered();
+            hash(&password)
+        });
+        match hash.await {
+            Ok(Ok(hash)) => Ok(hash),
+            _ => {
+                tracing::error!("cannot hash a password");
+                Err(ApiError::Internal)
+            }
+        }
+    }
+
+    async fn slot(&self) -> Result<OwnedSemaphorePermit, ApiError> {
+        let slots = Arc::clone(&self.slots);
+        match Arc::clone(&slots).try_acquire_owned() {
+            Ok(slot) => Ok(slot),
+            // Only seen in a trace when there is a wait: more CPUs would help.
+            Err(_) => slots
+                .acquire_owned()
+                .instrument(tracing::info_span!("password.wait"))
+                .await
+                .map_err(|_| ApiError::Internal),
         }
     }
 }

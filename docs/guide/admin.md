@@ -93,9 +93,11 @@ ulna-admin administrator set-password bob   # 開いているログインも切�
 ulna-admin administrator remove bob
 ```
 
+自分のパスワードは、画面の左下の「パスワード変更」でも変えられる。ほかの場所で開いているログインは切れる。忘れたときは、上の `set-password` を使う。
+
 1人に1つ作る。使わずに1時間、または12時間でログインが切れる。5回続けて間違えると、その場所からは15分ログインできない。
 
-## 操作の記録
+## 操作履歴
 
 変更と、接続の履歴を見たことが残る。残すのは項目の名前だけで、パスワードなどの値は残さない。画面からは消せない。
 
@@ -118,7 +120,7 @@ DELETE FROM actions WHERE at < now() - interval '1 year';
 
 ## 更新する
 
-DBのバックアップを取り、新しい版で `database migrate` をしてから入れ替える。戻すときは、新しい版のまま `database migrate --to 番号 --allow-data-loss` をしてから、古い版にする。
+DBのバックアップを取り、新しい版で `database migrate` をしてから入れ替える。`ulna-api` も更新するなら、そちらを先にする。戻すときは、新しい版のまま `database migrate --to 番号 --allow-data-loss` をしてから、古い版にする。
 
 ## 困ったとき
 
@@ -126,5 +128,5 @@ DBのバックアップを取り、新しい版で `database migrate` をして�
 |---|---|
 | このアドレスからは変更できません | `public_url` が、ブラウザに入れたアドレスと違う |
 | ログインしても、すぐログイン画面に戻る | `public_url` は `https` なのに、`http` で開いている |
-| ulna-apiにつながりません | `ulna-api` が止まっているか、証明書を信用できない。ulna-adminのログに理由が出る。`CaUsedAsEndEntity` なら、自己署名の証明書がCA用になっている(`openssl req -x509` に `-addext basicConstraints=critical,CA:FALSE` を足して作り直す) |
-| エラーが起きました(ulna_api_failed) | トークンが `ulna-api` の設定と合っていない |
+| ulna-apiに接続できません | `ulna-api` が止まっているか、証明書を信用できない。ulna-adminのログに理由が出る。`CaUsedAsEndEntity` なら、自己署名の証明書がCA用になっている(`openssl req -x509` に `-addext basicConstraints=critical,CA:FALSE` を足して作り直す) |
+| エラーが発生しました(ulna_api_failed) | トークンが `ulna-api` の設定と合っていない |

@@ -1,4 +1,5 @@
-//! Who may log in. Only the command line changes them.
+//! Who may log in. Only the command line changes them, except that everyone can
+//! change their own password (`logins.rs`).
 
 use super::Store;
 

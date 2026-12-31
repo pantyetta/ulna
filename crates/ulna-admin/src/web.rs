@@ -123,7 +123,12 @@ mod tests {
             )
         };
         let page = (200, "text/html; charset=utf-8".into(), "no-cache".into());
-        for path in ["/", "/index.html", "/users/a%2Fb", "/../../etc/passwd"] {
+        for path in [
+            "/",
+            "/index.html",
+            "/supplicants/users/name/a%2Fb",
+            "/../../etc/passwd",
+        ] {
             assert_eq!(get(path), page, "{path}");
         }
         let (status, content_type, caching) = get("/_app/immutable/a.js");

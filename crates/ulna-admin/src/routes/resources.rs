@@ -107,6 +107,7 @@ pub fn json(status: StatusCode, body: Bytes) -> Response {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Page {
+    search: Option<String>,
     after: Option<String>,
 }
 
@@ -115,8 +116,11 @@ async fn list(
     Extension(resource): Extension<Resource>,
     Parameters(page): Parameters<Page>,
 ) -> Result<Response, ApiError> {
-    let after = page.after.map(|after| format!("?after={}", escape(&after)));
-    let path = format!("/v1/{}{}", resource.path, after.unwrap_or_default());
+    let query: Vec<String> = [("search", page.search), ("after", page.after)]
+        .into_iter()
+        .filter_map(|(name, value)| Some(format!("{name}={}", escape(&value?))))
+        .collect();
+    let path = format!("/v1/{}?{}", resource.path, query.join("&"));
     Ok(json(
         StatusCode::OK,
         app.ulna_api.call(Call::get(path)).await?,

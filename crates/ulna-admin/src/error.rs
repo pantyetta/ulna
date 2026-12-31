@@ -15,6 +15,7 @@ pub enum ApiError {
     InvalidRequest(&'static str),
     InvalidValue(&'static str),
     WrongLogin,
+    WrongPassword,
     TooManyLogins,
     Unauthorized,
     WrongOrigin,
@@ -46,6 +47,7 @@ impl ApiError {
             Self::InvalidRequest(problem) => (S::BAD_REQUEST, "invalid_request", problem),
             Self::InvalidValue(problem) => (S::UNPROCESSABLE_ENTITY, "invalid_value", problem),
             Self::WrongLogin => (S::FORBIDDEN, "wrong_login", "wrong name or password"),
+            Self::WrongPassword => (S::FORBIDDEN, "wrong_password", "wrong current password"),
             Self::TooManyLogins => (S::TOO_MANY_REQUESTS, "too_many_logins", "wait 15 minutes"),
             Self::Unauthorized => (S::UNAUTHORIZED, "unauthorized", "log in first"),
             Self::WrongOrigin => (

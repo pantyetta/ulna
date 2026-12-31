@@ -96,6 +96,50 @@ impl Store {
         work.instrument(span("INSERT", "logins")).await
     }
 
+    /// Ends every login of the administrator and begins a new one. `false` if
+    /// the password has changed since it was checked.
+    pub async fn change_password(
+        &self,
+        administrator: &Administrator,
+        password_hash: &str,
+        name: &str,
+        address: &str,
+        token: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let work = async {
+            let mut transaction = self.pool.begin().await?;
+            let changed = sqlx::query(
+                "UPDATE administrators SET password_hash = $3
+                 WHERE id = $1 AND password_hash = $2",
+            )
+            .bind(administrator.id)
+            .bind(&administrator.password_hash)
+            .bind(password_hash)
+            .execute(&mut *transaction)
+            .await?;
+            if changed.rows_affected() == 0 {
+                return Ok(false);
+            }
+            sqlx::query("DELETE FROM logins WHERE administrator = $1")
+                .bind(administrator.id)
+                .execute(&mut *transaction)
+                .await?;
+            sqlx::query("INSERT INTO logins (token_sha256, administrator) VALUES ($1, $2)")
+                .bind(hash(token))
+                .bind(administrator.id)
+                .execute(&mut *transaction)
+                .await?;
+            sqlx::query("DELETE FROM login_attempts WHERE name = $1 AND address = $2")
+                .bind(name)
+                .bind(address)
+                .execute(&mut *transaction)
+                .await?;
+            transaction.commit().await?;
+            Ok(true)
+        };
+        work.instrument(span("UPDATE", "administrators")).await
+    }
+
     /// The name of the administrator, if the login still counts.
     pub async fn who_is(&self, token: &str) -> Result<Option<String>, sqlx::Error> {
         let row: Option<(String, bool)> = sqlx::query_as(
