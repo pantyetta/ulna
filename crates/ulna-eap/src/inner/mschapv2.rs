@@ -108,7 +108,7 @@ impl MsChapV2 {
             }
             Verdict::Right(None) => {
                 return Err(Refusal::new(
-                    Reason::IncompatiblePassword,
+                    Reason::UnsupportedMethod,
                     "no MS-CHAP-V2 proof",
                 ));
             }

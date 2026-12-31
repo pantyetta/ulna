@@ -14,13 +14,7 @@ cp target/release/ulna .
 
 ## 2. 設定を書く
 
-パスワードのハッシュを作る。入力した文字は画面に出ない。
-
-```bash
-./ulna hash-password
-```
-
-`ulna.toml` を作り、出てきた `$argon2id$...` を貼る。
+`ulna.toml` を作る。
 
 ```toml
 [server]
@@ -36,7 +30,7 @@ secret = "change-me-0123456789"
 
 [[users]]
 name = "alice"
-password_hash = "$argon2id$..."  # 貼る
+password = "wonderland"
 vlan = 10                        # 要らなければ消す
 ```
 
@@ -49,7 +43,7 @@ vlan = 10                        # 要らなければ消す
 
 ## 4. 認証する
 
-別の端末で、`radclient` にNASの役をさせる。`wonderland` は自分で決めたパスワードに替える。
+別の端末で、`radclient` にNASの役をさせる。
 
 ```bash
 printf 'User-Name = alice\nUser-Password = wonderland\nMessage-Authenticator = 0x00\n' |

@@ -234,8 +234,7 @@ impl Config {
         }
         if (self.directory.database.as_ref()).is_some_and(ulna_database::Database::is_exposed) {
             warnings.push(
-                "database: password hashes cross the network; add sslmode=verify-full to the URL"
-                    .into(),
+                "database: passwords cross the network; add sslmode=verify-full to the URL".into(),
             );
         }
         if !self.directory.devices.is_empty()
@@ -457,7 +456,7 @@ mod tests {
             "secret = [\"hunter2\"]",
             "secret = hunter2",
             "secret = { hunter2 = 1 }",
-            "secret = \"x\"\n[[users]]\nname = \"u\"\npassword_hash = \"hunter2\"",
+            "secret = \"x\"\n[[users]]\nname = \"u\"\npassword = \"hunter2",
             "secret = \"x\"\n[[users]]\nname = \"u\"\npassword = [\"hunter2\"]",
         ] {
             let e = load(&format!("{head}{line}\n")).unwrap_err();

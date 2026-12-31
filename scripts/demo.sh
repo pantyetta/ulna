@@ -160,7 +160,7 @@ EOF
   "${post[@]}" "{\"name\": \"admin\", \"password\": \"$password\"}" "$url/api/login"
   "${post[@]}" "{\"name\": \"demo-switch\", \"address\": \"127.0.0.1\", \"secret\": \"$secret\"}" "$url/api/clients"
   "${post[@]}" '{"name": "alice", "password": "wonderland", "vlan": 10}' "$url/api/users"
-  "${post[@]}" '{"name": "bob", "password": "builder", "storage": "nt_hash"}' "$url/api/users"
+  "${post[@]}" '{"name": "bob", "password": "builder"}' "$url/api/users"
   "${post[@]}" '{"mac": "02:00:00:00:00:01", "vlan": 30}' "$url/api/devices"
   curl -fsS -H "Origin: $url" -b "$dir/cookies" -X POST "$url/api/logout"
   rm "$dir/cookies"

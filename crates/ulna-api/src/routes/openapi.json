@@ -1226,19 +1226,6 @@
           "name": {
             "type": "string"
           },
-          "storage": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "argon2",
-              "nt_hash",
-              "cleartext",
-              null
-            ],
-            "description": "null if the row is not valid; ulna refuses this user."
-          },
           "vlan": {
             "type": [
               "integer",
@@ -1251,7 +1238,6 @@
         },
         "required": [
           "name",
-          "storage",
           "vlan"
         ]
       },
@@ -1262,17 +1248,7 @@
             "type": "string",
             "minLength": 1,
             "writeOnly": true,
-            "description": "Only ever stored in the form of `storage`."
-          },
-          "storage": {
-            "type": "string",
-            "enum": [
-              "argon2",
-              "nt_hash",
-              "cleartext"
-            ],
-            "description": "argon2: for PAP, also in EAP-TTLS. nt_hash: also for PEAP and MS-CHAP-V2; whoever steals it can log in. cleartext: for everything, and the only one for CHAP and EAP-MD5.",
-            "default": "argon2"
+            "description": "Stored encrypted, and works with every method."
           },
           "vlan": {
             "type": [
@@ -1296,16 +1272,7 @@
             "type": "string",
             "minLength": 1,
             "writeOnly": true,
-            "description": "Stored as before, unless `storage` is there."
-          },
-          "storage": {
-            "type": "string",
-            "enum": [
-              "argon2",
-              "nt_hash",
-              "cleartext"
-            ],
-            "description": "argon2: for PAP, also in EAP-TTLS. nt_hash: also for PEAP and MS-CHAP-V2; whoever steals it can log in. cleartext: for everything, and the only one for CHAP and EAP-MD5."
+            "description": "Stored encrypted, whatever it was before."
           },
           "vlan": {
             "type": [
@@ -1317,12 +1284,7 @@
             "description": "null leaves the choice to the switch or access point."
           }
         },
-        "additionalProperties": false,
-        "dependentRequired": {
-          "storage": [
-            "password"
-          ]
-        }
+        "additionalProperties": false
       },
       "Device": {
         "type": "object",

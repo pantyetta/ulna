@@ -19,4 +19,5 @@ rustls.workspace = true
 sha1.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
 tokio-rustls.workspace = true
+ulna-database.workspace = true
 ulna-proto.workspace = true

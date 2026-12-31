@@ -63,19 +63,15 @@ fn ulna_accepts_what_the_api_made() {
     let chap = format!("{name}\nCHAP-Password = third");
     assert_eq!(api.call("PUT", user, &json!({"password": "first"})).0, 201);
     assert!(login("first") && !login("second"));
-    // The way it is stored stays until the request names another.
-    for storage in ["nt_hash", "cleartext"] {
-        let change = json!({"password": "second", "storage": storage});
-        assert_eq!(api.call("PATCH", user, &change).1["storage"], storage);
-        assert!(login("second"));
-        let (_, changed) = api.call("PATCH", user, &json!({"password": "third"}));
-        assert_eq!(changed["storage"], storage);
-        assert!(login("third") && !login("second"));
-        let accepted = radclient(&radius, "auth", &chap).contains("Received Access-Accept");
-        assert_eq!(accepted, storage == "cleartext");
-    }
+    assert_eq!(
+        api.call("PATCH", user, &json!({"password": "third"})).0,
+        200
+    );
+    assert!(login("third") && !login("first"));
+    // The same password does for a method that no hash would.
+    assert!(radclient(&radius, "auth", &chap).contains("Received Access-Accept"));
     let (_, changed) = api.call("PATCH", user, &json!({"vlan": 20}));
-    let expected = json!({"name": "山田/1", "storage": "cleartext", "vlan": 20});
+    let expected = json!({"name": "山田/1", "vlan": 20});
     assert_eq!(changed, expected);
     let output = radclient(&radius, "auth", &format!("{name}\nUser-Password = third"));
     assert!(

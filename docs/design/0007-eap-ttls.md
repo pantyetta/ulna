@@ -8,13 +8,13 @@
 
 ## 1. トンネル内の方式
 
-| 方式 | 必要なパスワードの形 | 理由 |
-|---|---|---|
-| PAP | ハッシュか平文 | 最も使われ、ハッシュで保存できる。**推奨** |
-| CHAP | 平文 | 既存の照合をそのまま使える |
-| EAP-MD5 | 平文 | RFC 5281 §11.4がMUSTとしている |
+| 方式 | 照合 |
+|---|---|
+| PAP | 送られたパスワードをそのまま比べる。最も使われる |
+| CHAP | 既存の照合をそのまま使える |
+| EAP-MD5 | RFC 5281 §11.4がMUSTとしている |
 
-MS-CHAP-V2はNTハッシュが要るので、PEAPと一緒に別の設計書で扱う。
+MS-CHAP-V2は、PEAPと一緒に[0008](0008-peap.md)で扱う。
 
 ## 2. 分担
 
@@ -24,7 +24,7 @@ MS-CHAP-V2はNTハッシュが要るので、PEAPと一緒に別の設計書で�
 
 ```
 ulna-auth  password/request.rs  属性 → Login
-           password/{pap,chap}.rs  Loginの照合
+           password.rs          Loginの照合
 ulna-eap   method.rs            方式に共通の約束
            method/eap_ttls.rs   ハンドシェイクからトンネルまで
            method/eap_ttls/avp.rs    AVPの形式
@@ -91,4 +91,4 @@ crl_files = ["client-ca.crl"]
 ## 8. テスト
 
 - `ulna-eap`: TLS 1.2/1.3で、3方式、断片化、鍵の一致、偽のチャレンジ、不正なAVP、認証なし、Nakによる切り替え。
-- 結合: `eapol_test` で3方式。成功と、パスワード違い、ハッシュのユーザー。
+- 結合: `eapol_test` で3方式。成功と、パスワード違い。

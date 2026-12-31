@@ -62,8 +62,6 @@
   | span | 分かること |
   |---|---|
   | `SELECT ulna_users` など | DBを待った時間(0005 §4) |
-  | `password.wait` | argon2の順番待ち。待ったときだけ出る。長ければCPUか台数を増やす |
-  | `password.verify` | argon2の計算。`password_hash` のユーザーだけ |
   | `tls.handshake` | EAPの中のTLSの計算。端末からのメッセージ1つにつき1つ |
 
 - 未登録の送信元にはspanを作らない。偽のパケットを大量に送るだけで、トレースを溢れさせられるため。

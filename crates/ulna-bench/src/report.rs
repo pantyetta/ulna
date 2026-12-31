@@ -74,7 +74,7 @@ async fn measure(
 
 fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) -> Result<()> {
     println!(
-        "{}, devices use {:?}, {} logins at a time, {} rounds of {} s, {} users of each kind\n",
+        "{}, devices use {:?}, {} logins at a time, {} rounds of {} s, {} users\n",
         if options.radsec { "RadSec" } else { "UDP" },
         options.tls.version,
         options.concurrency,
@@ -83,10 +83,10 @@ fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) -> Result
         options.users
     );
     println!(
-        "| method | password | logins/s (lowest - highest) | alone p50 ms | loaded p50 ms | p99 ms \
-         | ulna CPU ms/login | DB CPU ms/login | CPUs busy: ulna, DB, bench | ulna memory MB | failed |"
+        "| method | logins/s (lowest - highest) | alone p50 ms | loaded p50 ms | p99 ms \
+         | server CPU ms/login | DB CPU ms/login | CPUs busy: server, DB, bench | server memory MB | failed |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|---|---|");
+    println!("|---|---|---|---|---|---|---|---|---|---|");
     let mut summary = String::new();
     for (scenario, m) in results {
         let memory = peak_memory(options.server(scenario.server)?)?;
@@ -98,10 +98,9 @@ fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) -> Result
         let each = |used: Duration| millis(used) / logins;
         let busy = |used: Duration| used.as_secs_f64() / m.wall.as_secs_f64();
         println!(
-            "| {} | {} | {rate:.0} ({lowest:.0} - {highest:.0}) | {:.2} | {:.2} | {:.2} | {:.3} | {:.3} \
+            "| {} | {rate:.0} ({lowest:.0} - {highest:.0}) | {:.2} | {:.2} | {:.2} | {:.3} | {:.3} \
              | {:.1}, {:.1}, {:.1} | {memory} | {failed} |",
             scenario.name,
-            scenario.stored,
             percentile(&mut m.alone.times, 50),
             percentile(&mut m.loaded.times, 50),
             percentile(&mut m.loaded.times, 99),
@@ -113,14 +112,13 @@ fn print(options: &Options, results: &mut [(Arc<Scenario>, Measured)]) -> Result
         );
         writeln!(
             summary,
-            "{}\t{}\t{rate:.0}\t{memory}\t{:.2}\t{failed}",
+            "{}\t{rate:.0}\t{memory}\t{:.2}\t{failed}",
             scenario.name,
-            scenario.stored,
             busy(m.usage.server)
         )?;
         let errors = [&m.alone.first_error, &m.loaded.first_error];
         for error in errors.into_iter().flatten() {
-            eprintln!("{} ({}): {error}", scenario.name, scenario.stored);
+            eprintln!("{}: {error}", scenario.name);
         }
     }
     if let Some(path) = &options.summary {

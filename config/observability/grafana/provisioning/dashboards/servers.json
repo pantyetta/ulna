@@ -1,7 +1,7 @@
 {
   "uid": "ulna-servers",
   "title": "4. Servers",
-  "description": "What makes it slow: the CPU, waiting for passwords, or the database? Is there room for more?",
+  "description": "What makes it slow: the CPU or the database? Is there room for more?",
   "tags": [
     "ulna"
   ],
@@ -636,42 +636,20 @@
       "gridPos": {
         "x": 0,
         "y": 16,
-        "w": 8,
+        "w": 12,
         "h": 8
       }
     },
     {
       "id": 8,
       "type": "timeseries",
-      "title": "Password checks and handshakes (p95)",
+      "title": "TLS handshakes (p95)",
       "datasource": {
         "type": "prometheus",
         "uid": "metrics"
       },
-      "description": "password.verify is slow on purpose (argon2). It grows when CPUs are short.",
+      "description": "Grows when CPUs are short.",
       "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "metrics"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le) (increase_pure(radius_step_duration_seconds_bucket{step=\"password.wait\"}[$__interval])))",
-          "legendFormat": "password.wait",
-          "range": true,
-          "interval": "1m"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "metrics"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le) (increase_pure(radius_step_duration_seconds_bucket{step=\"password.verify\"}[$__interval])))",
-          "legendFormat": "password.verify",
-          "range": true,
-          "interval": "1m"
-        },
         {
           "refId": "C",
           "datasource": {
@@ -708,36 +686,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "password.wait"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "password.verify"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "blue"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "tls.handshake"
             },
             "properties": [
@@ -763,113 +711,9 @@
         }
       },
       "gridPos": {
-        "x": 8,
+        "x": 12,
         "y": 16,
-        "w": 8,
-        "h": 8
-      }
-    },
-    {
-      "id": 9,
-      "type": "timeseries",
-      "title": "Passwords that had to wait (per minute)",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "metrics"
-      },
-      "description": "Many that waited: add CPUs or servers.",
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "metrics"
-          },
-          "expr": "sum(increase_pure(radius_step_duration_seconds_count{step=\"password.wait\"}[$__interval])) / ($__interval_ms / 60000)",
-          "legendFormat": "waited",
-          "range": true,
-          "interval": "1m"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "metrics"
-          },
-          "expr": "sum(increase_pure(radius_step_duration_seconds_count{step=\"password.verify\"}[$__interval])) / ($__interval_ms / 60000)",
-          "legendFormat": "checked",
-          "range": true,
-          "interval": "1m"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "color": {
-            "mode": "palette-classic"
-          },
-          "noValue": "No data",
-          "custom": {
-            "lineWidth": 2,
-            "fillOpacity": 0,
-            "showPoints": "auto",
-            "pointSize": 5,
-            "spanNulls": false,
-            "drawStyle": "line",
-            "stacking": {
-              "mode": "none"
-            },
-            "axisSoftMax": 1
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "waited"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "red"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "checked"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "blue"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "gridPos": {
-        "x": 16,
-        "y": 16,
-        "w": 8,
+        "w": 12,
         "h": 8
       }
     },

@@ -75,7 +75,8 @@ chmod -R a+rX "$dir"
 
 podman run --rm --network host -v "$dir/api:/etc/ulna-api:ro" "$ulna" database migrate --url-file /etc/ulna-api/url
 sql <<'EOF'
-INSERT INTO ulna_users (name, password) SELECT 'many-' || lpad(n::text, 3, '0'), 'password' FROM generate_series(1, 150) n;
+-- Nobody logs in as one of them.
+INSERT INTO ulna_users (name, encrypted_password) SELECT 'many-' || lpad(n::text, 3, '0'), 'v1:' FROM generate_series(1, 150) n;
 INSERT INTO ulna_sessions (client, nas, session_id, user_name, calling_station, framed_ip, started_at, updated_at, stopped_at, duration_seconds, input_octets, output_octets, terminate_cause) VALUES
   ('switch-9', 'switch-9', '1', 'carol', '02:00:00:00:00:01', '192.0.2.50', now() - interval '3 hours', now() - interval '1 hour', now() - interval '1 hour', 7200, 1500000, 25000000, 'User-Request'),
   ('switch-9', 'switch-9', '2', 'carol', '02:00:00:00:00:01', '192.0.2.50', now() - interval '5 minutes', now(), NULL, NULL, 1000, 2000, NULL),

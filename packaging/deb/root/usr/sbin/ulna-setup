@@ -8,6 +8,7 @@ umask 077
 share=/usr/share/ulna
 state=/var/lib/ulna-setup
 backups=/var/backups/ulna
+initial_password=$state/initial-password
 admin_config=/etc/ulna-admin/ulna-admin.toml
 
 usage() {
@@ -64,6 +65,7 @@ configure() {
   fi
 }
 
+as_admin() { (cd / && runuser -u ulna-admin -- ulna-admin "$@"); }
 as_postgres() { (cd / && runuser -u postgres -- "$@"); }
 
 databases() {
@@ -86,8 +88,18 @@ databases() {
   fi
   as_postgres ulna database migrate --url-file $share/migrate-url
   as_postgres psql -qX -v ON_ERROR_STOP=1 -d radius -f $share/rights.sql
-  (cd / && runuser -u ulna-admin -- ulna-admin database migrate)
+  as_admin database migrate
   echo "$version" >$state/version
+}
+
+# Only the first time: whoever removes all administrators wants none.
+first_administrator() {
+  [ ! -e $state/had-administrator ] || return 0
+  if [ -z "$(as_admin administrator list)" ]; then
+    openssl rand -hex 8 >$initial_password
+    as_admin administrator add admin <$initial_password
+  fi
+  touch $state/had-administrator
 }
 
 new=(openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -sha384 -nodes)
@@ -148,8 +160,9 @@ status() {
   for service in postgresql ulna ulna-api ulna-admin; do
     printf '%-13s %s\n' "$service:" "$(systemctl is-active $service || true)"
   done
-  if [ -z "$(cd / && runuser -u ulna-admin -- ulna-admin administrator list)" ]; then
-    echo "Nobody can log in yet. Next: ulna-setup administrator NAME"
+  # Not the password itself: this gets into the log of the installation.
+  if [ -e $initial_password ]; then
+    echo "first login:  admin, with the password in $initial_password"
   fi
 }
 
@@ -161,6 +174,7 @@ case ${1:-} in
     flock 9
     configure
     databases
+    first_administrator
     certificates
     ;;
   status) status ;;

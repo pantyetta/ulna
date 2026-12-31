@@ -1,17 +1,12 @@
 import { type Part, request, segment, type Wanted } from './request.ts';
 
-export type Storage = 'argon2' | 'nt_hash' | 'cleartext';
-
 export interface User {
 	name: string;
-	/** null if ulna cannot use the row. */
-	storage: Storage | null;
 	vlan: number | null;
 }
 
 export interface UserChange {
 	password?: string;
-	storage?: Storage;
 	vlan?: number | null;
 }
 

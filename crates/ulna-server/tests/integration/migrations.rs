@@ -80,29 +80,45 @@ fn goes_up_and_down_step_by_step() {
             .succeeds("migrate --to 1")
             .contains("from version 0 to 1")
     );
-    tables.sql("INSERT INTO ulna_users (name, password) VALUES ('kept', 'x')");
-    assert!(tables.succeeds("migrate").contains("from version 1 to 6"));
+    tables.sql("INSERT INTO ulna_users (name, password) VALUES ('old', 'x')");
+    assert!(tables.succeeds("migrate").contains("from version 1 to 7"));
     tables.sql("INSERT INTO ulna_devices VALUES ('02:00:5e:00:53:01')");
-    assert!(tables.succeeds("migrate").contains("already at version 6"));
+    assert!(tables.succeeds("migrate").contains("already at version 7"));
 
     let refusal = tables.fails("migrate --to 1");
     assert!(refusal.contains("--allow-data-loss"), "{refusal}");
-    assert_eq!(tables.version(), "6");
+    assert_eq!(tables.version(), "7");
     tables.succeeds("migrate --to 2 --allow-data-loss");
     tables.sql("INSERT INTO ulna_devices VALUES ('02:00:5e:00:53:02')");
     tables.succeeds("migrate --to 1 --allow-data-loss");
     assert_eq!(tables.version(), "1");
-    // Fails unless the user is still there and the devices are gone.
+    // Fails unless the devices are gone.
     tables.sql(
         "DO $$ BEGIN
-             ASSERT (SELECT count(*) FROM ulna_users) = 1;
              ASSERT to_regclass('ulna_devices') IS NULL;
          END $$",
     );
     tables.succeeds("migrate --to 0 --allow-data-loss");
     assert_eq!(tables.version(), "0");
     tables.succeeds("migrate");
-    assert_eq!(tables.version(), "6");
+    assert_eq!(tables.version(), "7");
+}
+
+#[test]
+#[ignore = "needs a database"]
+fn passwords_of_another_form_are_not_kept() {
+    let tables = Tables::create("passwords");
+    tables.succeeds("migrate --to 6");
+    let count = || sql(tables.name, "SELECT count(*) FROM ulna_users");
+    let old = "INSERT INTO ulna_users (name, password) VALUES ('a', 'x')";
+    let new = "INSERT INTO ulna_users (name, encrypted_password) VALUES ('a', 'v1:x')";
+    tables.sql(old);
+    tables.succeeds("migrate");
+    assert_eq!(count(), "0");
+    tables.sql(new);
+    tables.succeeds("migrate --to 6 --allow-data-loss");
+    assert_eq!(count(), "0");
+    tables.sql(old);
 }
 
 #[test]
@@ -115,7 +131,7 @@ fn a_failed_version_leaves_the_one_before() {
     assert_eq!(tables.version(), "1");
     tables.sql("DROP TABLE ulna_devices");
     tables.succeeds("migrate");
-    assert_eq!(tables.version(), "6");
+    assert_eq!(tables.version(), "7");
 }
 
 #[test]
@@ -129,7 +145,7 @@ fn several_at_once_take_turns() {
         let (ok, output) = text(&child.wait_with_output().unwrap());
         assert!(ok, "{output}");
     }
-    assert_eq!(tables.version(), "6");
+    assert_eq!(tables.version(), "7");
 }
 
 #[test]

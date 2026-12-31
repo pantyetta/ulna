@@ -19,7 +19,7 @@ use tokio::net::TcpListener;
 use tonic::{Request, Response, Status, transport::server::TcpIncoming};
 
 use crate::{
-    database::{port, sql, table},
+    database::{add_user, port, sql, users},
     eap_ttls,
     eapol::{eapol_test, setup},
     radclient::radclient,
@@ -97,9 +97,9 @@ async fn authentications_and_the_process_are_measured() {
     let (collector, endpoint) = collect().await;
     tokio::task::spawn_blocking(move || {
         let (dir, mut server, address) = setup(&endpoint);
-        let network = eap_ttls::network(dir.path(), "hashed", "wonderland", "auth=PAP");
+        let network = eap_ttls::network(dir.path(), "alice", "wonderland", "auth=PAP");
         assert!(eapol_test(dir.path(), address, &network, true).0);
-        let output = radclient(address, "User-Name = hashed\nUser-Password = wrong");
+        let output = radclient(address, "User-Name = alice\nUser-Password = wrong");
         assert!(output.contains("Received Access-Reject"), "{output}");
         server.signal("-TERM");
         server.child.wait().unwrap();
@@ -111,7 +111,6 @@ async fn authentications_and_the_process_are_measured() {
         "radius.auth.results client=ap method=eap-ttls/pap reason=ok result=accept",
         "radius.auth.results client=ap method=pap reason=wrong_password result=reject",
         "radius.auth.duration method=pap result=reject",
-        "radius.step.duration step=password.verify",
         "radius.step.duration step=tls.handshake",
         "radius.certificate.expiry file=certificate use=eap",
         "radius.certificate.expiry file=crl use=eap",
@@ -127,10 +126,10 @@ async fn authentications_and_the_process_are_measured() {
 async fn the_database_is_measured() {
     let (collector, endpoint) = collect().await;
     tokio::task::spawn_blocking(move || {
+        add_user("measured", "pw");
         sql(
             "radius",
-            "INSERT INTO ulna_users (name, password) VALUES ('measured', 'pw'); \
-             INSERT INTO ulna_sessions (client, nas, session_id, started_at, updated_at) \
+            "INSERT INTO ulna_sessions (client, nas, session_id, started_at, updated_at) \
              VALUES ('measured', 'measured', '1', now(), now())",
         );
         let dir = tempfile::tempdir().unwrap();
@@ -140,7 +139,7 @@ async fn the_database_is_measured() {
              [accounting]\nlisten = [\"127.0.0.2:0\"]\nkeep_days = 30\n\
              [[clients]]\nname = \"ap\"\naddress = \"127.0.0.1\"\n\
              secret = \"0123456789abcdef\"\n",
-            table("radius", port())
+            users(port())
         );
         fs::write(&path, config).unwrap();
         let mut server = Server::start(&path);

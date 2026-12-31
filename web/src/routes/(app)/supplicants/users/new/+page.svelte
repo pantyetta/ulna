@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { type Storage, users } from '#lib/api/users.ts';
+	import { users } from '#lib/api/users.ts';
 	import Form from '#lib/components/Form.svelte';
 	import Popup from '#lib/components/Popup.svelte';
 	import { over } from '#lib/over.ts';
@@ -14,7 +14,6 @@
 		const name = text(form, 'name');
 		await users.create(name, {
 			password: secret(form, 'password'),
-			storage: text(form, 'storage') as Storage,
 			vlan: vlan(form),
 		});
 		return over(page.url, LIST.path, 'created');
@@ -31,7 +30,7 @@
 				required
 				autocomplete="off"
 			/>
-			<Password isNew />
+			<Password />
 			<Vlan />
 		</Form>
 	{/snippet}

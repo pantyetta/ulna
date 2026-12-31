@@ -13,12 +13,11 @@ const NT_RESPONSE: &str = "82309ecd8d708b5ea08faa3981cd83544233114a3d85d6df";
 fn a_vpn_server_gets_the_keys_of_the_rfc_example() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ulna.toml");
-    // The hash that the RFC gives for "clientPass".
     fs::write(
         &path,
         "[server]\nlisten = [\"127.0.0.1:0\"]\n\
          [[clients]]\nname = \"vpn\"\naddress = \"127.0.0.1\"\nsecret = \"0123456789abcdef\"\n\
-         [[users]]\nname = \"User\"\nnt_hash = \"44ebba8d5312b8d611474411f56989ae\"\n",
+         [[users]]\nname = \"User\"\npassword = \"clientPass\"\n",
     )
     .unwrap();
     let mut server = Server::start(&path);

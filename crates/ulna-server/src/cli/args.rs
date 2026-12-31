@@ -6,7 +6,6 @@ const DEFAULT_CONFIG: &str = "/etc/ulna/ulna.toml";
 
 pub const USAGE: &str = "\
 Usage: ulna [--config FILE] [--check]
-       ulna hash-password [--nt]
        ulna encrypt-secret --name NAME --key-file FILE
        ulna database status [--config FILE | --url-file FILE]
        ulna database migrate [--config FILE | --url-file FILE]
@@ -17,9 +16,6 @@ Usage: ulna [--config FILE] [--check]
   --check        validate the configuration and exit
   --version      print the version and exit
   --help         print this help and exit
-
-  hash-password  read a password and print its hash for the configuration:
-                 password_hash, or with --nt the weak nt_hash that PEAP needs
 
   encrypt-secret read the shared secret of a client and print it encrypted for
                  the database, with the key of database.clients_key_file
@@ -37,9 +33,6 @@ pub enum Command {
     Run(PathBuf),
     Check(PathBuf),
     Print(String),
-    HashPassword {
-        nt: bool,
-    },
     EncryptSecret {
         name: String,
         key_file: PathBuf,
@@ -77,13 +70,6 @@ pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Command, String
             Some("--check") => check = true,
             Some("--version") => {
                 return Ok(Command::Print(format!("ulna {}", crate::VERSION)));
-            }
-            Some("hash-password") => {
-                return match args.next() {
-                    None => Ok(Command::HashPassword { nt: false }),
-                    Some(arg) if arg == "--nt" => Ok(Command::HashPassword { nt: true }),
-                    Some(arg) => Err(format!("unknown argument {arg:?}")),
-                };
             }
             Some("encrypt-secret") => return parse_encrypt_secret(args),
             Some("database") => return parse_database(args),
@@ -184,8 +170,6 @@ mod tests {
             ("--check", Command::Check(DEFAULT_CONFIG.into())),
             ("--check --config a.toml", Command::Check("a.toml".into())),
             ("--config a.toml --check", Command::Check("a.toml".into())),
-            ("hash-password", Command::HashPassword { nt: false }),
-            ("hash-password --nt", Command::HashPassword { nt: true }),
             (
                 "encrypt-secret --name a --key-file k",
                 Command::EncryptSecret {
@@ -231,7 +215,6 @@ mod tests {
             ("--config", "needs a file"),
             ("--chekc", "--chekc"),
             ("a.toml", "a.toml"),
-            ("hash-password secret", "secret"),
             ("encrypt-secret --key-file k", "--name"),
             ("encrypt-secret --name a", "--key-file"),
             ("encrypt-secret s3cret", "unknown argument"),

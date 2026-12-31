@@ -14,7 +14,7 @@ pub struct Options {
     pub secret: String,
     /// Has `ca.pem`, `client.pem` and `client.key`.
     pub certificates: PathBuf,
-    /// How many users there are of each kind; see `scenario`.
+    /// How many users there are.
     pub users: u32,
     /// The `cpu.stat` of the control group of the database.
     pub database_cpu: PathBuf,

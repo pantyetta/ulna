@@ -17,7 +17,6 @@ VPN機器(PPTP、L2TP、SSTPなど)が、端末から受け取ったMS-CHAP-V2�
 | `MS-CHAP-Challenge` (311/11) | 機器が作ったチャレンジ。16オクテットでなければ拒否 |
 | `MS-CHAP2-Response` (311/25) | Ident、Flags、Peer-Challenge、Reserved、Responseの計50オクテット |
 
-- 平文かNTハッシュが要る。Argon2のユーザーは拒否する(`incompatible_password`)。
 - `User-Password`、`CHAP-Password`、`EAP-Message` と一緒に来たら拒否する。
 - `MS-CHAP-Response` (311/1)は古いMS-CHAP-V1で、対応しない。原因が分かるよう、`method=mschap`、`unsupported_method` と記録する。
 - 1つのVendor-Specificに複数の属性が入っていても読む(RFC 2865 §5.26)。

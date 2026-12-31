@@ -22,8 +22,6 @@ pub fn setup(telemetry: &str) -> (TempDir, Server, SocketAddr) {
     leaf(d, &own, "revoked", 3);
     leaf(d, &other, "stranger", 4);
     crl(d, &own, &[3]);
-    let hash = ulna_auth::hash_password(b"wonderland").unwrap();
-    let nt = ulna_auth::nt_hash("wonderland").unwrap();
     let config = format!(
         r#"
 [server]
@@ -47,12 +45,8 @@ name = "alice"
 password = "wonderland"
 
 [[users]]
-name = "hashed"
-password_hash = "{hash}"
-
-[[users]]
-name = "windows"
-nt_hash = "{nt}"
+name = "bob"
+password = "wonderland"
 
 [eap]
 methods = ["ttls", "peap", "tls"]

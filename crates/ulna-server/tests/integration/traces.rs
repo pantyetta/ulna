@@ -61,13 +61,13 @@ async fn one_authentication_is_one_trace() {
         let (dir, mut server, address) = setup(&endpoint);
         let networks = [
             network(dir.path(), "good", "ca"),
-            eap_ttls::network(dir.path(), "hashed", "wonderland", "auth=PAP"),
-            eap_peap::network(dir.path(), "windows", "wonderland"),
+            eap_ttls::network(dir.path(), "alice", "wonderland", "auth=PAP"),
+            eap_peap::network(dir.path(), "bob", "wonderland"),
         ];
         for network in networks {
             assert!(eapol_test(dir.path(), address, &network, true).0);
         }
-        let output = radclient(address, "User-Name = hashed\nUser-Password = wrong");
+        let output = radclient(address, "User-Name = alice\nUser-Password = wrong");
         assert!(output.contains("Received Access-Reject"), "{output}");
         server.signal("-TERM");
         server.child.wait().unwrap();
@@ -114,8 +114,6 @@ async fn one_authentication_is_one_trace() {
         let mut spans = spans.iter().filter(|s| s.trace_id == root.trace_id);
         spans.any(|s| s.name == name && !s.parent_span_id.is_empty())
     };
-    let argon2: Vec<_> = roots.iter().map(|r| has("password.verify", r)).collect();
-    assert_eq!(argon2, [false, true, false, true]);
     for root in &roots[..3] {
         assert!(has("tls.handshake", root));
         let trace: Vec<_> = requests

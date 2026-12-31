@@ -2,8 +2,7 @@
 //! in the database.
 
 use ulna_auth::{
-    Credential, CredentialStore, Device, DeviceStore, Devices, MacAddress, StaticStore, StoreError,
-    User,
+    CredentialStore, Device, DeviceStore, Devices, MacAddress, StaticStore, StoreError, User,
 };
 use ulna_database::Database;
 
@@ -23,12 +22,6 @@ impl CredentialStore for Directory {
             Some(database) => CredentialStore::lookup(database, user).await,
             None => Ok(None),
         }
-    }
-
-    fn decoy(&self) -> Option<Credential> {
-        self.users
-            .decoy()
-            .or_else(|| self.database.as_ref()?.decoy())
     }
 }
 

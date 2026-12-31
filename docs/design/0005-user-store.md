@@ -6,31 +6,23 @@
 ## 1. 方針
 
 - **認証のたびにDBを読む。** 写しは持たない。追加、削除、パスワードの変更は、次の認証からすべてのサーバーに効く。速さより単純さを取る。
-- **特定の製品に依存しない。** 誰をどこで管理するかは使う側が決める。ulnaが決めるのは、読むときの形(§2)だけ。
 - **読むだけ。** ulnaはDBに書かない。渡す権限は `SELECT` だけでよい。
 
 ## 2. DBとの約束
 
-ulnaは、次の名前の関係(テーブルかビュー)だけを読む。
+ulnaは、次の名前のテーブルだけを読む。
 
 | 名前 | 列 | 内容 |
 |---|---|---|
 | `ulna_users` | `name` | 送られてくるユーザー名。大文字と小文字を区別する |
-| | `password_hash`、`nt_hash`、`password` | どれか1つだけに値を入れ、残りはNULL |
+| | `encrypted_password` | 暗号化したパスワード([0014](0014-clients-in-the-database.md) §4)。`ulna-api` が書く |
 | | `vlan` | VLAN番号。NULLなら割り当てない([0013](0013-vlan.md)) |
 | `ulna_devices` | `mac` | `00:11:22:aa:bb:cc` の形の小文字の文字列 |
 | | `vlan` | 同上 |
 
-新しく作る場合は `ulna database migrate` を使う([0011](0011-migrations.md))。列は自由に足してよい。
+`ulna database migrate` で作る([0011](0011-migrations.md))。列は自由に足してよい。
 
-**既存のユーザー表があるなら、同じ名前のビューを作る。** 設定にSQLを書かせないので、表の形の違いはDB側に閉じる。
-
-```sql
-CREATE VIEW ulna_users AS
-SELECT login AS name, argon2 AS password_hash, NULL::text AS nt_hash, NULL::text AS password,
-       NULL::integer AS vlan
-FROM employees WHERE retired_at IS NULL;
-```
+ハッシュで持つ既存のユーザー表をビューでつなぐ使い方は、やめた。ハッシュからは、PEAPやCHAPの照合ができない。
 
 ## 3. 設定
 
@@ -39,13 +31,14 @@ FROM employees WHERE retired_at IS NULL;
 url_file = "secrets/database-url"   # またはurl
 max_connections = 10
 timeout_ms = 2000
+clients_key_file = "secrets/clients-key"   # パスワードを復号する鍵。ulna-apiと同じもの
 ```
 
 URLの例: `postgres://ulna:password@db.example.com/radius?sslmode=verify-full`
 
 設定ファイルの `[[users]]` と `[[devices]]` も使える。両方にあれば設定ファイルが優先。DBが落ちても使いたい管理用のユーザーを置ける。
 
-パスワードのハッシュが通るので、別のホストのDBに `sslmode=verify-full` なしでつなぐ設定には警告する。
+暗号化したパスワードや名前が通るので、別のホストのDBに `sslmode=verify-full` なしでつなぐ設定には警告する。
 
 ## 4. 異常時
 
@@ -53,12 +46,10 @@ URLの例: `postgres://ulna:password@db.example.com/radius?sslmode=verify-full`
 |---|---|
 | DBにつながらない、`timeout_ms` を過ぎた、表や権限がない | **応答しない**。NASが別のRADIUSサーバーに切り替えられる(0002)。`user_store_failed` を数える |
 | 起動時にDBが落ちている | 起動はする。エラーを記録し、つながり次第、認証できる |
-| 行の中身がおかしい(値が2つ、壊れたハッシュ、同じ名前が2行) | そのユーザーだけ**拒否**する。`invalid_entry` |
+| 行の中身がおかしい(復号できない、VLANの範囲外) | そのユーザーだけ**拒否**する。`invalid_entry` |
 | 名前がUTF-8でない、NULを含む | DBに聞かず `unknown_user` |
 
 行の異常で無応答にすると、1人分の間違いでNASがサーバー全体を故障とみなす。
-
-ユーザーがいないときも、0003と同じくダミーのハッシュを計算し、時間の差を隠す。
 
 設定を再読み込みすると、新しい接続を作る。処理中の認証は古い接続で終える。
 

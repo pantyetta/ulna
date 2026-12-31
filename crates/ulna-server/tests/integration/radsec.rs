@@ -53,7 +53,6 @@ struct Setup {
 }
 
 fn write_config(dir: &Path, radsec: &str, rest: &str) {
-    let hash = ulna_auth::hash_password(b"s3cret").unwrap();
     let config = format!(
         r#"
 [server]
@@ -73,10 +72,6 @@ crl_files = ["ca.crl"]
 [[users]]
 name = "alice"
 password = "wonderland"
-
-[[users]]
-name = "slow"
-password_hash = "{hash}"
 
 {rest}
 "#
@@ -379,14 +374,35 @@ fn the_number_of_connections_is_limited() {
 }
 
 #[test]
+#[ignore = "needs a database"]
 fn a_stop_answers_what_was_asked_before() {
-    let mut setup = start();
+    sql("postgres", "CREATE DATABASE slow");
+    sql(
+        "slow",
+        "CREATE TABLE ulna_users (name text, encrypted_password text, vlan integer);
+         CREATE TABLE ulna_devices (mac text, vlan integer);
+         GRANT SELECT ON ulna_users, ulna_devices TO ulna",
+    );
+    let database = format!("{}timeout_ms = 10000\n", table("slow", port()));
+    let mut setup = start_with(CLIENTS, &database);
+    setup.server.wait_for("database ready");
     let mut stream = setup.connect("good");
-    // The status comes first, because hashing takes long.
-    let requests = [login(2, "slow", b"s3cret"), status(1)].concat();
+    let lock = thread::spawn(|| {
+        sql(
+            "slow",
+            "BEGIN; LOCK TABLE ulna_users; SELECT pg_sleep(2); COMMIT",
+        )
+    });
+    let locked = "SELECT count(*) FROM pg_locks WHERE mode = 'AccessExclusiveLock' \
+                  AND relation = 'ulna_users'::regclass";
+    while sql("slow", locked) == "0" {
+        assert!(!lock.is_finished(), "never locked");
+    }
+    // The status comes first, because the login waits for the table.
+    let requests = [login(2, "nobody", b"s3cret"), status(1)].concat();
     assert_eq!(ask(&mut stream, &requests).unwrap()[..2], [2, 1]);
     setup.server.signal("-TERM");
-    assert_eq!(receive(&mut stream).unwrap()[..2], [2, 2]);
+    assert_eq!(receive(&mut stream).unwrap()[..2], [3, 2]);
     assert_closed(&mut stream);
     assert!(setup.server.child.wait().unwrap().success());
 }

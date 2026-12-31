@@ -5,7 +5,7 @@ use std::{error::Error, sync::Arc, time::Duration};
 use axum::serve::Listener;
 use tokio::{
     signal::unix::{SignalKind, signal},
-    sync::{Semaphore, watch},
+    sync::watch,
 };
 
 use ulna_telemetry::metrics::HttpMetrics;
@@ -28,9 +28,7 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
     let mut interrupt = signal(SignalKind::interrupt())?;
     let telemetry = ulna_telemetry::init(&config.telemetry)?;
     if config.database.is_exposed() {
-        tracing::warn!(
-            "database: password hashes cross the network; add sslmode=verify-full to the URL"
-        );
+        tracing::warn!("database: passwords cross the network; add sslmode=verify-full to the URL");
     }
     let encrypted = config.tls.is_some();
     if !encrypted && !config.listen.ip().is_loopback() {
@@ -41,12 +39,10 @@ async fn serve(config: Config) -> Result<(), Box<dyn Error>> {
         .map_err(|e| format!("cannot listen on {}: {e}", config.listen))?;
     tracing::info!(encrypted, address = %connections.local_addr()?, "listening");
 
-    let cpus = std::thread::available_parallelism().map_or(1, usize::from);
     let app = Arc::new(App {
         database: config.database,
         keys: config.keys,
         tokens: config.tokens,
-        hashing: Semaphore::new(cpus),
         metrics: HttpMetrics::new(if encrypted { "https" } else { "http" }),
     });
     let service = router(app).into_make_service_with_connect_info::<Peer>();

@@ -2709,7 +2709,6 @@ dependencies = [
 name = "ulna-auth"
 version = "0.1.0"
 dependencies = [
- "argon2",
  "des",
  "getrandom 0.4.4",
  "md-5",
@@ -2719,7 +2718,6 @@ dependencies = [
  "subtle",
  "thiserror",
  "tokio",
- "tracing",
  "ulna-proto",
  "zeroize",
 ]
@@ -2736,6 +2734,7 @@ dependencies = [
  "sha1",
  "tokio",
  "tokio-rustls",
+ "ulna-database",
  "ulna-proto",
 ]
 

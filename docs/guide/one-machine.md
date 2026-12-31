@@ -16,11 +16,14 @@ DB、証明書、サービス間のトークンは、入れるときに自動で
 
    ```bash
    apt update && apt install ./ulna_0.1.0_amd64.deb
-   ulna-setup administrator admin     # パスワード(12文字以上)を決める
-   ulna-setup status                  # 管理画面のアドレスが出る
+   ulna-setup status                              # 管理画面のアドレスが出る
+   cat /var/lib/ulna-setup/initial-password       # 初期パスワード。ユーザー名はadmin
    ```
 
-3. ブラウザで管理画面を開き、NASとユーザーを登録する。数秒で使える。
+3. ブラウザで管理画面を開いてログインし、左下の「パスワード変更」でパスワードを変える。変えたら `initial-password` は消してよい。
+4. NASとユーザーを登録する。数秒で使える。
+
+初期パスワードは、入れるたびに乱数で作る。ほかの管理者は `ulna-setup administrator 名前` で足す。
 
 証明書は自動で作った自前のCAのものなので、ブラウザは初回に警告を出す。`ulna-setup ca` で出る証明書をPCに登録すると消える。
 
@@ -62,7 +65,7 @@ apt install ./ulna_新しい版_amd64.deb
 
 ## バックアップ
 
-**LXCを丸ごと取る**(Proxmoxの「Backup」)。DBだけでは足りない。`/etc/ulna/secrets/clients-key` がないとNASの共有シークレットを読めず、`/var/lib/ulna-setup/ca.key` がないと端末に入れたCAを作り直すことになる。どれも秘密なので、保存先も守る。
+**LXCを丸ごと取る**(Proxmoxの「Backup」)。DBだけでは足りない。`/etc/ulna/secrets/clients-key` がないとNASの共有シークレットとユーザーのパスワードを読めず、`/var/lib/ulna-setup/ca.key` がないと端末に入れたCAを作り直すことになる。どれも秘密なので、保存先も守る。
 
 ## 消す
 

@@ -33,12 +33,6 @@ export function describe(code: string, message: string): string {
 	}
 }
 
-export const STORAGE = {
-	argon2: 'Argon2',
-	nt_hash: 'NTハッシュ',
-	cleartext: '平文',
-} as const;
-
 export const NOTICE: Record<string, string> = {
 	created: '追加しました。',
 	changed: '変更しました。',
@@ -67,7 +61,6 @@ export const KIND: Record<string, string> = {
 
 export const FIELD: Record<string, string> = {
 	password: 'パスワード',
-	storage: '保存形式',
 	vlan: 'VLAN',
 	address: 'アドレス',
 	secret: '共有シークレット',

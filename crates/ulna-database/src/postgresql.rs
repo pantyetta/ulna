@@ -12,12 +12,10 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions, PgSslMode},
 };
 use tracing::{Instrument, Span, log::LevelFilter};
-use zeroize::Zeroizing;
 
 use crate::{UrlError, UserRow};
 
-const USERS: &str =
-    "SELECT password_hash, nt_hash, password, vlan FROM ulna_users WHERE name = $1 LIMIT 2";
+const USERS: &str = "SELECT encrypted_password, vlan FROM ulna_users WHERE name = $1 LIMIT 2";
 const DEVICES: &str = "SELECT vlan FROM ulna_devices WHERE mac = $1 LIMIT 2";
 
 pub(crate) struct PostgreSql {
@@ -33,8 +31,6 @@ impl std::fmt::Debug for PostgreSql {
         f.debug_struct("PostgreSql").finish_non_exhaustive()
     }
 }
-
-type Row = (Option<String>, Option<String>, Option<String>, Option<i32>);
 
 impl PostgreSql {
     pub fn new(url: &str, max_connections: NonZeroU32) -> Result<Self, UrlError> {
@@ -83,17 +79,15 @@ impl PostgreSql {
 
     /// Up to two rows, to notice when a name is not unique.
     pub async fn users(&self, name: &str) -> Result<Vec<UserRow>, sqlx::Error> {
-        let rows: Vec<Row> = sqlx::query_as(USERS)
+        let rows: Vec<(String, Option<i32>)> = sqlx::query_as(USERS)
             .bind(name)
             .fetch_all(self.pool())
             .instrument(span("SELECT", "ulna_users"))
             .await?;
         Ok(rows
             .into_iter()
-            .map(|(password_hash, nt_hash, password, vlan)| UserRow {
-                password_hash: password_hash.map(Zeroizing::new),
-                nt_hash: nt_hash.map(Zeroizing::new),
-                password: password.map(Zeroizing::new),
+            .map(|(encrypted_password, vlan)| UserRow {
+                encrypted_password,
                 vlan,
             })
             .collect())
@@ -111,8 +105,7 @@ impl PostgreSql {
     pub async fn probe(&self) -> Result<(), sqlx::Error> {
         // Neither can exist.
         self.users("").await?;
-        self.devices("").await?;
-        Ok(())
+        self.devices("").await.map(drop)
     }
 }
 
