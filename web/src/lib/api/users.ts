@@ -1,4 +1,4 @@
-import { type Part, request, segment } from './request.ts';
+import { type Part, request, segment, type Wanted } from './request.ts';
 
 export type Storage = 'argon2' | 'nt_hash' | 'cleartext';
 
@@ -18,7 +18,7 @@ export interface UserChange {
 const path = (name: string) => `/api/users/${segment(name)}`;
 
 export const users = {
-	list: (after: string | null) => request<Part<User>>('GET', '/api/users', { query: { after } }),
+	list: (wanted: Wanted) => request<Part<User>>('GET', '/api/users', { query: { ...wanted } }),
 	get: (name: string) => request<User>('GET', path(name)),
 	create: (name: string, body: UserChange & { password: string }) =>
 		request<User>('POST', '/api/users', { body: { ...body, name } }),

@@ -15,6 +15,12 @@ export interface Part<T> {
 	next: string | null;
 }
 
+/** Which part of a list the address of the page asks for. */
+export interface Wanted {
+	search: string | null;
+	after: string | null;
+}
+
 type Query = Record<string, string | number | boolean | null | undefined>;
 
 interface Options {

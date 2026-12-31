@@ -14,6 +14,11 @@
 	--danger-fill: light-dark(#b00020, #c8102e);
 	--good-fill: light-dark(#00602b, #00752f);
 	--on-fill: #fff;
+	/* Just enough to take the edge off, which is more on something larger. */
+	--corner-small: 3px;
+	--corner: 4px;
+	--corner-menu: 6px;
+	--corner-popup: 8px;
 	font:
 		15px/1.6 system-ui,
 		sans-serif;
@@ -69,7 +74,7 @@ button,
 	height: 36px;
 	padding: 5px 16px;
 	border: 1px solid var(--text);
-	border-radius: 4px;
+	border-radius: var(--corner);
 	background: transparent;
 	color: var(--text);
 	font: inherit;
@@ -113,7 +118,7 @@ select {
 	height: 36px;
 	padding: 5px 8px;
 	border: 1px solid var(--line);
-	border-radius: 4px;
+	border-radius: var(--corner);
 	background: var(--page);
 	color: inherit;
 	font: inherit;
@@ -165,7 +170,7 @@ input[type='checkbox'] {
 
 .bar {
 	padding: 8px 16px;
-	border-radius: 4px;
+	border-radius: var(--corner);
 	background: var(--good-fill);
 	color: var(--on-fill);
 	font-weight: 700;
@@ -200,6 +205,16 @@ thead th {
 	font-size: 13px;
 }
 
+/* Stays in sight when the table is wider than the screen. */
+.tools {
+	position: sticky;
+	right: 0;
+	width: 0;
+	padding-right: 0;
+	background: var(--page);
+	text-align: right;
+}
+
 td.number,
 th.number {
 	text-align: right;
@@ -209,7 +224,7 @@ th.number {
 
 .row {
 	display: grid;
-	grid-template-columns: 180px minmax(0, 420px);
+	grid-template-columns: 240px minmax(0, 420px);
 	gap: 0 24px;
 	padding: 12px 0;
 	border-bottom: 1px solid var(--rule);
@@ -220,9 +235,10 @@ th.number {
 	font-weight: 700;
 }
 
-.row small {
-	display: block;
-	margin-top: 4px;
+/* Beside the name of a field that must be filled in. */
+.mark {
+	color: var(--danger);
+	font-weight: 700;
 }
 
 .buttons {
@@ -235,7 +251,7 @@ dialog {
 	max-width: 440px;
 	padding: 24px;
 	border: 1px solid var(--line);
-	border-radius: 8px;
+	border-radius: var(--corner-popup);
 	background: var(--raised);
 	box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
 	color: inherit;

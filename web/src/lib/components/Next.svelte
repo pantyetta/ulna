@@ -13,7 +13,7 @@
 </script>
 
 <p>
-	{#if page.url.searchParams.has('after')}<a href={link(null)}>最初へ</a>{/if}
+	{#if page.url.searchParams.has('after')}<a href={link(null)}>先頭へ</a>{/if}
 	{#if next !== null}<a class="next" href={link(next)}>次へ</a>{/if}
 </p>
 

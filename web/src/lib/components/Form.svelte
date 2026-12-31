@@ -12,9 +12,11 @@
 		danger?: boolean;
 		/** Adds a button that does nothing but this. */
 		cancel?: () => void;
+		/** Adds a button for this, away from the others. */
+		remove?: () => void;
 		children: Snippet;
 	}
-	let { submit, button, danger = false, cancel, children }: Props = $props();
+	let { submit, button, danger = false, cancel, remove, children }: Props = $props();
 
 	let busy = $state(false);
 	let problem = $state('');
@@ -26,8 +28,9 @@
 		problem = '';
 		try {
 			const next = await submit(new FormData(event.currentTarget));
-			// Also when it is this very page: show what is stored now.
-			await goto(next, { refreshAll: true });
+			// Also when it is this very page: show what is stored now. A step back
+			// does not lead to a form that is done.
+			await goto(next, { refreshAll: true, replace: true });
 		} catch (caught) {
 			if (!(caught instanceof ApiError)) throw caught;
 			if (caught.status === 401) await goto(session.end());
@@ -40,9 +43,24 @@
 
 <form {onsubmit}>
 	{#if problem}<p class="bar bad" role="alert">{problem}</p>{/if}
+	<p class="legend quiet" aria-hidden="true"><span class="mark">*</span> は必須項目です。</p>
 	{@render children()}
 	<div class="buttons">
-		{#if cancel}<button type="button" onclick={cancel}>やめる</button>{/if}
+		{#if remove}<button type="button" class="danger remove" onclick={remove}>削除</button>{/if}
+		{#if cancel}<button type="button" onclick={cancel}>キャンセル</button>{/if}
 		<button class={danger ? 'sure' : 'main'} disabled={busy}>{button}</button>
 	</div>
 </form>
+
+<style>
+	.remove {
+		margin-right: auto;
+	}
+	.legend {
+		margin: 0;
+	}
+	/* Only where a row has the mark, which is where its control is required. */
+	form:not(:has(:global(.row .mark))) .legend {
+		display: none;
+	}
+</style>

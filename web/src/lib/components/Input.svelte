@@ -3,9 +3,9 @@
 	import Row from './Row.svelte';
 
 	type Props = HTMLInputAttributes & { label: string; hint?: string; name: string };
-	let { label, hint, value = '', ...rest }: Props = $props();
+	let { label, hint, required, value = '', ...rest }: Props = $props();
 </script>
 
-<Row {label} {hint}>
-	{#snippet children(ties)}<input {...ties} {value} {...rest} />{/snippet}
+<Row {label} {hint} required={!!required}>
+	{#snippet children(ties)}<input {...ties} {value} {required} {...rest} />{/snippet}
 </Row>
