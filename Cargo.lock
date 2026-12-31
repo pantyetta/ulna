@@ -2650,7 +2650,7 @@ dependencies = [
  "argon2",
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "getrandom 0.4.4",
  "http-body-util",
  "hyper-rustls",
@@ -2683,7 +2683,7 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "getrandom 0.4.4",
  "ipnet",
  "opentelemetry-proto",
@@ -2743,7 +2743,7 @@ name = "ulna-database"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "base64 0.22.1",
+ "base64 0.23.1",
  "getrandom 0.4.4",
  "secrecy",
  "sqlx",
