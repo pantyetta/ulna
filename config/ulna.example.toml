@@ -46,14 +46,13 @@ require_message_authenticator = true
 # address = "192.0.2.0/24"             # optional: only from here
 # mac_authentication = true
 
-# Users and devices in PostgreSQL, in tables made by `ulna database migrate`.
-# Read for each authentication, so changes need no reload. Those in this file come first.
+# Users, devices and clients in PostgreSQL, in tables made by `ulna database migrate`.
+# Changes need no reload. Those in this file come first.
 # [database]
 # url = "postgres://ulna:password@db.example.com/radius?sslmode=verify-full"
 # url_file = "secrets/database-url"    # instead of `url`; relative to this file
-# clients_key_file = "secrets/clients-key"   # reads clients from the database, too,
-#                                      # and the passwords that ulna-api wrote;
-#                                      # see docs/guide/database.md
+# key_file = "secrets/database-key"    # for the passwords and shared secrets in
+#                                      # it; see docs/guide/database.md
 # max_connections = 10
 # timeout_ms = 2000                    # then no reply, so that the client asks
 #                                      # another server

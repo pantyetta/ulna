@@ -3,7 +3,7 @@
 use std::{
     env, fs,
     net::{SocketAddr, TcpListener, TcpStream},
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
     sync::Once,
     thread,
@@ -51,19 +51,43 @@ pub fn table(database: &str, port: u16) -> String {
     let ca = setting("ULNA_TEST_DATABASE_CA");
     format!(
         "[database]\nurl = \"postgres://ulna:read-only@127.0.0.1:{port}/{database}\
-         ?sslmode=verify-full&sslrootcert={ca}\"\n"
+         ?sslmode=verify-full&sslrootcert={ca}\"\n{}",
+        key_file()
     )
 }
 
-const KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+/// A database of its own with all tables, which ulna may read.
+pub fn create(name: &str) {
+    sql("postgres", &format!("CREATE DATABASE {name}"));
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!(
+        "postgres://postgres:admin@127.0.0.1:{}/{name}?sslmode=verify-full&sslrootcert={}\n",
+        port(),
+        setting("ULNA_TEST_DATABASE_CA")
+    );
+    fs::write(dir.path().join("url"), url).unwrap();
+    let migrated = Command::new(env!("CARGO_BIN_EXE_ulna"))
+        .args(["database", "migrate", "--url-file"])
+        .arg(dir.path().join("url"))
+        .status();
+    assert!(migrated.unwrap().success());
+    sql(
+        name,
+        "GRANT SELECT ON ulna_users, ulna_devices, ulna_clients, ulna_clients_version TO ulna",
+    );
+}
 
-/// As above, for a database whose users are to be authenticated.
-pub fn users(port: u16) -> String {
+pub const KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+
+pub fn key_path() -> PathBuf {
     static KEY_FILE: Once = Once::new();
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("clients-key");
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("database-key");
     KEY_FILE.call_once(|| fs::write(&path, KEY).unwrap());
-    let table = table("radius", port);
-    format!("{table}clients_key_file = \"{}\"\n", path.display())
+    path
+}
+
+fn key_file() -> String {
+    format!("key_file = \"{}\"\n", key_path().display())
 }
 
 pub fn encrypt(user: &str, password: &str) -> String {
@@ -107,7 +131,7 @@ fn pap(address: SocketAddr, user: &str, password: &str) -> String {
 #[ignore = "needs a database"]
 fn changes_apply_to_the_next_authentication() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut server, address) = start(dir.path(), &users(port()));
+    let (mut server, address) = start(dir.path(), &table("radius", port()));
     server.wait_for("database ready");
     let mut expect = |user: &str, password: &str, result: &str, reason: &str| {
         let output = pap(address, user, password);
@@ -170,7 +194,7 @@ fn devices_come_from_the_database() {
 #[ignore = "needs a database"]
 fn eap_uses_the_same_users() {
     add_user("stored", "wonderland");
-    let (dir, _server, address) = setup(&users(port()));
+    let (dir, _server, address) = setup(&table("radius", port()));
     let ca = dir.path().join("ca.pem");
     for method in [
         "eap=PEAP\nphase2=\"auth=MSCHAPV2\"",
@@ -210,7 +234,7 @@ fn no_reply_while_the_database_is_away() {
     let away = listener.local_addr().unwrap();
     drop(listener);
     let dir = tempfile::tempdir().unwrap();
-    let database = format!("{}timeout_ms = 500\n", users(away.port()));
+    let database = format!("{}timeout_ms = 500\n", table("radius", away.port()));
     let (mut server, address) = start(dir.path(), &database);
     server.wait_for("database not ready");
     // Known without the database.
@@ -230,8 +254,9 @@ fn no_reply_while_the_database_is_away() {
 fn an_unknown_certificate_is_not_trusted() {
     let dir = tempfile::tempdir().unwrap();
     let database = format!(
-        "[database]\nurl = \"postgres://ulna:read-only@127.0.0.1:{}/radius?sslmode=verify-full\"\n",
-        port()
+        "[database]\nurl = \"postgres://ulna:read-only@127.0.0.1:{}/radius?sslmode=verify-full\"\n{}",
+        port(),
+        key_file()
     );
     let (mut server, _) = start(dir.path(), &database);
     server.wait_for("database not ready");

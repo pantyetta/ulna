@@ -65,7 +65,7 @@ apt install ./ulna_新しい版_amd64.deb
 
 ## バックアップ
 
-**LXCを丸ごと取る**(Proxmoxの「Backup」)。DBだけでは足りない。`/etc/ulna/secrets/clients-key` がないとNASの共有シークレットとユーザーのパスワードを読めず、`/var/lib/ulna-setup/ca.key` がないと端末に入れたCAを作り直すことになる。どれも秘密なので、保存先も守る。
+**LXCを丸ごと取る**(Proxmoxの「Backup」)。DBだけでは足りない。`/etc/ulna/secrets/database-key` がないとNASの共有シークレットとユーザーのパスワードを読めず、`/var/lib/ulna-setup/ca.key` がないと端末に入れたCAを作り直すことになる。どれも秘密なので、保存先も守る。
 
 ## 消す
 

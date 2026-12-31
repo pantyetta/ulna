@@ -94,7 +94,7 @@ start_servers() { # CPUs
       printf 'private_key_file = "server.key"\nclient_ca_file = "ca.pem"\n'
       printf '[[radsec.clients]]\nname = "bench-radsec"\ncertificate_name = "device.example.com"\n'
       if [ -n "${ULNA_OTLP:-}" ]; then printf '[telemetry]\notlp_endpoint = "%s"\n' "$ULNA_OTLP"; fi
-      printf '[database]\nurl_file = "url"\nclients_key_file = "key"\n[eap]\nmethods = ["%s"]\n' "$method"
+      printf '[database]\nurl_file = "url"\nkey_file = "key"\n[eap]\nmethods = ["%s"]\n' "$method"
       if [ "$method" != md5 ]; then printf 'certificate_file = "server.pem"\nprivate_key_file = "server.key"\n'; fi
       if [ "$method" = tls ]; then printf '[eap.tls]\nclient_ca_file = "ca.pem"\n'; fi
     } >"$file.toml"

@@ -41,16 +41,16 @@ configure() {
   for service in ulna ulna-api ulna-admin; do
     install -d -o root -g $service -m 750 /etc/$service /etc/$service/secrets
   done
-  if [ ! -e /etc/ulna/secrets/clients-key ]; then
+  if [ ! -e /etc/ulna/secrets/database-key ]; then
     # Another key could not read the secrets that are in the database.
-    if [ -e /etc/ulna-api/secrets/clients-key ]; then
-      put ulna /etc/ulna/secrets/clients-key </etc/ulna-api/secrets/clients-key
+    if [ -e /etc/ulna-api/secrets/database-key ]; then
+      put ulna /etc/ulna/secrets/database-key </etc/ulna-api/secrets/database-key
     else
-      openssl rand -base64 32 | put ulna /etc/ulna/secrets/clients-key
+      openssl rand -base64 32 | put ulna /etc/ulna/secrets/database-key
     fi
   fi
-  [ -e /etc/ulna-api/secrets/clients-key ] ||
-    put ulna-api /etc/ulna-api/secrets/clients-key </etc/ulna/secrets/clients-key
+  [ -e /etc/ulna-api/secrets/database-key ] ||
+    put ulna-api /etc/ulna-api/secrets/database-key </etc/ulna/secrets/database-key
   local token=/etc/ulna-admin/secrets/ulna-api-token
   [ -e $token ] || echo "ulna_$(openssl rand -hex 32)" | put ulna-admin $token
 

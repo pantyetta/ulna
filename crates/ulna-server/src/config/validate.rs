@@ -122,13 +122,13 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
     }
 
     let mut database = None;
-    let mut client_keys = None;
+    let mut keys = None;
     let mut accounting = None;
     if let Some(settings) = raw.database {
         match settings.validate(base, raw.accounting) {
-            Ok((valid, keys, valid_accounting)) => {
+            Ok((valid, valid_keys, valid_accounting)) => {
                 database = Some(valid);
-                client_keys = keys;
+                keys = Some(valid_keys);
                 accounting = valid_accounting;
             }
             Err(e) => problems.push(format!("database: {e}")),
@@ -157,7 +157,7 @@ pub(super) fn validate(raw: RawConfig, base: &Path) -> Result<Config, Vec<String
             radsec,
             eap,
             clients,
-            client_keys,
+            keys,
         })
     } else {
         Err(problems)
@@ -183,7 +183,7 @@ impl RawClient {
     }
 }
 
-type Databases = (Database, Option<Arc<Keys>>, Option<Accounting>);
+type Databases = (Database, Arc<Keys>, Option<Accounting>);
 
 impl RawDatabase {
     fn validate(self, base: &Path, accounting: Option<RawAccounting>) -> Result<Databases, String> {
@@ -196,21 +196,15 @@ impl RawDatabase {
             }
             _ => return Err("set exactly one of url and url_file".into()),
         };
-        let keys = (self.clients_key_file.iter())
-            .map(|file| {
-                let text = read_secret("clients_key_file", &base.join(file))?;
-                let keys = Keys::parse(text.expose_secret());
-                keys.map_err(|e| format!("clients_key_file: {e}"))
-            })
-            .next()
-            .transpose()?
-            .map(Arc::new);
+        let keys = read_secret("key_file", &base.join(self.key_file))?;
+        let keys = Keys::parse(keys.expose_secret()).map_err(|e| format!("key_file: {e}"))?;
+        let keys = Arc::new(keys);
         let connect = |max_connections| {
             Database::new(&Options {
                 url: url.clone(),
                 max_connections,
                 timeout: Duration::from_millis(self.timeout_ms.get()),
-                keys: keys.clone(),
+                keys: Some(Arc::clone(&keys)),
             })
             .map_err(|e| e.to_string())
         };

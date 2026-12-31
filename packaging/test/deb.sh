@@ -169,7 +169,7 @@ healthy
 inside systemctl is-enabled -q ulna ulna-api ulna-admin ulna-setup.service ulna-setup.timer
 inside apt-get purge -y ulna >$logs/remove.log 2>&1
 fails inside systemctl is-active -q ulna
-inside test -e /etc/ulna/secrets/clients-key
+inside test -e /etc/ulna/secrets/database-key
 inside apt-get install -y ./new.deb >$logs/again.log 2>&1 || { cat $logs/again.log >&2; exit 1; }
 healthy
 works radius.example.com

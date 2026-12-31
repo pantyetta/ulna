@@ -9,7 +9,7 @@ use std::{
 };
 
 use crate::{
-    database::{port, sql, table},
+    database::{create, port, sql, table},
     radclient::{radclient, status},
     server::Server,
 };
@@ -77,13 +77,7 @@ fn radclient_can_ask_for_the_status() {
 #[test]
 #[ignore = "needs a database"]
 fn a_server_without_its_database_is_alive_but_not_ready() {
-    sql("postgres", "CREATE DATABASE health");
-    sql(
-        "health",
-        "CREATE TABLE ulna_users (name text, encrypted_password text, vlan integer);
-         CREATE TABLE ulna_devices (mac text, vlan integer);
-         GRANT SELECT ON ulna_users, ulna_devices TO ulna",
-    );
+    create("health");
     let dir = tempfile::tempdir().unwrap();
     let (mut server, radius, http) = start(dir.path(), &table("health", port()));
     wait_until_ready_is(http, "200");

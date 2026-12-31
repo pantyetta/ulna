@@ -29,13 +29,13 @@ trap cleanup EXIT
 
 made=$(podman run --rm --network none localhost/ulna-api:test new-token)
 token=$(sed -n 2p <<<"$made" | tr -d ' ')
-openssl rand -base64 32 >"$config/clients-key"
+openssl rand -base64 32 >"$config/database-key"
 cat >"$config/ulna-api.toml" <<TOML
 [server]
 listen = "127.0.0.1:$port"
 [database]
 url = "postgres://127.0.0.1:1/none"
-clients_key_file = "clients-key"
+key_file = "database-key"
 [[tokens]]
 name = "test"
 sha256 = "$(sed -n 4p <<<"$made" | tr -d ' ')"

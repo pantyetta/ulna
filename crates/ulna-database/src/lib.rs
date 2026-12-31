@@ -164,27 +164,18 @@ impl CredentialStore for Database {
         let Some(name) = std::str::from_utf8(user).ok().filter(|n| !n.contains('\0')) else {
             return Ok(None);
         };
-        let rows = self.in_time(self.postgresql.users(name)).await?;
-        let user = |row| from_row(name, row, self.keys.as_deref());
-        only(rows)?.map(user).transpose()
+        let row = self.in_time(self.postgresql.user(name)).await?;
+        row.map(|row| from_row(name, row, self.keys.as_deref()))
+            .transpose()
     }
 }
 
 impl DeviceStore for Database {
     async fn lookup(&self, device: MacAddress) -> Result<Option<Device>, StoreError> {
         let mac = device.to_string();
-        let rows = self.in_time(self.postgresql.devices(&mac)).await?;
-        let device = |number| vlan(number).map(|vlan| Device { vlan });
-        only(rows)?.map(device).transpose()
-    }
-}
-
-fn only<T>(mut rows: Vec<T>) -> Result<Option<T>, StoreError> {
-    let row = rows.pop();
-    if rows.is_empty() {
-        Ok(row)
-    } else {
-        Err(invalid_entry("there are several rows for one name"))
+        let row = self.in_time(self.postgresql.device(&mac)).await?;
+        row.map(|number| vlan(number).map(|vlan| Device { vlan }))
+            .transpose()
     }
 }
 
@@ -197,7 +188,7 @@ fn vlan(number: Option<i32>) -> Result<Option<VlanId>, StoreError> {
 
 fn from_row(name: &str, row: UserRow, keys: Option<&Keys>) -> Result<User, StoreError> {
     let vlan = vlan(row.vlan)?;
-    let keys = keys.ok_or_else(|| invalid_entry("clients_key_file is not set"))?;
+    let keys = keys.ok_or_else(|| invalid_entry("there is no key to decrypt the password"))?;
     let password = keys.decrypt_password(name, &row.encrypted_password);
     let password = password.map_err(invalid_entry)?;
     let password = Password::new(password.expose_secret());

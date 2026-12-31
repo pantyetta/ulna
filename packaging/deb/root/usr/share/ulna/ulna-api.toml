@@ -6,7 +6,7 @@ listen = "127.0.0.1:8080"
 
 [database]
 url = "postgres://ulna-api@localhost/radius?host=/run/postgresql"
-clients_key_file = "secrets/clients-key"
+key_file = "secrets/database-key"
 
 [[tokens]]
 name = "ulna-admin"
