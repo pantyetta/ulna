@@ -19,7 +19,8 @@ macro_rules! client {
 const LIST_CLIENTS: &str = concat!(
     "SELECT ",
     client!(),
-    " FROM ulna_clients WHERE name > $1 ORDER BY name LIMIT $2"
+    " FROM ulna_clients WHERE name > $1 \
+     AND strpos(lower(concat_ws(' ', name, address)), lower($3)) > 0 ORDER BY name LIMIT $2"
 );
 
 const GET_CLIENT: &str = concat!("SELECT ", client!(), " FROM ulna_clients WHERE name = $1");
@@ -69,11 +70,18 @@ impl FromRow<'_, PgRow> for ClientEntry {
 impl PostgreSql {
     pub async fn list_clients(
         &self,
+        search: &str,
         after: &str,
         limit: i64,
     ) -> Result<Vec<ClientEntry>, sqlx::Error> {
-        self.list(span("SELECT", "ulna_clients"), LIST_CLIENTS, after, limit)
-            .await
+        self.list(
+            span("SELECT", "ulna_clients"),
+            LIST_CLIENTS,
+            search,
+            after,
+            limit,
+        )
+        .await
     }
 
     pub async fn get_client(&self, name: &str) -> Result<Option<ClientEntry>, sqlx::Error> {

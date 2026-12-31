@@ -20,7 +20,8 @@ macro_rules! user {
 const LIST_USERS: &str = concat!(
     "SELECT ",
     user!(),
-    " FROM ulna_users WHERE name > $1 ORDER BY name LIMIT $2"
+    " FROM ulna_users WHERE name > $1 \
+     AND strpos(lower(name), lower($3)) > 0 ORDER BY name LIMIT $2"
 );
 
 const GET_USER: &str = concat!("SELECT ", user!(), " FROM ulna_users WHERE name = $1");
@@ -73,9 +74,20 @@ impl FromRow<'_, PgRow> for UserEntry {
 }
 
 impl PostgreSql {
-    pub async fn list_users(&self, after: &str, limit: i64) -> Result<Vec<UserEntry>, sqlx::Error> {
-        self.list(span("SELECT", "ulna_users"), LIST_USERS, after, limit)
-            .await
+    pub async fn list_users(
+        &self,
+        search: &str,
+        after: &str,
+        limit: i64,
+    ) -> Result<Vec<UserEntry>, sqlx::Error> {
+        self.list(
+            span("SELECT", "ulna_users"),
+            LIST_USERS,
+            search,
+            after,
+            limit,
+        )
+        .await
     }
 
     pub async fn get_user(&self, name: &str) -> Result<Option<UserEntry>, sqlx::Error> {

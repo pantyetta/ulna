@@ -24,6 +24,10 @@ fn clients_can_be_made_changed_and_deleted() {
     assert_eq!(api.call("PATCH", path, &change), (200, expected.clone()));
     assert_eq!(api.create(path, &client).0, 412);
     assert_eq!(api.call("PUT", path, &client), (200, expected));
+    for (part, count) in [("FIRST", 1), ("2001:db8", 1), ("192.0.2", 0)] {
+        let (_, found) = api.get(&format!("/v1/clients?search={part}"));
+        assert_eq!(found["items"].as_array().unwrap().len(), count, "{part}");
+    }
     assert_eq!([api.delete(path), api.delete(path)], [204, 404]);
     assert_eq!(api.get(path).0, 404);
 }
@@ -58,5 +62,9 @@ fn radsec_clients_can_be_made_changed_and_deleted() {
     assert_eq!(list["items"][0]["name"], json!("first"));
     assert_eq!(api.create(path, &client).0, 412);
     assert_eq!(api.call("PUT", path, &client), (200, expected));
+    for (part, count) in [("fir", 1), ("AP-1.", 1), ("192.0.2", 1), ("ap-2", 0)] {
+        let (_, found) = api.get(&format!("/v1/radsec-clients?search={part}"));
+        assert_eq!(found["items"].as_array().unwrap().len(), count, "{part}");
+    }
     assert_eq!([api.delete(path), api.delete(path)], [204, 404]);
 }

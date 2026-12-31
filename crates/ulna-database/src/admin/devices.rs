@@ -13,12 +13,15 @@ pub struct DeviceEntry {
 
 /// Lists are in the order of the names, and begin after the given one.
 impl Database {
+    /// `search`: digits in lower case, without anything between them.
     pub async fn list_devices(
         &self,
+        search: &str,
         after: &str,
         limit: i64,
     ) -> Result<Vec<DeviceEntry>, AdminError> {
-        self.admin(self.postgresql.list_devices(after, limit)).await
+        self.admin(self.postgresql.list_devices(search, after, limit))
+            .await
     }
 
     pub async fn get_device(&self, mac: MacAddress) -> Result<Option<DeviceEntry>, AdminError> {

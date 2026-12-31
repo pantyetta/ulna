@@ -37,8 +37,14 @@ pub struct UserChange {
 
 /// Lists are in the order of the names, and begin after the given one.
 impl Database {
-    pub async fn list_users(&self, after: &str, limit: i64) -> Result<Vec<UserEntry>, AdminError> {
-        self.admin(self.postgresql.list_users(after, limit)).await
+    pub async fn list_users(
+        &self,
+        search: &str,
+        after: &str,
+        limit: i64,
+    ) -> Result<Vec<UserEntry>, AdminError> {
+        self.admin(self.postgresql.list_users(search, after, limit))
+            .await
     }
 
     pub async fn get_user(&self, name: &str) -> Result<Option<UserEntry>, AdminError> {

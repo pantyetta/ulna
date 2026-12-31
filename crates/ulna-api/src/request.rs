@@ -61,12 +61,16 @@ impl<S: Send + Sync> FromRequestParts<S> for Key {
 #[serde(deny_unknown_fields)]
 struct RawPage {
     #[serde(default)]
+    search: String,
+    #[serde(default)]
     after: String,
     limit: Option<i64>,
 }
 
 /// Which part of a list.
 pub struct Page {
+    /// Only entries with this in what identifies them. Empty: all.
+    pub search: String,
     pub after: String,
     pub limit: i64,
 }
@@ -77,13 +81,15 @@ impl<S: Send + Sync> FromRequestParts<S> for Page {
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
         let query = Query::<RawPage>::from_request_parts(parts, state).await;
         let page = query.ok().map(|Query(raw)| Self {
+            search: raw.search,
             after: raw.after,
             limit: raw.limit.unwrap_or(DEFAULT_LIMIT),
         });
-        page.filter(|p| (1..=MAX_LIMIT).contains(&p.limit) && !p.after.contains('\0'))
+        page.filter(|p| (1..=MAX_LIMIT).contains(&p.limit))
+            .filter(|p| !p.after.contains('\0') && !p.search.contains('\0'))
             .ok_or_else(|| {
                 ApiError::InvalidRequest(format!(
-                    "the query may have `after`, and `limit` from 1 to {MAX_LIMIT}"
+                    "the query may have `search`, `after`, and `limit` from 1 to {MAX_LIMIT}"
                 ))
             })
     }

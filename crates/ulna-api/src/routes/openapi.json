@@ -21,6 +21,14 @@
         "summary": "List users, in the order of name",
         "parameters": [
           {
+            "name": "search",
+            "in": "query",
+            "description": "Only entries with this text in the name. Case does not matter.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "after",
             "in": "query",
             "description": "The `next` of the part before.",
@@ -238,6 +246,14 @@
         "summary": "List devices, in the order of mac",
         "parameters": [
           {
+            "name": "search",
+            "in": "query",
+            "description": "Only entries with this text in the MAC address, in any notation. Case does not matter.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "after",
             "in": "query",
             "description": "The `next` of the part before.",
@@ -410,6 +426,14 @@
         "operationId": "list_clients",
         "summary": "List clients, in the order of name",
         "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Only entries with this text in the name or the address. Case does not matter.",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "after",
             "in": "query",
@@ -633,6 +657,14 @@
         "operationId": "list_radsec_clients",
         "summary": "List RadSec clients, in the order of name",
         "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Only entries with this text in the name, the certificate name or the address. Case does not matter.",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "after",
             "in": "query",

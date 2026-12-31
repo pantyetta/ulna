@@ -17,10 +17,11 @@ pub struct RadSecClientChange {
 impl Database {
     pub async fn list_radsec_clients(
         &self,
+        search: &str,
         after: &str,
         limit: i64,
     ) -> Result<Vec<RadSecClientRow>, AdminError> {
-        self.admin(self.postgresql.list_radsec_clients(after, limit))
+        self.admin(self.postgresql.list_radsec_clients(search, after, limit))
             .await
     }
 

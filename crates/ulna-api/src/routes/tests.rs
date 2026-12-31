@@ -167,6 +167,7 @@ async fn bad_requests_never_reach_the_database() {
         ("GET", "/v1/users?limit=0", "", invalid),
         ("GET", "/v1/users?limit=1001", "", invalid),
         ("GET", "/v1/users?offset=1", "", invalid),
+        ("GET", "/v1/users?search=a%00", "", invalid),
         ("GET", "/v1/devices/printer", "", value),
         ("GET", "/v1/sessions?mac=printer", "", value),
         ("GET", "/v1/sessions?active=maybe", "", invalid),
