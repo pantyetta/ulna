@@ -136,12 +136,12 @@ pub(super) async fn accept(shared: Arc<Shared>, address: SocketAddr, listener: T
         let Some(open) = Open::new(&shared, max) else {
             shared.metrics.radsec_handshake("full");
             if shared.may_log() {
-                tracing::warn!(%peer, max, "too many RadSec connections, refusing another");
+                tracing::warn!(peer = %peer.ip(), max, "too many RadSec connections, refusing another");
             }
             continue;
         };
         if let Err(error) = prepare(&stream) {
-            tracing::debug!(%peer, %error, "cannot set the options of a connection");
+            tracing::debug!(peer = %peer.ip(), %error, "cannot set the options of a connection");
         }
         let task = connection::run(Arc::clone(&shared), stream, peer, handshake);
         shared.pipeline.tasks.spawn(async move {

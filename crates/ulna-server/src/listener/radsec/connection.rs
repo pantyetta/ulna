@@ -149,14 +149,14 @@ pub(super) async fn run(
         Err(reason) => {
             shared.metrics.radsec_handshake("refused");
             let names = identity.names.join(" ");
-            tracing::warn!(%peer, names, %reason, "RadSec client refused");
+            tracing::warn!(peer = %peer.ip(), names, %reason, "RadSec client refused");
             close(stream).await;
             return;
         }
     };
     shared.metrics.radsec_handshake("accepted");
     let client = access.client.name.clone();
-    tracing::info!(%peer, client, "RadSec client connected");
+    tracing::info!(client, "RadSec client connected");
 
     let (reader, writer) = tokio::io::split(stream);
     let (queue, replies) = unbounded_channel();
@@ -167,9 +167,9 @@ pub(super) async fn run(
     );
     match reason {
         Closed::ByClient | Closed::Stopping => {
-            tracing::info!(%peer, client, %reason, "RadSec connection closed");
+            tracing::info!(client, %reason, "RadSec connection closed");
         }
-        _ => tracing::warn!(%peer, client, %reason, "RadSec connection closed"),
+        _ => tracing::warn!(client, %reason, "RadSec connection closed"),
     }
 }
 
@@ -192,9 +192,9 @@ async fn shake_hands(
     // Load balancers do that to see whether somebody listens.
     let is_probe = problem.kind() == io::ErrorKind::UnexpectedEof;
     if !is_probe && shared.may_log() {
-        tracing::warn!(%peer, %problem, "RadSec handshake failed");
+        tracing::warn!(peer = %peer.ip(), %problem, "RadSec handshake failed");
     } else {
-        tracing::debug!(%peer, %problem, "RadSec handshake failed");
+        tracing::debug!(peer = %peer.ip(), %problem, "RadSec handshake failed");
     }
     None
 }

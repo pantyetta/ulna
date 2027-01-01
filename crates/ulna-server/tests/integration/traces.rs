@@ -131,12 +131,13 @@ async fn one_authentication_is_one_trace() {
             .flat_map(|s| &s.attributes)
             .filter(|a| a.key == "radius.auth.result");
         assert_eq!(results.count(), 1);
-        for name in ["radius.auth.duration_ms", "network.peer.port"] {
-            let mut attributes = trace.iter().flat_map(|s| &s.attributes);
-            let attribute = attributes.find(|a| a.key == name).unwrap();
-            let value = attribute.value.as_ref().unwrap().value.as_ref();
-            assert!(matches!(value, Some(Value::IntValue(_))), "{attribute:?}");
-        }
+        let mut attributes = trace.iter().flat_map(|s| &s.attributes);
+        let attribute = (attributes.clone())
+            .find(|a| a.key == "radius.auth.duration_ms")
+            .unwrap();
+        let value = attribute.value.as_ref().unwrap().value.as_ref();
+        assert!(matches!(value, Some(Value::IntValue(_))), "{attribute:?}");
+        assert!(attributes.all(|a| !a.key.starts_with("network.peer.")));
     }
 }
 

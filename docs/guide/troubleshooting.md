@@ -13,13 +13,20 @@
 
 ```toml
 [telemetry]
-log_filter = "info,ulna_server=debug"   # 捨てたパケットも出す
+log_filter = "info,ulna_server=debug"   # 捨てたパケットを省かずに出す
 include_user_name = true                # ユーザー名も出す。終わったら戻す
 ```
 
 ## 返事が来ない
 
-ulnaは、信用できない相手や、判断できないときには**黙る**。捨てた理由は、`debug` のログとメトリクス `radius.server.discards` に出る。
+ulnaは、信用できない相手や、判断できないときには**黙る**。捨てた理由は、ログの警告とメトリクス `radius.server.discards` に出る。
+
+```
+WARN discarded a packet from an unknown client peer=192.0.2.10 reason="unknown_client" omitted=0
+WARN discarded a packet client="switch-1" reason="invalid_message_authenticator" omitted=12
+```
+
+同じ警告は5分に1回だけ。`omitted` は、前の警告から省いた数。全部見るには `debug` にする。
 
 | `reason` | 原因と直し方 |
 |---|---|
