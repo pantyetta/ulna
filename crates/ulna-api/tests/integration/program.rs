@@ -82,3 +82,16 @@ pub fn piped(command: &mut Command, input: &str) -> String {
     let out = child.wait_with_output().unwrap();
     String::from_utf8([out.stdout, out.stderr].concat()).unwrap()
 }
+
+/// Runs `radclient -x`. Rarely it ends at once without a word about the reply,
+/// as if all was well; only then it is run again.
+pub fn radclient(arguments: &[&str], input: &str) -> String {
+    let mut output = String::new();
+    for _ in 0..3 {
+        output = piped(Command::new("radclient").arg("-x").args(arguments), input);
+        if output.contains("Received ") || output.contains("No reply") {
+            break;
+        }
+    }
+    output
+}
