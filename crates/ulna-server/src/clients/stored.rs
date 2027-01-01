@@ -12,6 +12,7 @@ use std::{
 use tokio::sync::Notify;
 use ulna_auth::StoreError;
 use ulna_database::{ClientRow, Database, Keys, RadSecClientRow};
+use ulna_telemetry::metrics::Metrics;
 
 use super::{Client, ClientTable, RadSecClient, parse_network};
 use crate::{
@@ -71,12 +72,15 @@ impl StoredClients {
 
     /// Checks for as long as the server runs. On any error the clients in
     /// memory stay in use.
-    pub async fn watch(&self, config: SharedConfig) {
+    pub async fn watch(&self, config: SharedConfig, metrics: Metrics) {
         let mut seen = None;
         let mut failing = false;
         loop {
             match self.refresh(&config.load(), &mut seen).await {
-                Ok(()) => failing = false,
+                Ok(()) => {
+                    failing = false;
+                    metrics.clients_checked(seen.as_ref().map(|_| self.table().len()));
+                }
                 Err(error) if !failing => {
                     failing = true;
                     tracing::error!(%error, "cannot read the clients in the database, keeping those known");

@@ -44,7 +44,7 @@ impl Pipeline {
             tracing::error!(%error, client, "cannot store a report, not answering");
             return Err(Discard::AccountingFailed);
         }
-        self.metrics.accounting_record(client, record.status());
+        self.metrics.accounting_record(record.status());
         let reply = reply::accounting(&packet, secret).map_err(|_| Discard::ReplyTooLong)?;
         let code = ulna_proto::Code::ACCOUNTING_RESPONSE;
         self.reply(request, ticket, code, reply, "accounting").await

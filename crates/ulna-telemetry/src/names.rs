@@ -5,7 +5,6 @@
 
 pub mod metric {
     pub const SERVER_REQUESTS: &str = "radius.server.requests";
-    pub const SERVER_RESPONSES: &str = "radius.server.responses";
     pub const SERVER_REQUEST_DURATION: &str = "radius.server.request.duration";
     pub const SERVER_DISCARDS: &str = "radius.server.discards";
     pub const SERVER_DUPLICATES: &str = "radius.server.duplicates";
@@ -13,11 +12,14 @@ pub mod metric {
     pub const SERVER_INFLIGHT: &str = "radius.server.inflight";
     pub const AUTH_DURATION: &str = "radius.auth.duration";
     pub const AUTH_RESULTS: &str = "radius.auth.results";
+    pub const AUTH_REASONS: &str = "radius.auth.reasons";
     /// What takes time within an authentication, besides the database.
     pub const STEP_DURATION: &str = "radius.step.duration";
     pub const ACCOUNTING_RECORDS: &str = "radius.accounting.records";
     pub const ACCOUNTING_READY: &str = "radius.accounting.ready";
     pub const ACCOUNTING_SESSIONS: &str = "radius.accounting.sessions";
+    pub const CLIENTS_COUNT: &str = "radius.clients.count";
+    pub const CLIENTS_CHECKED: &str = "radius.clients.checked";
     pub const CERTIFICATE_EXPIRY: &str = "radius.certificate.expiry";
     pub const RADSEC_CONNECTIONS: &str = "radius.radsec.connections";
     pub const RADSEC_HANDSHAKES: &str = "radius.radsec.handshakes";

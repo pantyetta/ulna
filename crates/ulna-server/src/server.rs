@@ -91,8 +91,9 @@ async fn serve(path: PathBuf, config: Arc<Config>) -> Result<(), Box<dyn Error>>
         async move { health.watch(current, metrics).await }
     });
     tokio::spawn({
-        let (stored, current) = (Arc::clone(&stored), Arc::clone(&current));
-        async move { stored.watch(current).await }
+        let (stored, current, metrics) =
+            (Arc::clone(&stored), Arc::clone(&current), metrics.clone());
+        async move { stored.watch(current, metrics).await }
     });
     tokio::spawn(retention::watch(Arc::clone(&current)));
     tokio::spawn(open_sessions::watch(Arc::clone(&current), metrics.clone()));

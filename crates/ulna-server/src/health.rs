@@ -11,7 +11,7 @@ use std::{
 };
 
 use tokio::sync::Notify;
-use ulna_telemetry::metrics::Metrics;
+use ulna_telemetry::metrics::{DatabasePool, Metrics};
 
 pub use self::http::HealthListener;
 use crate::{
@@ -92,10 +92,8 @@ impl Health {
             }
             self.working.store(working, Ordering::Relaxed);
             metrics.ready(self.is_ready());
-            if let Some(result) = &accounting {
-                metrics.accounting_ready(result.is_ok());
-            }
             let recording = accounting.as_ref().map(Result::is_ok);
+            metrics.accounting_ready(recording);
             if accounting_before != recording {
                 match accounting {
                     Some(Err(error)) => {
@@ -122,12 +120,18 @@ fn report_connections(config: &Config, metrics: &Metrics) {
         ("authentication", config.directory.database.as_ref()),
         ("accounting", accounting),
     ];
-    for (pool, database) in pools {
-        if let Some(database) = database {
-            let now = database.connections();
-            metrics.database_connections(pool, now.used.into(), now.idle.into(), now.max.into());
-        }
-    }
+    let pools: Vec<_> = (pools.into_iter())
+        .filter_map(|(name, database)| {
+            let now = database?.connections();
+            Some(DatabasePool {
+                name,
+                used: now.used,
+                idle: now.idle,
+                max: now.max,
+            })
+        })
+        .collect();
+    metrics.database_connections(&pools);
 }
 
 async fn check(config: &Config) -> Result<(), ulna_auth::StoreError> {

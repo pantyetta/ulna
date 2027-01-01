@@ -66,10 +66,10 @@
           "uid": "metrics"
         },
         "query": {
-          "query": "label_values(radius_auth_results_total, method)",
+          "query": "label_values(radius_auth_reasons_total, method)",
           "refId": "method"
         },
-        "definition": "label_values(radius_auth_results_total, method)",
+        "definition": "label_values(radius_auth_reasons_total, method)",
         "multi": true,
         "includeAll": true,
         "allValue": ".*",
@@ -142,7 +142,7 @@
         "type": "prometheus",
         "uid": "metrics"
       },
-      "description": "In the time range.",
+      "description": "In the time range. Of all methods.",
       "targets": [
         {
           "refId": "A",
@@ -150,7 +150,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum(increase_pure(radius_auth_results_total{result=\"accept\", client=~\"$client\", method=~\"$method\"}[$__range])) or vector(0)",
+          "expr": "sum(increase_pure(radius_auth_results_total{result=\"accept\", client=~\"$client\"}[$__range])) or vector(0)",
           "legendFormat": "__auto",
           "instant": true
         }
@@ -190,7 +190,7 @@
         "type": "prometheus",
         "uid": "metrics"
       },
-      "description": "In the time range.",
+      "description": "In the time range. Of all methods.",
       "targets": [
         {
           "refId": "A",
@@ -198,7 +198,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum(increase_pure(radius_auth_results_total{result=\"reject\", client=~\"$client\", method=~\"$method\"}[$__range])) or vector(0)",
+          "expr": "sum(increase_pure(radius_auth_results_total{result=\"reject\", client=~\"$client\"}[$__range])) or vector(0)",
           "legendFormat": "__auto",
           "instant": true
         }
@@ -238,7 +238,7 @@
         "type": "prometheus",
         "uid": "metrics"
       },
-      "description": "The device stopped answering: often it does not trust the server certificate.",
+      "description": "The device stopped answering: often it does not trust the server certificate. Of all methods.",
       "targets": [
         {
           "refId": "A",
@@ -246,7 +246,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum(increase_pure(radius_auth_results_total{result=\"abandoned\", client=~\"$client\", method=~\"$method\"}[$__range])) or vector(0)",
+          "expr": "sum(increase_pure(radius_auth_results_total{result=\"abandoned\", client=~\"$client\"}[$__range])) or vector(0)",
           "legendFormat": "__auto",
           "instant": true
         }
@@ -286,7 +286,7 @@
         "type": "prometheus",
         "uid": "metrics"
       },
-      "description": "Accepted, out of all.",
+      "description": "Accepted, out of all. Of all methods.",
       "targets": [
         {
           "refId": "A",
@@ -294,7 +294,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "100 * sum(increase_pure(radius_auth_results_total{result=\"accept\", client=~\"$client\", method=~\"$method\"}[$__range])) / sum(increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\", method=~\"$method\"}[$__range]))",
+          "expr": "100 * sum(increase_pure(radius_auth_results_total{result=\"accept\", client=~\"$client\"}[$__range])) / sum(increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\"}[$__range]))",
           "legendFormat": "__auto",
           "instant": true
         }
@@ -422,7 +422,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum(increase_pure(radius_auth_results_total{result=\"accept\", client=~\"$client\", method=~\"$method\"}[$__interval])) / ($__interval_ms / 60000)",
+          "expr": "sum(increase_pure(radius_auth_results_total{result=\"accept\", client=~\"$client\"}[$__interval])) / ($__interval_ms / 60000)",
           "legendFormat": "accepted",
           "range": true,
           "interval": "1m"
@@ -433,7 +433,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum(increase_pure(radius_auth_results_total{result=\"reject\", client=~\"$client\", method=~\"$method\"}[$__interval])) / ($__interval_ms / 60000)",
+          "expr": "sum(increase_pure(radius_auth_results_total{result=\"reject\", client=~\"$client\"}[$__interval])) / ($__interval_ms / 60000)",
           "legendFormat": "refused",
           "range": true,
           "interval": "1m"
@@ -444,7 +444,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum(increase_pure(radius_auth_results_total{result=\"abandoned\", client=~\"$client\", method=~\"$method\"}[$__interval])) / ($__interval_ms / 60000)",
+          "expr": "sum(increase_pure(radius_auth_results_total{result=\"abandoned\", client=~\"$client\"}[$__interval])) / ($__interval_ms / 60000)",
           "legendFormat": "abandoned",
           "range": true,
           "interval": "1m"
@@ -534,28 +534,29 @@
         "y": 5,
         "w": 12,
         "h": 8
-      }
+      },
+      "description": "Of all methods."
     },
     {
       "id": 8,
       "type": "timeseries",
       "title": "Refused or abandoned, by reason (per minute)",
       "datasource": {
-        "type": "prometheus",
-        "uid": "metrics"
+        "type": "victoriametrics-logs-datasource",
+        "uid": "logs"
       },
-      "description": "wrong_password and unknown_user: people. tls_failed and no_answer: certificates or devices. invalid_entry: the database.",
+      "description": "wrong_password and unknown_user: people. tls_failed and no_answer: certificates or devices. invalid_entry: the database. From the logs, so only for as long as they are kept.",
       "targets": [
         {
           "refId": "A",
           "datasource": {
-            "type": "prometheus",
-            "uid": "metrics"
+            "type": "victoriametrics-logs-datasource",
+            "uid": "logs"
           },
-          "expr": "sum by (reason) (increase_pure(radius_auth_results_total{result!=\"accept\", client=~\"$client\", method=~\"$method\"}[$__interval])) / ($__interval_ms / 60000)",
+          "expr": "service.name:ulna \"authentication\" | format if (result:\"\") \"abandoned\" as result | format if (reason:\"\") \"no_answer\" as reason | filter client:~`^(${client:regex})$` method:~`^(${method:regex})$` !result:accept | stats by (reason) count() logins",
           "legendFormat": "{{reason}}",
-          "range": true,
-          "interval": "1m"
+          "queryType": "statsRange",
+          "step": "1m"
         }
       ],
       "fieldConfig": {
@@ -740,7 +741,7 @@
         "type": "prometheus",
         "uid": "metrics"
       },
-      "description": "In the time range. One NAS much worse than the others: look at the NAS.",
+      "description": "In the time range. One NAS much worse than the others: look at the NAS. Of all methods.",
       "targets": [
         {
           "refId": "A",
@@ -748,7 +749,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum by (client) (increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\", method=~\"$method\"}[$__range])) > 0",
+          "expr": "sum by (client) (increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\"}[$__range])) > 0",
           "legendFormat": "__auto",
           "instant": true,
           "format": "table"
@@ -759,7 +760,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum by (client) (increase_pure(radius_auth_results_total{result=\"reject\", client=~\"$client\", method=~\"$method\"}[$__range]))",
+          "expr": "sum by (client) (increase_pure(radius_auth_results_total{result=\"reject\", client=~\"$client\"}[$__range]))",
           "legendFormat": "__auto",
           "instant": true,
           "format": "table"
@@ -770,7 +771,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum by (client) (increase_pure(radius_auth_results_total{result=\"abandoned\", client=~\"$client\", method=~\"$method\"}[$__range]))",
+          "expr": "sum by (client) (increase_pure(radius_auth_results_total{result=\"abandoned\", client=~\"$client\"}[$__range]))",
           "legendFormat": "__auto",
           "instant": true,
           "format": "table"
@@ -781,7 +782,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "100 * (sum by (client) (increase_pure(radius_auth_results_total{result=\"accept\", client=~\"$client\", method=~\"$method\"}[$__range])) or 0 * sum by (client) (increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\", method=~\"$method\"}[$__range]))) / (sum by (client) (increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\", method=~\"$method\"}[$__range])) > 0)",
+          "expr": "100 * (sum by (client) (increase_pure(radius_auth_results_total{result=\"accept\", client=~\"$client\"}[$__range])) or 0 * sum by (client) (increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\"}[$__range]))) / (sum by (client) (increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\"}[$__range])) > 0)",
           "legendFormat": "__auto",
           "instant": true,
           "format": "table"
@@ -955,7 +956,7 @@
         "type": "prometheus",
         "uid": "metrics"
       },
-      "description": "In the time range.",
+      "description": "In the time range. Of all NASes: the log below shows the methods of one.",
       "targets": [
         {
           "refId": "A",
@@ -963,7 +964,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum by (method) (increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\", method=~\"$method\"}[$__range])) > 0",
+          "expr": "sum by (method) (increase_pure(radius_auth_reasons_total{result!=\"\", method=~\"$method\"}[$__range])) > 0",
           "legendFormat": "__auto",
           "instant": true,
           "format": "table"
@@ -974,7 +975,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum by (method) (increase_pure(radius_auth_results_total{result=\"reject\", client=~\"$client\", method=~\"$method\"}[$__range]))",
+          "expr": "sum by (method) (increase_pure(radius_auth_reasons_total{result=\"reject\", method=~\"$method\"}[$__range]))",
           "legendFormat": "__auto",
           "instant": true,
           "format": "table"
@@ -985,7 +986,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum by (method) (increase_pure(radius_auth_results_total{result=\"abandoned\", client=~\"$client\", method=~\"$method\"}[$__range]))",
+          "expr": "sum by (method) (increase_pure(radius_auth_reasons_total{result=\"abandoned\", method=~\"$method\"}[$__range]))",
           "legendFormat": "__auto",
           "instant": true,
           "format": "table"
@@ -996,7 +997,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "100 * (sum by (method) (increase_pure(radius_auth_results_total{result=\"accept\", client=~\"$client\", method=~\"$method\"}[$__range])) or 0 * sum by (method) (increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\", method=~\"$method\"}[$__range]))) / (sum by (method) (increase_pure(radius_auth_results_total{result!=\"\", client=~\"$client\", method=~\"$method\"}[$__range])) > 0)",
+          "expr": "100 * (sum by (method) (increase_pure(radius_auth_reasons_total{result=\"accept\", method=~\"$method\"}[$__range])) or 0 * sum by (method) (increase_pure(radius_auth_reasons_total{result!=\"\", method=~\"$method\"}[$__range]))) / (sum by (method) (increase_pure(radius_auth_reasons_total{result!=\"\", method=~\"$method\"}[$__range])) > 0)",
           "legendFormat": "__auto",
           "instant": true,
           "format": "table"

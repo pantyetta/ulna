@@ -10,13 +10,17 @@ use opentelemetry_otlp::{
 use opentelemetry_sdk::{
     Resource,
     logs::SdkLoggerProvider,
-    metrics::SdkMeterProvider,
+    metrics::{Instrument, SdkMeterProvider, Stream},
     trace::{IdGenerator, RandomIdGenerator, SdkTracerProvider},
 };
 use tonic::transport::{ClientTlsConfig, Uri};
 
-use crate::Config;
+use crate::{Config, metrics::BY_CLIENT};
 
+/// For tens of thousands of clients with a few series each. Beyond the limit,
+/// the SDK adds up everything in one series without labels. Memory is only used
+/// for the series that exist.
+const MAX_SERIES_BY_CLIENT: usize = 100_000;
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(crate) struct Providers {
@@ -61,6 +65,7 @@ impl Providers {
             meter: SdkMeterProvider::builder()
                 .with_resource(resource.clone())
                 .with_periodic_exporter(metrics)
+                .with_view(room_for_clients)
                 .build(),
             logger: SdkLoggerProvider::builder()
                 .with_resource(resource)
@@ -68,6 +73,14 @@ impl Providers {
                 .build(),
         })
     }
+}
+
+/// The default limit is 2000 series.
+fn room_for_clients(instrument: &Instrument) -> Option<Stream> {
+    let limit = BY_CLIENT
+        .contains(&instrument.name())
+        .then_some(MAX_SERIES_BY_CLIENT)?;
+    Stream::builder().with_cardinality_limit(limit).build().ok()
 }
 
 /// Tells this process from others of the same service. Without it, their metrics

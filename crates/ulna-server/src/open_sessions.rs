@@ -1,6 +1,6 @@
 //! Counting the connections that last, for the metrics.
 
-use std::{collections::HashSet, time::Duration};
+use std::{collections::HashMap, time::Duration};
 
 use ulna_telemetry::metrics::Metrics;
 
@@ -10,24 +10,24 @@ const INTERVAL: Duration = Duration::from_secs(60);
 
 /// Works for as long as the server runs.
 pub async fn watch(config: SharedConfig, metrics: Metrics) {
-    let mut seen = HashSet::new();
+    let mut counts = HashMap::new();
     loop {
         let snapshot = config.load();
         if let Some(accounting) = &snapshot.accounting {
             // The health check reports what is wrong with the database.
-            if let Ok(counts) = accounting.database.open_sessions().await {
+            if let Ok(now) = accounting.database.open_sessions().await {
                 // A client whose last connection ended is no longer in there.
-                let mut ended = seen.clone();
-                for (client, count) in counts {
-                    metrics.accounting_sessions(&client, count);
-                    ended.remove(&client);
-                    seen.insert(client);
-                }
-                for client in &ended {
-                    metrics.accounting_sessions(client, 0);
-                }
+                counts.values_mut().for_each(|count| *count = 0);
+                counts.extend(now);
             }
+        } else {
+            counts.clear();
         }
+        metrics.accounting_sessions(
+            counts
+                .iter()
+                .map(|(client, count)| (client.as_str(), *count)),
+        );
         drop(snapshot);
         tokio::time::sleep(INTERVAL).await;
     }

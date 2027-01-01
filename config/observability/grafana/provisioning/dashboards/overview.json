@@ -849,7 +849,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sort_desc(sum by (reason) (increase_pure(radius_auth_results_total{result!=\"accept\"}[$__range])) > 0)",
+          "expr": "sort_desc(sum by (reason) (increase_pure(radius_auth_reasons_total{result!=\"accept\"}[$__range])) > 0)",
           "legendFormat": "{{reason}}",
           "instant": true
         }
@@ -901,6 +901,211 @@
         "y": 18,
         "w": 24,
         "h": 1
+      }
+    },
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "Failed configuration reloads",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "metrics"
+      },
+      "description": "In the time range. After one, the server goes on with the configuration before it. The log says why.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "metrics"
+          },
+          "expr": "sum(increase_pure(radius_config_reloads_total{result=\"failure\"}[$__range])) or vector(0)",
+          "legendFormat": "__auto",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "None",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "noValue": "None",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "NASes from the database checked",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "metrics"
+      },
+      "description": "How long ago. Normally seconds. If it grows, servers go on with an old list: new NASes get no answer. The log says why.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "metrics"
+          },
+          "expr": "time() - min(last_over_time(radius_clients_checked_seconds[1h]))",
+          "legendFormat": "__auto",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "Not used",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 180
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 19,
+        "w": 8,
+        "h": 4
+      }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "Metrics with series left out",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "metrics"
+      },
+      "description": "Normally none. Otherwise there are more NASes than the metrics have room for, and the numbers of some are missing.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "metrics"
+          },
+          "expr": "count(count by (__name__) (last_over_time({otel_metric_overflow=\"true\"}[5m]))) or vector(0)",
+          "legendFormat": "__auto",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "None",
+                  "color": "green",
+                  "index": 0
+                }
+              }
+            }
+          ],
+          "noValue": "None",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 19,
+        "w": 8,
+        "h": 4
       }
     },
     {
@@ -1066,7 +1271,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 23,
         "w": 8,
         "h": 7
       }
@@ -1169,7 +1374,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 19,
+        "y": 23,
         "w": 8,
         "h": 7
       }
@@ -1231,7 +1436,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 19,
+        "y": 23,
         "w": 8,
         "h": 7
       }
@@ -1395,7 +1600,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 30,
         "w": 24,
         "h": 9
       }

@@ -117,7 +117,7 @@ ulna-server    pipeline/authentication.rs、pipeline/accounting.rs
 
 ## 10. 計測
 
-`radius.accounting.records`(client、status)と `radius.accounting.ready`(書ける状態なら1)を加える。1パケットを1つの `radius.request` spanとし、DBの時間を子に出す。ユーザー名と `Acct-Session-Id`(MACアドレスを含む機種がある)は `include_user_name = true` のときだけ付ける。
+`radius.accounting.records`(status)と `radius.accounting.ready`(書ける状態なら1)を加える。1パケットを1つの `radius.request` spanとし、DBの時間を子に出す。ユーザー名と `Acct-Session-Id`(MACアドレスを含む機種がある)は `include_user_name = true` のときだけ付ける。
 
 ## 11. テスト
 
