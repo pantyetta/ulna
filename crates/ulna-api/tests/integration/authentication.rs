@@ -2,7 +2,6 @@
 
 use std::{
     fs,
-    process::Command,
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -11,17 +10,15 @@ use serde_json::json;
 
 use crate::{
     api::{Api, database},
-    program::{Program, piped, setting},
+    program::{self, Program, setting},
 };
 
 const NAS_SECRET: &str = "secret of the switch";
 
 /// Asks the RADIUS server as the switch that the API made.
 fn radclient(address: &str, kind: &str, attributes: &str) -> String {
-    let mut command = Command::new("radclient");
-    command.args(["-x", "-r", "1", "-t", "1", address, kind, NAS_SECRET]);
-    piped(
-        &mut command,
+    program::radclient(
+        &["-r", "1", "-t", "1", address, kind, NAS_SECRET],
         &format!("{attributes}\nMessage-Authenticator = 0x00\n"),
     )
 }

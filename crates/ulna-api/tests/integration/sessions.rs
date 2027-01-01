@@ -1,12 +1,12 @@
 //! `/v1/sessions`, with connections that the real RADIUS server recorded.
 
-use std::{fs, process::Command};
+use std::fs;
 
 use serde_json::{Value, json};
 
 use crate::{
     api::{Api, database},
-    program::{Program, piped, setting},
+    program::{Program, radclient, setting},
 };
 
 fn names(list: &Value) -> Vec<&str> {
@@ -35,14 +35,15 @@ fn connections_can_be_searched() {
     ulna.address();
     let accounting = ulna.address();
     let report = |kind: &str, id: u8, user: &str| {
-        let mut command = Command::new("radclient");
-        command.args(["-x", "-t", "3", &accounting, "acct", "0123456789abcdef"]);
         let attributes = format!(
             "Acct-Status-Type = {kind}\nAcct-Session-Id = {id}\nUser-Name = \"{user}\"\n\
              NAS-Identifier = api\nCalling-Station-Id = 02-00-5E-00-54-0{id}\n\
              Acct-Input-Octets = 5\n"
         );
-        let output = piped(&mut command, &attributes);
+        let output = radclient(
+            &["-t", "3", &accounting, "acct", "0123456789abcdef"],
+            &attributes,
+        );
         assert!(output.contains("Received Accounting-Response"), "{output}");
     };
     report("Start", 1, "山田");
