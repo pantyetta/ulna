@@ -2,7 +2,7 @@
 //! certificates itself; here only one date is read, from files of the operator.
 
 use rustls::pki_types::{CertificateDer, CertificateRevocationListDer, pem::PemObject};
-use ulna_telemetry::metrics::Metrics;
+use ulna_telemetry::metrics::CertificateExpiry;
 
 const INTEGER: u8 = 0x02;
 const UTC_TIME: u8 = 0x17;
@@ -30,12 +30,11 @@ impl Expiry {
         }
     }
 
-    pub fn report(&self, used_for: &'static str, metrics: &Metrics) {
-        for (file, at) in [("certificate", self.certificate), ("crl", self.crl)] {
-            if let Some(at) = at {
-                metrics.certificate_expiry(file, used_for, at);
-            }
-        }
+    pub fn of(self, used_for: &'static str) -> impl Iterator<Item = CertificateExpiry> {
+        let files = [("certificate", self.certificate), ("crl", self.crl)];
+        files
+            .into_iter()
+            .filter_map(move |(file, at)| at.map(|at| CertificateExpiry { file, used_for, at }))
     }
 }
 

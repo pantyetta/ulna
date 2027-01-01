@@ -1,12 +1,15 @@
 //! Metric instruments, so that callers need no OpenTelemetry dependency.
 //!
-//! `client` is always a configured name, never something a peer chose.
+//! `client` is always a configured name, never something a peer chose. There may
+//! be tens of thousands, so nothing else with many values goes with it. Logs
+//! tell why something happened at one client.
 
 mod http;
+mod observed;
 pub(crate) mod process;
 pub(crate) mod steps;
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use opentelemetry::{
     KeyValue, global,
@@ -14,6 +17,7 @@ use opentelemetry::{
 };
 
 pub use self::http::HttpMetrics;
+use self::observed::Observed;
 use crate::names::metric;
 
 /// Seconds. The SDK defaults are meant for milliseconds.
@@ -21,12 +25,20 @@ const DURATION_BOUNDARIES: [f64; 13] = [
     0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 5.0, 10.0,
 ];
 
+/// Those with the name of a client, which need room for all of them.
+pub(crate) const BY_CLIENT: [&str; 5] = [
+    metric::SERVER_REQUESTS,
+    metric::SERVER_DISCARDS,
+    metric::SERVER_DUPLICATES,
+    metric::AUTH_RESULTS,
+    metric::ACCOUNTING_SESSIONS,
+];
+
 /// Create after [`crate::init`]: instruments made earlier record nothing.
 #[derive(Debug, Clone)]
 pub struct Metrics {
     config_reloads: Counter<u64>,
     requests: Counter<u64>,
-    responses: Counter<u64>,
     discards: Counter<u64>,
     duplicates: Counter<u64>,
     inflight: UpDownCounter<i64>,
@@ -34,13 +46,16 @@ pub struct Metrics {
     request_duration: Histogram<f64>,
     auth_duration: Histogram<f64>,
     auth_results: Counter<u64>,
+    auth_reasons: Counter<u64>,
     eap_sessions: UpDownCounter<i64>,
     accounting_records: Counter<u64>,
-    accounting_ready: Gauge<u64>,
-    accounting_sessions: Gauge<i64>,
-    certificate_expiry: Gauge<i64>,
-    database_connections: Gauge<u64>,
-    database_connections_max: Gauge<u64>,
+    accounting_ready: Observed,
+    accounting_sessions: Observed,
+    certificate_expiry: Observed,
+    clients_count: Observed,
+    clients_checked: Observed,
+    database_connections: Observed,
+    database_connections_max: Observed,
     radsec_connections: UpDownCounter<i64>,
     radsec_handshakes: Counter<u64>,
 }
@@ -57,10 +72,6 @@ impl Metrics {
             requests: meter
                 .u64_counter(metric::SERVER_REQUESTS)
                 .with_description("Packets received from configured clients")
-                .build(),
-            responses: meter
-                .u64_counter(metric::SERVER_RESPONSES)
-                .with_description("Replies sent, not counting retransmissions")
                 .build(),
             discards: meter
                 .u64_counter(metric::SERVER_DISCARDS)
@@ -86,27 +97,48 @@ impl Metrics {
                 .u64_counter(metric::ACCOUNTING_RECORDS)
                 .with_description("Reports of clients about connections that were stored")
                 .build(),
-            accounting_ready: meter
-                .u64_gauge(metric::ACCOUNTING_READY)
-                .with_description("1 if the server can store reports, otherwise 0")
-                .build(),
-            accounting_sessions: meter
-                .i64_gauge(metric::ACCOUNTING_SESSIONS)
-                .with_description("Connections that last, as every server sees them")
-                .build(),
-            certificate_expiry: meter
-                .i64_gauge(metric::CERTIFICATE_EXPIRY)
-                .with_description("When a certificate or CRL in use ends, in seconds since 1970")
-                .with_unit("s")
-                .build(),
-            database_connections: meter
-                .u64_gauge(metric::DB_CONNECTIONS)
-                .with_description("Open connections to the database")
-                .build(),
-            database_connections_max: meter
-                .u64_gauge(metric::DB_CONNECTIONS_MAX)
-                .with_description("Most connections to the database at once")
-                .build(),
+            accounting_ready: Observed::new(
+                &meter,
+                metric::ACCOUNTING_READY,
+                "1 if the server can store reports, otherwise 0",
+                "",
+            ),
+            accounting_sessions: Observed::new(
+                &meter,
+                metric::ACCOUNTING_SESSIONS,
+                "Connections that last, as every server sees them",
+                "",
+            ),
+            certificate_expiry: Observed::new(
+                &meter,
+                metric::CERTIFICATE_EXPIRY,
+                "When a certificate or CRL in use ends, in seconds since 1970",
+                "s",
+            ),
+            clients_count: Observed::new(
+                &meter,
+                metric::CLIENTS_COUNT,
+                "Usable clients from the database",
+                "",
+            ),
+            clients_checked: Observed::new(
+                &meter,
+                metric::CLIENTS_CHECKED,
+                "When the clients were last known to be as in the database, in seconds since 1970",
+                "s",
+            ),
+            database_connections: Observed::new(
+                &meter,
+                metric::DB_CONNECTIONS,
+                "Open connections to the database",
+                "",
+            ),
+            database_connections_max: Observed::new(
+                &meter,
+                metric::DB_CONNECTIONS_MAX,
+                "Most connections to the database at once",
+                "",
+            ),
             radsec_connections: meter
                 .i64_up_down_counter(metric::RADSEC_CONNECTIONS)
                 .with_description("Open RadSec connections")
@@ -117,7 +149,11 @@ impl Metrics {
                 .build(),
             auth_results: meter
                 .u64_counter(metric::AUTH_RESULTS)
-                .with_description("Authentications that ended")
+                .with_description("Authentications that ended, by client")
+                .build(),
+            auth_reasons: meter
+                .u64_counter(metric::AUTH_REASONS)
+                .with_description("Authentications that ended, by method and reason")
                 .build(),
             auth_duration: meter
                 .f64_histogram(metric::AUTH_DURATION)
@@ -145,13 +181,11 @@ impl Metrics {
             .add(1, &[label("client", client), KeyValue::new("code", code)]);
     }
 
-    pub fn response(&self, client: &str, code: &'static str, method: &'static str, took: Duration) {
-        let code = KeyValue::new("code", code);
-        let method = KeyValue::new("method", method);
-        self.request_duration
-            .record(took.as_secs_f64(), &[code.clone(), method.clone()]);
-        self.responses
-            .add(1, &[label("client", client), code, method]);
+    pub fn response(&self, code: &'static str, method: &'static str, took: Duration) {
+        self.request_duration.record(
+            took.as_secs_f64(),
+            &[KeyValue::new("code", code), KeyValue::new("method", method)],
+        );
     }
 
     pub fn authentication(
@@ -162,16 +196,20 @@ impl Metrics {
         reason: &'static str,
         took: Duration,
     ) {
-        // Not on the duration: a histogram is many series for each value.
+        // Apart, because together they would be one series for each combination.
         self.auth_results.add(
             1,
+            &[label("client", client), KeyValue::new("result", result)],
+        );
+        self.auth_reasons.add(
+            1,
             &[
-                label("client", client),
                 KeyValue::new("method", method),
                 KeyValue::new("result", result),
                 KeyValue::new("reason", reason),
             ],
         );
+        // Without the reason: a histogram is many series for each value.
         self.auth_duration.record(
             took.as_secs_f64(),
             &[
@@ -199,40 +237,55 @@ impl Metrics {
         self.eap_sessions.add(change, &[]);
     }
 
-    pub fn accounting_record(&self, client: &str, status: &'static str) {
-        self.accounting_records.add(
-            1,
-            &[label("client", client), KeyValue::new("status", status)],
-        );
+    pub fn accounting_record(&self, status: &'static str) {
+        self.accounting_records
+            .add(1, &[KeyValue::new("status", status)]);
     }
 
-    pub fn accounting_ready(&self, ready: bool) {
-        self.accounting_ready.record(ready.into(), &[]);
+    /// `None` if accounting is not configured.
+    pub fn accounting_ready(&self, ready: Option<bool>) {
+        self.accounting_ready
+            .replace(ready.map(|ready| (ready.into(), Vec::new())));
     }
 
-    pub fn accounting_sessions(&self, client: &str, count: i64) {
+    /// Of all clients.
+    pub fn accounting_sessions<'a>(&self, counts: impl IntoIterator<Item = (&'a str, i64)>) {
+        let counts = counts.into_iter();
         self.accounting_sessions
-            .record(count, &[label("client", client)]);
+            .replace(counts.map(|(client, count)| (count, vec![label("client", client)])));
     }
 
-    /// `file` is what kind of file it is, `used_for` which part of the server
-    /// needs it, and `at` seconds since 1970.
-    pub fn certificate_expiry(&self, file: &'static str, used_for: &'static str, at: i64) {
-        self.certificate_expiry.record(
-            at,
-            &[KeyValue::new("file", file), KeyValue::new("use", used_for)],
-        );
+    /// All there are. `None` if none come from a database.
+    pub fn clients_checked(&self, count: Option<usize>) {
+        let count = count.map(|count| i64::try_from(count).unwrap_or(i64::MAX));
+        let now = (SystemTime::now().duration_since(SystemTime::UNIX_EPOCH))
+            .map_or(0, |since| since.as_secs().cast_signed());
+        self.clients_count.replace(count.map(|n| (n, Vec::new())));
+        self.clients_checked
+            .replace(count.map(|_| (now, Vec::new())));
     }
 
-    /// `pool` is what the connections are for.
-    pub fn database_connections(&self, pool: &'static str, used: u64, idle: u64, max: u64) {
-        let pool = KeyValue::new("db.client.connection.pool.name", pool);
-        for (state, count) in [("used", used), ("idle", idle)] {
-            let state = KeyValue::new("db.client.connection.state", state);
-            self.database_connections
-                .record(count, &[pool.clone(), state]);
-        }
-        self.database_connections_max.record(max, &[pool]);
+    /// Of all files in use.
+    pub fn certificate_expiries(&self, expiries: impl IntoIterator<Item = CertificateExpiry>) {
+        self.certificate_expiry
+            .replace(expiries.into_iter().map(|expiry| {
+                let file = KeyValue::new("file", expiry.file);
+                (expiry.at, vec![file, KeyValue::new("use", expiry.used_for)])
+            }));
+    }
+
+    /// Of all pools.
+    pub fn database_connections(&self, pools: &[DatabasePool]) {
+        let name = |pool: &DatabasePool| KeyValue::new("db.client.connection.pool.name", pool.name);
+        self.database_connections
+            .replace(pools.iter().flat_map(|pool| {
+                [("used", pool.used), ("idle", pool.idle)].map(|(state, count)| {
+                    let state = KeyValue::new("db.client.connection.state", state);
+                    (count.into(), vec![name(pool), state])
+                })
+            }));
+        self.database_connections_max
+            .replace(pools.iter().map(|pool| (pool.max.into(), vec![name(pool)])));
     }
 
     pub fn radsec_connections(&self, change: i64) {
@@ -251,6 +304,23 @@ impl Metrics {
     pub fn inflight(&self, change: i64) {
         self.inflight.add(change, &[]);
     }
+}
+
+pub struct CertificateExpiry {
+    /// What kind of file it is.
+    pub file: &'static str,
+    /// Which part of the server needs it.
+    pub used_for: &'static str,
+    /// In seconds since 1970.
+    pub at: i64,
+}
+
+pub struct DatabasePool {
+    /// What the connections are for.
+    pub name: &'static str,
+    pub used: u32,
+    pub idle: u32,
+    pub max: u32,
 }
 
 fn label(key: &'static str, value: &str) -> KeyValue {

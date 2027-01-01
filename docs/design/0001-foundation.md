@@ -44,7 +44,7 @@
 トレース、メトリクス、ログをOTLPで送る。標準エラー出力へのログも常に使える。
 
 ### 原則
-1. **認証を止めない。** 送信は非同期・上限付きキュー。送信先が落ちたら捨て、捨てた件数を数える。
+1. **認証を止めない。** 送信は非同期・上限付きキュー。送信先が落ちたら捨てる。捨てたことは標準エラー出力に出る。
 2. **秘密情報を出さない。** §4の型で防ぐ。
 3. **個人情報は標準で出さない。** ユーザー名とMACアドレスは設定で明示したときだけ出す。
 4. **メトリクスのラベルは種類が有限なものだけ。** ユーザー名、MAC、セッションIDは入れない。
@@ -64,10 +64,10 @@ EAPは1回の認証が複数パケットになる。最初のパケットのspan
 | 名前 | 種類 | ラベル |
 |---|---|---|
 | `radius.server.requests` | Counter | client, code |
-| `radius.server.responses` | Counter | client, code, method |
 | `radius.server.request.duration` | Histogram | code, method |
 | `radius.auth.duration` | Histogram | method, result |
-| `radius.auth.results` | Counter | client, method, result, reason |
+| `radius.auth.results` | Counter | client, result |
+| `radius.auth.reasons` | Counter | method, result, reason |
 | `radius.step.duration` | Histogram | step(`tls.handshake`。`ulna-admin` では `password.wait`、`password.verify`) |
 | `radius.server.discards` | Counter | client, reason |
 | `radius.server.duplicates` | Counter | client, action |
@@ -75,7 +75,13 @@ EAPは1回の認証が複数パケットになる。最初のパケットのspan
 | `radius.eap.sessions` | UpDownCounter | - |
 | `radius.config.reloads` | Counter | result |
 | `radius.certificate.expiry` | Gauge(1970年からの秒) | file(`certificate`、`crl`)、use(`eap`、`radsec`) |
+| `radius.server.ready`、`radius.accounting.ready` | Gauge(1か0) | - |
+| `radius.accounting.records` | Counter | status |
 | `radius.accounting.sessions` | Gauge | client |
+| `radius.clients.count` | Gauge | - |
+| `radius.clients.checked` | Gauge(1970年からの秒) | - |
+| `radius.radsec.connections` | UpDownCounter | - |
+| `radius.radsec.handshakes` | Counter | result |
 | `db.client.operation.duration` | Histogram | db.operation.name, db.collection.name |
 | `db.client.connection.count`、`.max` | Gauge | pool.name、state |
 | `process.cpu.time`、`process.memory.usage`、`process.uptime`、`system.cpu.logical.count` | - | - |
@@ -83,7 +89,10 @@ EAPは1回の認証が複数パケットになる。最初のパケットのspan
 `ulna-api` のものは [0015](0015-api.md) §5。`db.*`、`process.*`、`system.*` はOpenTelemetryの標準の名前で、`ulna-api` も送る(接続の数を除く)。
 
 - DB、パスワード、TLSの時間は、**spanから自動で作る**(`metrics/steps.rs`)。測られる側のコードはメトリクスを知らない。サンプリングで残さないトレースも数える。
-- `client` と `reason` は `radius.auth.duration` に付けない。ヒストグラムは1つの値ごとに十数本の系列になるため、数だけの `radius.auth.results` に分ける。
+- **`client` はほかの種類の多いラベルと掛け合わせない。** NASは数万台になり得るので、方式や理由の分だけ系列が増えてしまう。「どのNASが」は `radius.auth.results`、「全体でなぜ」は `radius.auth.reasons` で見る。「あるNASでなぜ」はログで数える。`radius.server.discards` だけは両方付ける。正常なNASにはほとんど出ず、ログは省くことがあるため。
+- OpenTelemetryのSDKは、1つのメトリクスに2000系列までしか持たず、あふれた分をラベルのない1本にまとめる。`client` の付くものは10万まで広げる。あふれたらOverviewに出る。
+- 今の状態を表すもの(期限、`ready`、接続の数など)は、**設定から消えたら送らない**。ふつうのGaugeは最後の値を送り続け、使っていないCRLの期限切れを知らせてしまう。
+- `client` と `reason` は `radius.auth.duration` に付けない。ヒストグラムは1つの値ごとに十数本の系列になる。
 - 期限は、証明書の並びとCRLのうち最も早いもの。信頼するCAの期限は、TLSの実装が確かめないので出さない。日付1つを読むだけなので、X.509のライブラリは足さない。
 - 接続中の数は、1分ごとにDBで数える。全サーバーが同じ値を出すので、足さずに `max` で見る。
 

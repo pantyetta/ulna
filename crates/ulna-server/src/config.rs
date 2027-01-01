@@ -196,11 +196,11 @@ impl Config {
     pub fn report_expiry(&self, metrics: &Metrics) {
         let eap = self.eap.as_ref().map(|e| e.expiry);
         let radsec = self.radsec.as_ref().map(|r| r.expiry);
-        for (used_for, expiry) in [("eap", eap), ("radsec", radsec)] {
-            if let Some(expiry) = expiry {
-                expiry.report(used_for, metrics);
-            }
-        }
+        let expiries = [("eap", eap), ("radsec", radsec)];
+        metrics.certificate_expiries(
+            (expiries.into_iter())
+                .flat_map(|(used_for, expiry)| expiry.into_iter().flat_map(|e| e.of(used_for))),
+        );
     }
 
     /// Settings that are valid but probably not what was meant.

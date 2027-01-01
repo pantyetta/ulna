@@ -220,7 +220,7 @@ impl Pipeline {
             )
             .inspect_err(|reason| self.note_discard(client, *reason))?;
         let took = request.received.elapsed();
-        (self.metrics).response(&client.name, code_name(code), "status_server", took);
+        (self.metrics).response(code_name(code), "status_server", took);
         Ok(reply.into())
     }
 
@@ -281,7 +281,7 @@ impl Pipeline {
         let code = code_name(Code::PROTOCOL_ERROR);
         Span::current().record("radius.response.code", code);
         let took = request.received.elapsed();
-        (self.metrics).response(&request.client.name, code, "none", took);
+        self.metrics.response(code, "none", took);
         self.send_later(request, reply.into());
         Ok(())
     }
@@ -366,12 +366,7 @@ impl Pipeline {
         })?;
         let code = code_name(code);
         Span::current().record("radius.response.code", code);
-        self.metrics.response(
-            &request.client.name,
-            code,
-            method,
-            request.received.elapsed(),
-        );
+        (self.metrics).response(code, method, request.received.elapsed());
         Ok(())
     }
 

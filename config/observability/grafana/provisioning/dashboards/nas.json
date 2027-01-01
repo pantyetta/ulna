@@ -1041,7 +1041,7 @@
         "type": "prometheus",
         "uid": "metrics"
       },
-      "description": "Start and Stop of connections, and reports in between.",
+      "description": "Start and Stop of connections, and reports in between. Of all NASes.",
       "targets": [
         {
           "refId": "A",
@@ -1049,7 +1049,7 @@
             "type": "prometheus",
             "uid": "metrics"
           },
-          "expr": "sum by (status) (increase_pure(radius_accounting_records_total{client=~\"$client\"}[$__interval])) / ($__interval_ms / 60000)",
+          "expr": "sum by (status) (increase_pure(radius_accounting_records_total[$__interval])) / ($__interval_ms / 60000)",
           "legendFormat": "{{status}}",
           "range": true,
           "interval": "1m"
