@@ -51,7 +51,7 @@ Overviewの数字を押すと、くわしいダッシュボードに移る。各
 
 - **通信をTLSにする。** Vectorの `grpc` に `tls` を設定し、ulnaの側は `otlp_endpoint = "https://..."` にする。
 - **見られる人を絞る。** VictoriaMetricsの仲間は、そのままではパスワードなしで誰でも読める。外に出さず、vmauthなどを前に置く。
-- **残す期間を決める。** `-retentionPeriod`。ulna-adminのログには、管理者の名前とIPアドレス、操作した相手のユーザー名が入る。ulnaのログにユーザー名が入るのは、`include_user_name = true` のときだけ。
+- **残す期間を決める。** `-retentionPeriod`。ulna-adminのログには、管理者の名前とIPアドレス、操作した相手のユーザー名が入る。ulnaのログにユーザー名が入るのは、`include_user_name = true` のときだけ。登録のない送信元のIPアドレスは、いつも入る。標準エラー出力をjournaldが受けるなら、その期間は `MaxRetentionSec=` で決める。
 - **Grafanaのログインを使う。** デモは、このPCからしか届かないので、ログインなしで全員を管理者にしている(`GF_AUTH_ANONYMOUS_*`)。本番ではこの設定を外す。付けたままだと、届く人は誰でも3つのDBを読める。
 - **Grafanaのプラグインを入れておく。** VictoriaLogs用の `victoriametrics-logs-datasource` を、デモでは起動のたびにインターネットから取る。外に出られないところでは、プラグインを入れたイメージを作っておく。
 - メトリクスを送る間隔は、デモでは10秒、何も指定しなければ60秒。60秒のままなら、データソース「Metrics」の `timeInterval` も `60s` にする。

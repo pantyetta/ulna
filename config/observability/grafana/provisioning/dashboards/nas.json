@@ -896,6 +896,131 @@
       }
     },
     {
+      "id": 17,
+      "type": "table",
+      "title": "Discarded requests",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "logs"
+      },
+      "description": "Why, and from whom: the name of a NAS, or the address of a sender that is not registered. The same one appears once in 5 minutes; Left out counts what was not logged since the line before.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "logs"
+          },
+          "expr": "service.name:ulna _msg:in(\"discarded a packet\",\"discarded a packet from an unknown client\") | filter client:~`^(${client:regex})$` or peer:* | fields _time, _msg, client, peer, reason, omitted, trace_id",
+          "queryType": "instant",
+          "maxLines": 200
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": false
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "id": true,
+              "labels": true,
+              "streams": true,
+              "streamId": true,
+              "detected_level": true,
+              "Trace": true,
+              "Line": true
+            },
+            "indexByName": {
+              "Time": 0,
+              "client": 1,
+              "peer": 2,
+              "reason": 3,
+              "omitted": 4,
+              "trace_id": 5
+            },
+            "renameByName": {
+              "client": "NAS",
+              "peer": "Unknown address",
+              "reason": "Reason",
+              "omitted": "Left out",
+              "trace_id": "Trace ID"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": ""
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Time"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NAS"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Trace ID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Where the time went",
+                    "url": "",
+                    "internal": {
+                      "datasourceUid": "traces",
+                      "datasourceName": "Traces",
+                      "query": {
+                        "query": "${__value.raw}"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
       "id": 13,
       "type": "row",
       "title": "Accounting and RadSec",
@@ -903,7 +1028,7 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 40,
         "w": 24,
         "h": 1
       }
@@ -1041,7 +1166,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 41,
         "w": 8,
         "h": 8
       }
@@ -1117,7 +1242,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 33,
+        "y": 41,
         "w": 8,
         "h": 8
       }
@@ -1240,7 +1365,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 33,
+        "y": 41,
         "w": 8,
         "h": 8
       }

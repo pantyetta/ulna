@@ -37,6 +37,20 @@ impl Discard {
         )
     }
 
+    /// Whether to warn about it. The others are normal, or were logged where
+    /// they happened.
+    pub const fn is_news(self) -> bool {
+        !matches!(
+            self,
+            Self::Superseded
+                | Self::NotReady
+                | Self::SendFailed
+                | Self::UserStoreFailed
+                | Self::AccountingFailed
+                | Self::InternalError
+        )
+    }
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::UnknownClient => "unknown_client",

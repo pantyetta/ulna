@@ -211,7 +211,29 @@ fn status_server_can_be_turned_off() {
 fn ignores_unknown_clients() {
     let mut s = start("address = \"127.0.0.9\"");
     client(s.address).send(&signed(1, &[])).unwrap();
-    s.server.wait_for("reason=\"unknown_client\"");
+    let line = s.server.wait_for("reason=\"unknown_client\"");
+    assert!(
+        line.contains(" WARN ") && line.contains("peer=127.0.0.1 "),
+        "{line}"
+    );
+}
+
+#[test]
+fn warns_once_about_a_client_by_its_name_only() {
+    let s = start("address = \"127.0.0.1\"");
+    let mut forged = signed(1, &[(AttributeType::USER_NAME, b"nemo")]);
+    *forged.last_mut().unwrap() ^= 1;
+    assert_ignored(s.address, &[forged.clone(), forged]);
+    s.server.signal("-TERM");
+    let lines: Vec<_> = (s.server.lines.iter())
+        .filter(|l| l.contains("reason=\"invalid_message_authenticator\""))
+        .collect();
+    let warnings: Vec<_> = lines.iter().filter(|l| l.contains(" WARN ")).collect();
+    assert_eq!((lines.len(), warnings.len()), (2, 1), "{lines:?}");
+    assert!(warnings[0].contains("client=\"test\""), "{lines:?}");
+    for private in ["127.0.0.1", "nemo"] {
+        assert!(lines.iter().all(|l| !l.contains(private)), "{lines:?}");
+    }
 }
 
 #[test]

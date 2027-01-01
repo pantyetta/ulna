@@ -43,13 +43,6 @@ pub(super) enum Service {
 }
 
 impl Origin {
-    pub(super) fn peer(&self) -> SocketAddr {
-        match self {
-            Self::Udp { peer, .. } => peer.address,
-            Self::RadSec { peer, .. } => *peer,
-        }
-    }
-
     /// Who shares a limit on Status-Server: an address, or a connection, as
     /// many clients may be behind the address of a connection.
     pub(super) fn asker(&self) -> SocketAddr {

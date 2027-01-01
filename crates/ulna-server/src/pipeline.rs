@@ -4,12 +4,17 @@ mod accounting;
 mod authentication;
 mod dedup;
 mod discard;
+mod discard_log;
 mod limiter;
 mod origin;
 mod reply;
 mod status;
 
-use std::{net::SocketAddr, sync::Arc, time::Instant};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+    time::Instant,
+};
 
 use secrecy::ExposeSecret;
 use tokio_util::task::TaskTracker;
@@ -20,6 +25,7 @@ use ulna_telemetry::{metrics::Metrics, names, trace};
 
 use self::{
     dedup::{Dedup, Key, Lookup, Ticket},
+    discard_log::DiscardLog,
     limiter::Limiter,
     origin::Service,
     status::Status,
@@ -43,6 +49,10 @@ pub struct Pipeline {
     accounting: Lane,
     status: Status,
     pub(crate) eap: EapHandler,
+    /// Apart from each other, so that strangers cannot hide the trouble of
+    /// registered clients.
+    unknown_log: DiscardLog<IpAddr>,
+    client_log: DiscardLog<(String, &'static str)>,
     /// Requests being processed; waited for at shutdown.
     pub tasks: TaskTracker,
 }
@@ -98,6 +108,8 @@ impl Pipeline {
             accounting: Lane::new(&metrics),
             status: Status::new(health),
             eap: EapHandler::new(metrics.clone()),
+            unknown_log: DiscardLog::new(),
+            client_log: DiscardLog::new(),
             metrics,
             tasks: TaskTracker::new(),
         }
@@ -116,9 +128,7 @@ impl Pipeline {
         let tables = [&config.clients, &*self.stored_clients.table()];
         let Some(client) = find(tables, peer.address.ip()) else {
             // No span: anyone can send these.
-            let reason = Discard::UnknownClient.as_str();
-            tracing::debug!(peer = %peer.address, reason, "discarded");
-            self.metrics.discard("unknown", reason);
+            self.discard_unknown(peer.address.ip().to_canonical());
             return;
         };
         let origin = Origin::Udp {
@@ -146,11 +156,8 @@ impl Pipeline {
             client: Arc::clone(&client),
             origin,
         };
-        let result = self.handle(request);
-        if let Err(reason) = result {
-            self.metrics.discard(&client.name, reason.as_str());
-        }
-        result
+        self.handle(request)
+            .inspect_err(|reason| self.metrics.discard(&client.name, reason.as_str()))
     }
 
     fn handle(self: &Arc<Self>, request: Request) -> Result<(), Discard> {
@@ -168,14 +175,13 @@ impl Pipeline {
             .ok()
             .and_then(|p| p.attributes().ok())
             .and_then(|a| self.eap.trace_of(&a));
-        let peer = request.origin.peer();
+        // Without its address, which may be personal data: the name will do
+        // (design 0017).
+        let client = Arc::clone(&request.client);
         let span = tracing::info_span!(
             names::span::REQUEST,
             otel.kind = "server",
-            radius.client = request.client.name,
-            network.peer.address = %peer.ip(),
-            // Signed, because unsigned numbers arrive as text.
-            network.peer.port = i64::from(peer.port()),
+            radius.client = client.name,
             network.transport = request.origin.transport(),
             radius.request.code = field::Empty,
             radius.response.code = field::Empty,
@@ -194,11 +200,8 @@ impl Pipeline {
             trace.adopt(&span);
         }
         let _entered = span.entered();
-        let result = self.admit(request, trace.is_some());
-        if let Err(reason) = result {
-            note_discard(reason);
-        }
-        result
+        self.admit(request, trace.is_some())
+            .inspect_err(|reason| self.note_discard(&client, *reason))
     }
 
     fn answer_status(&self, packet: &Packet<'_>, request: &Request) -> Result<Arc<[u8]>, Discard> {
@@ -215,7 +218,7 @@ impl Pipeline {
                 request.origin.asker(),
                 request.received,
             )
-            .inspect_err(|reason| tracing::debug!(reason = reason.as_str(), "discarded"))?;
+            .inspect_err(|reason| self.note_discard(client, *reason))?;
         let took = request.received.elapsed();
         (self.metrics).response(&client.name, code_name(code), "status_server", took);
         Ok(reply.into())
@@ -334,7 +337,7 @@ impl Pipeline {
                     }
                 };
                 if let Err(reason) = result {
-                    note_discard(reason);
+                    pipeline.note_discard(&request.client, reason);
                     (pipeline.metrics).discard(&request.client.name, reason.as_str());
                 }
                 drop(slot);
@@ -376,18 +379,38 @@ impl Pipeline {
         Span::current().record("radius.duplicate", action);
         self.metrics.duplicate(&client.name, action);
     }
+
+    /// The address is all there is to find the sender with.
+    fn discard_unknown(&self, peer: IpAddr) {
+        let reason = Discard::UnknownClient.as_str();
+        self.metrics.discard("unknown", reason);
+        if let Some(omitted) = self.unknown_log.admit(peer, Instant::now()) {
+            tracing::warn!(%peer, reason, omitted, "discarded a packet from an unknown client");
+        } else {
+            tracing::debug!(%peer, reason, "discarded");
+        }
+    }
+
+    /// Nothing from the packet: it may be forged, and have personal data.
+    fn note_discard(&self, client: &Client, reason: Discard) {
+        let is_news = reason.is_news();
+        let (client, reason) = (client.name.as_str(), reason.as_str());
+        Span::current().record("radius.discard.reason", reason);
+        let omitted = is_news
+            .then(|| (self.client_log).admit((client.to_owned(), reason), Instant::now()))
+            .flatten();
+        if let Some(omitted) = omitted {
+            tracing::warn!(client, reason, omitted, "discarded a packet");
+        } else {
+            tracing::debug!(client, reason, "discarded");
+        }
+    }
 }
 
 /// Says in a trace what a step was: what it did, not how it ended. Both parts
 /// must come from a bounded set, because tools group spans by name.
 pub(crate) fn name_step(method: Method, what: &str) {
     trace::rename(&Span::current(), format!("{}: {what}", method.as_str()));
-}
-
-fn note_discard(reason: Discard) {
-    let reason = reason.as_str();
-    Span::current().record("radius.discard.reason", reason);
-    tracing::debug!(reason, "discarded");
 }
 
 const fn code_name(code: Code) -> &'static str {
